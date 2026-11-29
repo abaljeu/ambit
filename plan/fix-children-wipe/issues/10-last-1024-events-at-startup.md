@@ -1,5 +1,7 @@
 # 10 — Last 1024 events at startup
 
+> **Revised, Alan, 2026-11-29 (project Decision 10):** the fixed 1024 history length is replaced by unlimited history. The database holds all events, none are loaded at startup, and events load on demand when the client or server needs history. A Poll from an old cursor (e.g. "pull from 576") returns all changes since that cursor; when they are not in the server's in-memory hot window, the server reads them from the database through a new dynamic read path. The Stale-past-window rule below is superseded; the scope needs re-slicing before more building.
+
 **Status**: defined
 Blockers: none — [PR 646](https://github.com/abaljeu/ambit/pull/646) already summarizes decode and recover drops to one line per load.
 
