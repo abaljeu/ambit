@@ -475,8 +475,12 @@ module DbAgent =
         getEventId = fun () -> Ok loaded.state.Value.eventId
         getEventsSince = fun after -> Ok(eventsSince loaded after)
         getEventLog = fun () -> Ok loaded.eventLog.Value
-        findSubmissionEvent =
-            DbAgentHistory.findSubmissionEvent loaded.connectionString
+        findSubmissionEvent = fun submissionId ->
+            CoreMailboxEvents.findExisting
+                loaded.eventLog.Value.events
+                (DbAgentHistory.findSubmissionEvent
+                    loaded.connectionString)
+                submissionId
         appendEvent = appendPersistedEvent loaded
         applyEvent = fun event graphOnly ->
             processPostEvents loaded [ event ] graphOnly

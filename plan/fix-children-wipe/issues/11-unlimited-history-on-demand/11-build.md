@@ -2,37 +2,45 @@
 
 Ticket: [11 — Unlimited history on demand](../11-unlimited-history-on-demand.md)
 
-## Startup
+Check: pass
 
-`DbAgent.loadReconciled` calls `DbAgentHistory.reconcileStartup`.
+## Submission lookup
 
-- `Database.getMaxEventId` sets `nextId` past the table tip, including a row that does not decode.
-- `Database.getEventsAfter` reads only the rows after the projection checkpoint.
-- That suffix is the hot window. `EventLog.recoverOnInvalid` replays it.
-- `startupEventWindow`, `floorOfRows`, `olderThanWindow`, and `windowFloor` are gone.
+`CoreMailboxEvents.findExisting` answers whether a submission exists and returns that event.
 
-A checkpoint of zero, including `LOAD-FALLBACK`, reads every row after zero and replays the rows that decode.
+- `CoreEventDispatch.tryStored` calls `findSubmissionEvent`.
+- `DbAgent.coreMailboxAccess` passes the hot-window events and `DbAgentHistory.findSubmissionEvent`.
+- `FileAgent.coreMailboxAccess` passes the in-memory events and a store that returns `Ok None`.
 
-## Poll
+``findExisting reads the store only when memory has no submission`` calls `findExisting` with a store that returns `Error "store"`. A known submission returns the in-memory event. A missing submission returns that store error.
 
-`Api.eventsThroughSnapshot` is unchanged. Poll reaches events through `CoreMailboxLoop.runQuery` on `Query.EventsSince`, not through `DbAgent.eventsSince` alone.
+## Poll expectation
 
-- A cursor inside the hot window is `EventLog.since` on the mailbox log.
-- An older cursor calls `DbAgentHistory.eventsSince`, which reads `Database.getEventsAfter` and returns the decoded rows newest-first.
-- The id just under the oldest kept event is still inside the window, so a log that starts at event 1 still answers `EventId.zero` from memory.
-- Mailbox seed probes that covered cursor. It does not read rows before the checkpoint.
+``Db checkpoint past the log returns both stored events`` replaces ``Db Graph greater than Log drops persist EventLog``.
 
-## Dedupe
+A Poll at zero returns event 2, then event 1. `nextId` is 6. The graph event id stays 5.
 
-A submission id missing from the hot window is `Database.tryEventBySubmission`. `CoreEventDispatch.tryStored` returns that stored event, so a replay after restart does not apply it again.
+## Startup read
+
+``startup reads only events after the checkpoint`` reads `getEventLog` before any older Poll.
+
+The oldest in-memory id is the checkpoint plus one. `nextId` is past the undecodable tip row.
+
+A newest-1024 read of this fixture keeps id 1001, so the oldest-id assert fails.
+
+## Kept
+
+`DbAgentHistory.rememberFetched` still merges on-demand rows into the hot window.
 
 ## Tests
 
-`tests/Server.Tests/DbAgentTests.fs`:
+`scripts/agent-test.sh --filter` for these classes passed 76 and failed 0:
 
-- ``startup reads only events after the checkpoint`` puts a node before the checkpoint and one at the tip, plus an undecodable row past the tip. The early node stays out of the graph, the tip node is applied, and `nextId` is past the undecodable row.
-- ``poll from event 1 returns every later event`` inserts more than 1024 events, starts `DbAgent`, and `Api.postPoll` from event 1 returns every later decoded event, newest-first.
-- ``startup recover applies events after a checkpoint below the suffix`` replays a checkpoint of 5.
-- ``startup logs LOAD-FALLBACK and replays events after zero`` still logs `LOAD-FALLBACK` and replays the decoded suffix.
+- `DbAgentTests`
+- `StateEndpointTests`
+- `MailboxHistoryDurabilityTests`
 
-`scripts/agent-test.sh --filter` for `DbAgentTests`, `StateEndpointTests`, and `MailboxAskTests` passed 65, failed 0. The same command for those three plus `CoreLoopNoticeTests`, `PersistThreadTests`, and `PersistHandlersRestoreTests` passed 99, failed 0.
+The ticket names `DbAgentTests` and `StateEndpointTests`. This build also changed these tests in `MailboxHistoryDurabilityTests`:
+
+- ``Db checkpoint past the log returns both stored events``
+- ``findExisting reads the store only when memory has no submission``

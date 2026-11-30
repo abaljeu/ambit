@@ -970,15 +970,24 @@ let ``startup reads only events after the checkpoint`` () = task {
     do! insertEventRows connStr (
         early :: keptRows [ keptNodeOp () ] @ [ badRow pastTip ])
     do! saveProjection connStr checkpoint
-    do! withAgent connStr None (fun mailbox -> task {
+    let agent = DbAgent.create connStr
+    let mailbox = host agent
+    try
         do! whenReady mailbox
         let! state = getStateFrom mailbox |> Async.StartAsTask
         Assert.Equal(Some keptText, keptNodeText state.graph)
         Assert.Equal(None, Map.tryFind earlyNodeId state.graph.nodes)
-        let! history =
-            CoreMailboxApi.eventHistory mailbox |> Async.StartAsTask
-        Assert.Equal(EventId.fromJson (pastTip + 1), history.nextId)
-    })
+        match (DbAgent.persist agent).handlers.getEventLog () with
+        | Error error -> Assert.Fail(error)
+        | Ok log ->
+            let ids =
+                log.events
+                |> List.map (fun event -> EventId.toJson event.id)
+            Assert.Equal(checkpoint + 1, List.min ids)
+            Assert.Contains(keptTipId, ids)
+            Assert.Equal(EventId.fromJson (pastTip + 1), log.nextId)
+    finally
+        CoreMailboxApi.dispose mailbox
 }
 
 [<Fact>]

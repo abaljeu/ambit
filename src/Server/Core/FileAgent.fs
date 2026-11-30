@@ -131,10 +131,10 @@ module FileAgent =
                 |> fun log -> log.events)
         getEventLog = fun () -> Ok loaded.persistedEventLog.Value
         findSubmissionEvent = fun submissionId ->
-            loaded.persistedEventLog.Value.events
-            |> List.tryFind (fun event ->
-                event.submissionId = submissionId)
-            |> Ok
+            CoreMailboxEvents.findExisting
+                loaded.persistedEventLog.Value.events
+                (fun _ -> Ok None)
+                submissionId
         appendEvent = fun event ->
             match
                 EventLogFile.appendEvent

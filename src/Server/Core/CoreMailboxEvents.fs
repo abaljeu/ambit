@@ -89,6 +89,22 @@ module internal CoreMailboxEvents =
         |> List.tryFind (fun (event: Ev) ->
             event.submissionId = submissionId)
 
+    /// The stored event for this submission.
+    /// Memory answers when the list has that submission.
+    /// Otherwise the store answers.
+    let findExisting
+        (events: Ev list)
+        (readStored: Guid -> Result<Ev option, string>)
+        (submissionId: Guid)
+        : Result<Ev option, string> =
+        match
+            events
+            |> List.tryFind (fun (event: Ev) ->
+                event.submissionId = submissionId)
+        with
+        | Some event -> Ok (Some event)
+        | None -> readStored submissionId
+
     let replyStored (reply: PostedReply) (stored: Ev) =
         reply.Reply(Ok stored.id)
 

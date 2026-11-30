@@ -19,13 +19,7 @@ module internal CoreEventDispatch =
         Gambol.Shared.Authority name
 
     let private tryStored (context: Context) submissionId =
-        match
-            context.eventLog.Value.events
-            |> List.tryFind (fun event ->
-                event.submissionId = submissionId)
-        with
-        | Some event -> Ok (Some event)
-        | None -> context.persist.findSubmissionEvent submissionId
+        context.persist.findSubmissionEvent submissionId
 
     let private catchUpNextId (context: Context) =
         match context.persist.getEventLog () with
