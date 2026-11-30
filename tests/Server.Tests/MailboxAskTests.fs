@@ -33,8 +33,12 @@ let ``EventsSince Ask reads the seeded mailbox EventLog`` () = task {
                 { persist.handlers with
                     getEventsSince =
                         fun after ->
-                            if after = EventId.zero then
-                                Ok seededLog.events
+                            let oldest =
+                                seededLog.events
+                                |> List.minBy (fun stored ->
+                                    EventId.value stored.id)
+                            if after = EventId.zero || after = oldest.id then
+                                Ok (EventLog.since after seededLog).events
                             else
                                 Error "persistence read after seed"
                     getEventLog = fun () -> Ok seededLog } }

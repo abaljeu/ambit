@@ -130,6 +130,11 @@ module FileAgent =
                 EventLog.since after loaded.persistedEventLog.Value
                 |> fun log -> log.events)
         getEventLog = fun () -> Ok loaded.persistedEventLog.Value
+        findSubmissionEvent = fun submissionId ->
+            loaded.persistedEventLog.Value.events
+            |> List.tryFind (fun event ->
+                event.submissionId = submissionId)
+            |> Ok
         appendEvent = fun event ->
             match
                 EventLogFile.appendEvent

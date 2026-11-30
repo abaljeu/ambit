@@ -47,6 +47,8 @@ type CoreMailboxAccess = {
         Gambol.Shared.EventId
             -> Result<Ev list, string>
     getEventLog: unit -> Result<EventLog, string>
+    findSubmissionEvent:
+        System.Guid -> Result<Ev option, string>
     appendEvent:
         Ev -> Result<unit, string>
     applyEvent:

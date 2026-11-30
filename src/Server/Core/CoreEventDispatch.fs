@@ -19,8 +19,13 @@ module internal CoreEventDispatch =
         Gambol.Shared.Authority name
 
     let private tryStored (context: Context) submissionId =
-        context.eventLog.Value.events
-        |> List.tryFind (fun e -> e.submissionId = submissionId)
+        match
+            context.eventLog.Value.events
+            |> List.tryFind (fun event ->
+                event.submissionId = submissionId)
+        with
+        | Some event -> Ok (Some event)
+        | None -> context.persist.findSubmissionEvent submissionId
 
     let private catchUpNextId (context: Context) =
         match context.persist.getEventLog () with
@@ -46,8 +51,9 @@ module internal CoreEventDispatch =
     let private commit (context: Context) (event: Ev) =
         catchUpNextId context
         match tryStored context event.submissionId with
-        | Some existing -> Ok existing
-        | None -> appendNew context event
+        | Error error -> Error error
+        | Ok (Some existing) -> Ok existing
+        | Ok None -> appendNew context event
 
     /// A Notice has no caller. Envelope fields stay blank; the body is the case.
     let logNotice (context: Context) (notice: Gambol.Shared.Notice) =
@@ -331,5 +337,6 @@ module internal CoreEventDispatch =
         (event: Ev)
         : Result<Ev * CoreChangesAccepted option, string> =
         match tryStored context event.submissionId with
-        | Some existing -> Ok(existing, None)
-        | None -> persistNew context caller event
+        | Error error -> Error error
+        | Ok (Some existing) -> Ok(existing, None)
+        | Ok None -> persistNew context caller event

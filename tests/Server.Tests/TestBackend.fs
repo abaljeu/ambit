@@ -191,6 +191,7 @@ let cannedHandlers
               eventsSince EventId.zero
               |> EventLog.adoptNewestHead
               |> Ok
+      findSubmissionEvent = fun _ -> Ok None
       appendEvent = fun _ -> Ok ()
       applyEvent = apply
       replaceGraph = fun _ _ -> ()

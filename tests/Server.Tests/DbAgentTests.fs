@@ -10,6 +10,7 @@ open Gambol.Shared
 open Gambol.Server.Tests.TestBackend
 
 module Decode = Thoth.Json.Newtonsoft.Decode
+module Encode = Thoth.Json.Newtonsoft.Encode
 
 let private encodeChangeBatch (changes: Ev list) =
     changes
@@ -874,15 +875,43 @@ let private insertEventRows
         do! tx.CommitAsync()
     }
 
+let private badRow eventId =
+    eventId, Guid.NewGuid(), "not-json"
+
 let private keptRows (tipOps: Op list) =
-    let older =
-        olderEventIds
-        |> List.map (fun eventId -> eventId, Guid.NewGuid(), "not-json")
+    let older = olderEventIds |> List.map badRow
     let kept =
         [ keptFloorId .. keptTipId - 1 ]
         |> List.map (fun eventId -> encodedRow (changeEvent eventId []))
     let tip = encodedRow (changeEvent keptTipId tipOps)
     older @ kept @ [ tip ]
+
+let private encodePoll eventId =
+    Encode.toString 0 (
+        ApiResponseSerialization.encodePollRequest
+            { eventId = eventId; want = [] })
+
+let private readPollEvents (mailbox: MailboxHost) eventId = task {
+    let handle = admittedChanges mailbox
+    let! poll =
+        Api.postPoll handle 0 0 (encodePoll eventId)
+        |> Async.StartAsTask
+    match box poll with
+    | :? Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult as content ->
+        match
+            Decode.fromString
+                ApiResponseSerialization.decodeChangeSuccessResponseDecoder
+                content.ResponseContent
+        with
+        | Ok response -> return response.events
+        | Error err ->
+            Assert.Fail($"decode poll: {err}")
+            return []
+    | other ->
+        let name = other.GetType().Name
+        Assert.Fail($"Expected ContentHttpResult, got {name}")
+        return []
+}
 
 let private fillWindow (connStr: string) (tipOps: Op list) =
     insertEventRows connStr (keptRows tipOps)
@@ -928,24 +957,51 @@ let private keptNodeText (graph: Graph) =
     | None -> None
 
 [<Fact>]
-let ``startup load keeps the newest 1024 events newest-first`` () = task {
+let ``startup reads only events after the checkpoint`` () = task {
     let connStr = requireDbConnStr ()
     do! resetTestDatabase connStr
-    do! fillWindow connStr []
+    let checkpoint = 1500
+    let pastTip = keptTipId + 7
+    let earlyNodeId =
+        NodeId(Guid.Parse "cccccccc-cccc-cccc-cccc-cccccccccccc")
+    let early =
+        encodedRow (
+            changeEvent 4 [ Op.NewNode(earlyNodeId, "before-checkpoint") ])
+    do! insertEventRows connStr (
+        early :: keptRows [ keptNodeOp () ] @ [ badRow pastTip ])
+    do! saveProjection connStr checkpoint
+    do! withAgent connStr None (fun mailbox -> task {
+        do! whenReady mailbox
+        let! state = getStateFrom mailbox |> Async.StartAsTask
+        Assert.Equal(Some keptText, keptNodeText state.graph)
+        Assert.Equal(None, Map.tryFind earlyNodeId state.graph.nodes)
+        let! history =
+            CoreMailboxApi.eventHistory mailbox |> Async.StartAsTask
+        Assert.Equal(EventId.fromJson (pastTip + 1), history.nextId)
+    })
+}
+
+[<Fact>]
+let ``poll from event 1 returns every later event`` () = task {
+    let connStr = requireDbConnStr ()
+    do! resetTestDatabase connStr
+    let checkpoint = 1500
+    let earlyId = 4
+    let early = encodedRow (changeEvent earlyId [])
+    do! insertEventRows connStr (early :: keptRows [])
+    do! saveProjection connStr checkpoint
     do! withAgent connStr None (fun mailbox -> task {
         do! whenReady mailbox
         let! events =
-            CoreMailboxApi.getEventsSince mailbox EventId.zero
-            |> Async.StartAsTask
-        let ids = events |> List.map (fun event -> EventId.toJson event.id)
-        Assert.Equal(startupWindow, ids.Length)
-        Assert.Equal<int list>([ keptTipId .. -1 .. keptFloorId ], ids)
-        let! history =
-            CoreMailboxApi.eventHistory mailbox |> Async.StartAsTask
-        Assert.Equal(EventId.fromJson (keptTipId + 1), history.nextId)
-        let! eventId =
-            CoreMailboxApi.getEventId mailbox |> Async.StartAsTask
-        Assert.Equal(EventId.zero, eventId)
+            readPollEvents mailbox (EventId.fromJson 1)
+        let ids =
+            events |> List.map (fun event -> EventId.toJson event.id)
+        let expected =
+            [ keptTipId .. -1 .. keptFloorId ] @ [ earlyId ]
+        let expectedSet = Set.ofList expected
+        let present =
+            ids |> List.filter (fun id -> Set.contains id expectedSet)
+        Assert.Equal<int list>(expected, present)
     })
 }
 
@@ -982,7 +1038,7 @@ let ``startup recover applies a kept event after a checkpoint inside the window`
 }
 
 [<Fact>]
-let ``startup leaves a projection older than the window as loaded`` () = task {
+let ``startup recover applies events after a checkpoint below the suffix`` () = task {
     let connStr = requireDbConnStr ()
     do! resetTestDatabase connStr
     let checkpoint = 5
@@ -991,12 +1047,8 @@ let ``startup leaves a projection older than the window as loaded`` () = task {
     do! withAgent connStr None (fun mailbox -> task {
         do! whenReady mailbox
         let! state = getStateFrom mailbox |> Async.StartAsTask
-        Assert.Equal(None, keptNodeText state.graph)
-        Assert.Equal(EventId.fromJson checkpoint, state.eventId)
-        let! events =
-            CoreMailboxApi.getEventsSince mailbox EventId.zero
-            |> Async.StartAsTask
-        Assert.Equal(startupWindow, events.Length)
+        Assert.Equal(Some keptText, keptNodeText state.graph)
+        Assert.Equal(EventId.fromJson keptTipId, state.eventId)
         let! history =
             CoreMailboxApi.eventHistory mailbox |> Async.StartAsTask
         Assert.Equal(EventId.fromJson (keptTipId + 1), history.nextId)
@@ -1004,7 +1056,7 @@ let ``startup leaves a projection older than the window as loaded`` () = task {
 }
 
 [<Fact>]
-let ``startup leaves a LOAD-FALLBACK graph and still logs the fallback`` () = task {
+let ``startup logs LOAD-FALLBACK and replays events after zero`` () = task {
     let connStr = requireDbConnStr ()
     do! resetTestDatabase connStr
     let dataDir = newTempDir ()
@@ -1023,13 +1075,9 @@ let ``startup leaves a LOAD-FALLBACK graph and still logs the fallback`` () = ta
     do! withAgent connStr (Some dataDir) (fun mailbox -> task {
         let! _ = waitUntil 2000 (fun () -> CoreMailboxApi.isReady mailbox)
         let! state = getStateFrom mailbox |> Async.StartAsTask
-        Assert.Equal(EventId.zero, state.eventId)
-        Assert.True(GraphProjection.graphEquals (Graph.create ()) state.graph)
+        Assert.Equal(EventId.fromJson keptTipId, state.eventId)
+        Assert.Equal(Some keptText, keptNodeText state.graph)
         let text = File.ReadAllText(ErrorLog.logPath dataDir)
         Assert.Contains("LOAD-FALLBACK", text)
-        let! events =
-            CoreMailboxApi.getEventsSince mailbox EventId.zero
-            |> Async.StartAsTask
-        Assert.Equal(startupWindow, events.Length)
     })
 }

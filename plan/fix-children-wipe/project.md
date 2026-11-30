@@ -55,7 +55,7 @@ Ranking and evidence are the investigation report section 9. Confirming or revis
 | 08 | [Startup error hides children on first connect](issues/08-startup-error-hides-children-on-first-connect.md) | waiting on 07 — Persistent server error log and a repeated, logged occurrence |
 | 09 | [Error log remaining uses](issues/09-error-log-remaining-uses.md) | defined |
 | 10 | [Last 1024 events at startup](issues/10-last-1024-events-at-startup.md) | defined |
-| 11 | [Unlimited history on demand](issues/11-unlimited-history-on-demand.md) | defined |
+| 11 | [Unlimited history on demand](issues/11-unlimited-history-on-demand.md) | coded |
 
 ## Decisions
 

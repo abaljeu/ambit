@@ -1,5 +1,5 @@
 # 11 — Unlimited history on demand
-**Status**: defined
+**Status**: coded
 One job: the Server keeps no event history in memory at startup and serves any request for older events, such as a Browser polling "pull from N", by reading every event since N from the database. This replaces the fixed 1024 window of ticket 10 per project Decision 10 and [spec](../spec.md) stories 1–4.
 
 Type: coding
@@ -24,11 +24,11 @@ Blockers: none. Supersedes the Stale-past-window part of [10 — Last 1024 event
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Expand `Database` with `getMaxEventId`.
-3. [ ] Change `DbAgent.loadReconciled` to load no history: set `nextId` past `getMaxEventId`, read only `getEventsAfter checkpoint` for `recoverOnInvalid`, and keep that suffix as the hot window.
-4. [ ] Change `DbAgent.eventsSince` to read `getEventsAfter N` from the database when N is older than the hot window.
-5. [ ] Contract: remove `startupEventWindow`, `floorOfRows`, `olderThanWindow` and any Stale-past-window path.
+1. [x] If an input is missing or does not match this ticket, stop and name that input.
+2. [x] Expand `Database` with `getMaxEventId`.
+3. [x] Change `DbAgent.loadReconciled` to load no history: set `nextId` past `getMaxEventId`, read only `getEventsAfter checkpoint` for `recoverOnInvalid`, and keep that suffix as the hot window.
+4. [x] Change `DbAgent.eventsSince` to read `getEventsAfter N` from the database when N is older than the hot window.
+5. [x] Contract: remove `startupEventWindow`, `floorOfRows`, `olderThanWindow` and any Stale-past-window path.
 
 ## Outputs
 
@@ -37,12 +37,12 @@ Blockers: none. Supersedes the Stale-past-window part of [10 — Last 1024 event
 
 ## Stop when
 
-[ ] Stop before truncating the `events` table, changing event decoding, or adding a Stale signal for far-behind clients.
+[x] Stop before truncating the `events` table, changing event decoding, or adding a Stale signal for far-behind clients.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh --filter` for the named tests only:
+[x] Run `scripts/agent-test.sh --filter` for the named tests only:
   - `Server.Tests`: `DbAgentTests`, `StateEndpointTests`
-[ ] A test inserts more than 1024 events, starts `DbAgent`, and asserts a Poll from event 1 returns every later event.
-[ ] A test asserts startup reads only the rows after the checkpoint and that the next id is past the true tip.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] A test inserts more than 1024 events, starts `DbAgent`, and asserts a Poll from event 1 returns every later event.
+[x] A test asserts startup reads only the rows after the checkpoint and that the next id is past the true tip.
+[x] A reader who reads only the One job line can say what the ticket builds.

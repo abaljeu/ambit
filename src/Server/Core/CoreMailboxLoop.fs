@@ -241,6 +241,36 @@ module internal CoreMailboxLoop =
             CoreMailboxActors.replyClientRequest
                 context placed caller reply request
 
+    /// Memory answers a cursor that cannot sit before the hot window.
+    /// The id just under the oldest kept event is still inside that window.
+    /// Same rule as DbAgentHistory.memoryServes.
+    let private memoryServes (log: EventLog) (after: EventId) =
+        match List.tryLast log.events with
+        | Some oldest ->
+            EventId.value after >= EventId.value oldest.id - 1
+        | None ->
+            EventId.value after >= EventId.value log.nextId - 1
+
+    /// A covered cursor, so the seed probe does not read older rows.
+    let private coveredProbe (log: EventLog) =
+        match List.tryLast log.events with
+        | Some oldest -> oldest.id
+        | None ->
+            let next = EventId.value log.nextId
+            if next <= 1 then EventId.zero
+            else EventId.fromJson (next - 1)
+
+    let private replyEventsSince
+        (context: MailboxContext)
+        (after: EventId) =
+        let log = context.eventLog.Value
+        if memoryServes log after then
+            Ok (EventLog.since after log)
+        else
+            match context.persist.getEventsSince after with
+            | Error error -> Error error
+            | Ok events -> Ok { log with events = events }
+
     let private runQuery (context: MailboxContext) (query: Query) =
         match query with
         | Query.GraphAtEvent reply ->
@@ -257,11 +287,7 @@ module internal CoreMailboxLoop =
         | Query.EventsSince (after, reply) ->
             match context.eventLogSeedError with
             | Some error -> reply.Reply(Error error)
-            | None ->
-                context.eventLog.Value
-                |> EventLog.since after
-                |> Ok
-                |> reply.Reply
+            | None -> reply.Reply(replyEventsSince context after)
 
     let private queryOperation query =
         match query with
@@ -359,6 +385,7 @@ module internal CoreMailboxLoop =
         getEventId = persist.getEventId
         getEventsSince = persist.getEventsSince
         getEventLog = persist.getEventLog
+        findSubmissionEvent = persist.findSubmissionEvent
         appendEvent = fun _ -> Error error
         applyEvent = fun _ _ -> Error error
         replaceGraph = persist.replaceGraph
@@ -375,11 +402,15 @@ module internal CoreMailboxLoop =
 
     let private seedEventLog (persist: CoreMailboxAccess) =
         try
-            // getEventsSince must be healthy before we trust getEventLog for seed;
-            // otherwise a broken Poll door would leave writes open.
-            match persist.getEventsSince EventId.zero with
+            // A covered probe must succeed before we trust getEventLog.
+            // EventId.zero would read every stored event when the hot
+            // window is only the suffix after the checkpoint.
+            match persist.getEventLog () with
             | Error error -> Error error
-            | Ok _ -> persist.getEventLog ()
+            | Ok log ->
+                match persist.getEventsSince (coveredProbe log) with
+                | Error error -> Error error
+                | Ok _ -> Ok log
         with ex ->
             Error ex.Message
 

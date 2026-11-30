@@ -235,6 +235,41 @@ module Database =
             return rows |> Seq.toList
         }
 
+    /// One stored event for submission-id dedupe outside the hot window.
+    let tryEventBySubmission
+        (connectionString: string)
+        (submissionId: Guid)
+        : Task<EventRow option> =
+        task {
+            use conn = getConnection connectionString
+            do! conn.OpenAsync()
+            let! row =
+                conn.QueryFirstOrDefaultAsync<EventRow>(
+                    """
+                    SELECT event_id, payload FROM events
+                    WHERE submission_id = @id
+                    """,
+                    {| id = submissionId |})
+            if obj.ReferenceEquals(row, null) then
+                return None
+            else
+                return Some row
+        }
+
+    /// Tip id, so startup can place `nextId` without loading every row.
+    let getMaxEventId (connectionString: string) : Task<int option> =
+        task {
+            use conn = getConnection connectionString
+            do! conn.OpenAsync()
+            use cmd = conn.CreateCommand()
+            cmd.CommandText <- "SELECT MAX(event_id) FROM events"
+            let! boxed = cmd.ExecuteScalarAsync()
+            if isNull boxed || boxed = box DBNull.Value then
+                return None
+            else
+                return Some (System.Convert.ToInt32 boxed)
+        }
+
     /// Newest `count` rows, then ascending `event_id` for restore.
     let getNewestEvents
         (connectionString: string)
