@@ -60,7 +60,7 @@ Reject a second Actor start while that `commandId` already has a live row. After
 }
 ```
 
-The JSON above is the **landed** wake shape. `text` / pack body followed the cursor Focus-extract path on the first wake. That packing is **superseded 2026-11-30** by Wake-then-Poll in [spec.md](spec.md): a small initial send (focus node, context nodes, and the ids to be polled for). Exact new field layout, and whether `responseUrl` and `payload` remain, are unsettled. `responseUrl` in the landed shape is the absolute deliver door so the hub can POST reply text ([06 — Wake response URL](issues/06-wake-response-url.md)). Later-turn outbound shape is a later ticket.
+The JSON above is the **landed** wake shape. `text` / pack body followed the cursor Focus-extract path on the first wake. That packing is **superseded 2026-11-30** by Wake-then-Poll in [spec.md](spec.md): a small initial send (focus node, context nodes, and the ids to be polled for). Exact new field layout is unsettled. `responseUrl` and `payload` remain in effect; `responseUrl` is the absolute deliver door so the hub can POST reply text ([06 — Wake response URL](issues/06-wake-response-url.md)). Later-turn outbound shape is a later ticket.
 
 ## Inbound path (bot → Ambit → Actor)
 
@@ -95,6 +95,7 @@ Eventual (do not implement now; do not delete): [01 — CoreActorPool sessionId 
 
 ## Decisions so far
 
+- 2026-11-30 — Follow-up lock: Poll auth is the existing shared secret Grok Bot already holds (no new credential). The initial message carries the ids to be polled for. The existing reply path remains in effect (`responseUrl` → `POST /ambit/actors/deliver`, and `payload`). Design Query Scripts so a request is easy and results are pulled together for easy understanding; the receiver does not hand-assemble raw Poll results. Remaining questions are in [spec.md](spec.md) sections 6 and 7.
 - 2026-11-30 — Alan lock: treat the downstream wake truncation as real; do not run a raw-capture test. The wake sends only a small initial message — the focus node and the context nodes — and invites the receiver to Poll for the rest. The initial send is like the initial client-state send; exact detail is unsettled. The wake includes the ids to be polled for. This is more involved than a single ticket. This amend is a revised spec only (see [spec.md](spec.md) section 6, Open questions). Build tickets come later.
 - 2026-09-25 — Alan lock: [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) — after the first reply, do not Finish the gbot Actor on empty-text oneshot Done. Same `sessionId` stays live; later `POST /ambit/actors/deliver` texts fold into Focus until Cancel or drop. Extends [04 — CloudAgents Grok Bot oneshot library](issues/04-cloudagents-grokbot-oneshot.md) / [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md). Do not expand [03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md). Do not touch wake/auth/`responseUrl` or proxy allowlist.
 - 2026-09-25 — Alan lock: remap [06 — Wake response URL](issues/06-wake-response-url.md) to outbound wake `responseUrl` (absolute `POST /ambit/actors/deliver`) so oneshot `?ai gbot` replies work when Ambit runs on Azure. Do not put `InboundSecret` on the wake body. Do not expand [03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md). Prior research ticket **06 — Done seam for response concluded** is superseded. Empty `text` on deliver is the live oneshot Done terminus (retired from Unsettled; [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) keeps that mapping for turn flush and stops using it as Actor Finish). Definition of done: Azure `?ai gbot` → grokbot can POST deliver → Focus nodes via `/deliver` → CloudAgents grokbot handlers → Actor Changes. Hub POST is an ops dependency.
@@ -139,7 +140,8 @@ Architecture: [arch.md](arch.md). Sequence `module-build`. Tickets:
 - Attachment pointers
 - Azure Key Vault vs User Secrets packaging details if any (see [[arch.md]] Unsettled)
 - Memory policy (clean vs continue chat context)
-- Wake-then-Poll open questions in [spec.md](spec.md) section 6, Open questions: exact initial-send shape relative to the client-state send; Poll authentication; which cursor and ids to poll from; how the agent reply returns; fate of `responseUrl` and `payload`; size-limit target
+- Wake-then-Poll remaining questions in [spec.md](spec.md) section 6, Open questions: exact initial-send shape relative to the client-state send; which cursor; size-limit target
+- Query Scripts questions in [spec.md](spec.md) section 7, Query Scripts: where the scripts live; what a query names; result format; relation to Poll and Want
 
 ## Out of scope
 
