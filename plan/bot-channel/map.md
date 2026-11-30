@@ -41,7 +41,7 @@ Reject a second Actor start while that `commandId` already has a live row. After
 2. Pool selects Run Agent Actor; **gbot** is a separate function in that module with shared helpers vs cursor.
 3. Live row stores `commandId`, `focusId`, `sessionId` (and Actor secret). Index deliver by **`sessionId`**.
 4. Resolve wake URL + secret from .NET User Secrets (`grokbot:WakeUrl`, `grokbot:WakeSecret`; may be empty until Alan loads them).
-5. POST wake (ack-only). **Landed oneshot (superseded for later work, 2026-11-30):** Focus extract **same pack as `?ai cursor`**, plus `commandId`, `focusId`, `sessionId`, and an absolute `responseUrl` for `POST /ambit/actors/deliver` ([06 — Wake response URL](issues/06-wake-response-url.md)). **Revised spec:** the wake is a small initial send of the focus node and the context nodes, plus the ids to be polled for, and invites Poll for the rest. Exact shape is unsettled in [spec.md](spec.md) section 6, Open questions. Wake auth is `Authorization: Bearer {WakeSecret}` (Admiral hub panel). Do not send `X-Ambit-*` on wake. Do not put `InboundSecret` on the wake body. Inbound stays `X-Ambit-Inbound-Secret`.
+5. POST wake (ack-only). **Landed oneshot (superseded for later work, 2026-11-30):** Focus extract **same pack as `?ai cursor`**, plus `commandId`, `focusId`, `sessionId`, and an absolute `responseUrl` for `POST /ambit/actors/deliver` ([06 — Wake response URL](issues/06-wake-response-url.md)). **Revised spec:** the wake is a small initial send of the focus node and the context nodes, plus the ids to be polled for, and invites Poll for the rest. The snapshot event id is the Poll cursor. There is no fixed size limit. Exact field layout is unsettled in [spec.md](spec.md) section 6, Open questions. Wake auth is `Authorization: Bearer {WakeSecret}` (Admiral hub panel). Do not send `X-Ambit-*` on wake. Do not put `InboundSecret` on the wake body. Inbound stays `X-Ambit-Inbound-Secret`.
 6. Do not Finish on wake ack. Current increment: do not Finish on empty-text Done after the first reply ([08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md)). Cancel still drops mid-stream. No idle timeout. Later destination: subsequent outbound wakes; `kind: close` / close-notify.
 
 ### Wake payload (indicative)
@@ -95,6 +95,7 @@ Eventual (do not implement now; do not delete): [01 — CoreActorPool sessionId 
 
 ## Decisions so far
 
+- 2026-11-30 — Second follow-up: Query Scripts run on Grok Bot’s side, calling Poll and assembling a structured XML outline with ids; a query names ids one level at a time (no depth or ancestor options). No fixed size limit on the initial message; it carries just the focus and context nodes plus the ids, and includes the snapshot event id as the Poll cursor. Remaining questions are in [spec.md](spec.md) sections 6 and 7: exact initial-send shape, and how Query Scripts relate to existing Poll and Want (likely that scripts call existing Poll by id).
 - 2026-11-30 — Follow-up lock: Poll auth is the existing shared secret Grok Bot already holds (no new credential). The initial message carries the ids to be polled for. The existing reply path remains in effect (`responseUrl` → `POST /ambit/actors/deliver`, and `payload`). Design Query Scripts so a request is easy and results are pulled together for easy understanding; the receiver does not hand-assemble raw Poll results. Remaining questions are in [spec.md](spec.md) sections 6 and 7.
 - 2026-11-30 — Alan lock: treat the downstream wake truncation as real; do not run a raw-capture test. The wake sends only a small initial message — the focus node and the context nodes — and invites the receiver to Poll for the rest. The initial send is like the initial client-state send; exact detail is unsettled. The wake includes the ids to be polled for. This is more involved than a single ticket. This amend is a revised spec only (see [spec.md](spec.md) section 6, Open questions). Build tickets come later.
 - 2026-09-25 — Alan lock: [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) — after the first reply, do not Finish the gbot Actor on empty-text oneshot Done. Same `sessionId` stays live; later `POST /ambit/actors/deliver` texts fold into Focus until Cancel or drop. Extends [04 — CloudAgents Grok Bot oneshot library](issues/04-cloudagents-grokbot-oneshot.md) / [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md). Do not expand [03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md). Do not touch wake/auth/`responseUrl` or proxy allowlist.
@@ -140,8 +141,8 @@ Architecture: [arch.md](arch.md). Sequence `module-build`. Tickets:
 - Attachment pointers
 - Azure Key Vault vs User Secrets packaging details if any (see [[arch.md]] Unsettled)
 - Memory policy (clean vs continue chat context)
-- Wake-then-Poll remaining questions in [spec.md](spec.md) section 6, Open questions: exact initial-send shape relative to the client-state send; which cursor; size-limit target
-- Query Scripts questions in [spec.md](spec.md) section 7, Query Scripts: where the scripts live; what a query names; result format; relation to Poll and Want
+- Wake-then-Poll remaining question in [spec.md](spec.md) section 6, Open questions: exact initial-send shape relative to the client-state send
+- Query Scripts remaining question in [spec.md](spec.md) section 7, Query Scripts: relation to existing Poll and Want (likely that scripts call existing Poll by id)
 
 ## Out of scope
 

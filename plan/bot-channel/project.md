@@ -39,16 +39,25 @@ Alan, 2026-11-30:
 Alan, 2026-11-30, follow-up:
 
 4. **Poll auth is the existing shared secret.** The receiver’s Poll is authenticated with the secret Grok Bot already holds. No new credential is introduced.
-5. **The initial message carries the ids to be polled for.** Which cursor those ids start from remains open.
+5. **The initial message carries the ids to be polled for.**
 6. **Existing reply path remains.** `responseUrl` still points at `POST /ambit/actors/deliver`, and `payload` remains in effect.
 7. **Query Scripts.** Design Query Scripts so a request is easy for the receiving bot to make, and the results are pulled together for easy understanding. The receiver does not hand-assemble raw Poll results.
 
-Remaining wake questions and Query Scripts questions stay in [spec.md](spec.md), sections 6 and 7.
+Alan, 2026-11-30, second follow-up:
+
+8. **Query Scripts run on the receiving bot.** They run on Grok Bot’s side, calling Poll and assembling the result. They are not a server endpoint.
+9. **A query names ids, one level at a time.** No depth or ancestor options.
+10. **Result format is a structured XML outline with ids.**
+11. **No fixed size limit on the initial message.** It carries just the focus and context nodes, plus the ids.
+12. **Poll cursor is the snapshot event id.** The initial message includes the event id of its snapshot as the Poll cursor.
+
+Remaining open questions stay in [spec.md](spec.md), sections 6 and 7: the exact shape of the initial send relative to the client-state send, and how Query Scripts relate to existing Poll and Want (likely that scripts call existing Poll by id).
 
 ## Notes
 
-- 2026-11-30 — Follow-up lock: Poll auth is the existing shared secret (no new credential); the initial message carries the ids to be polled for; `responseUrl` and `payload` remain in effect on the existing deliver reply path. New direction: Query Scripts, so a request is easy and results are pulled together for easy understanding. Remaining open: exact initial-send shape, which cursor, size-limit target, and the Query Scripts questions in the spec, sections 6 and 7. No new build tickets in this amend. Stage stays `build`.
-- 2026-11-30 — Alan lock: treat wake truncation as real; no raw-capture test. Revised spec is Wake-then-Poll: a small first send (focus node and context nodes, plus the ids to be polled for), like the initial client-state send, and the receiver Polls for the rest. Exact shape, which cursor, and size-limit target remain open in the spec, section 6, Open questions. No new build tickets in this amend. Stage stays `build`.
+- 2026-11-30 — Second follow-up: Query Scripts run on Grok Bot’s side, calling Poll and assembling a structured XML outline with ids; a query names ids one level at a time (no depth or ancestor options). No fixed size limit on the initial message; it carries just the focus and context nodes plus the ids, and includes the snapshot event id as the Poll cursor. Remaining open: exact initial-send shape, and how Query Scripts relate to existing Poll and Want (likely that scripts call existing Poll by id). No new build tickets in this amend. Stage stays `build`.
+- 2026-11-30 — Follow-up lock: Poll auth is the existing shared secret (no new credential); the initial message carries the ids to be polled for; `responseUrl` and `payload` remain in effect on the existing deliver reply path. New direction: Query Scripts, so a request is easy and results are pulled together for easy understanding. Remaining open at that lock: exact initial-send shape, which cursor, size-limit target, and the Query Scripts questions in the spec, sections 6 and 7. No new build tickets in this amend. Stage stays `build`.
+- 2026-11-30 — Alan lock: treat wake truncation as real; no raw-capture test. Revised spec is Wake-then-Poll: a small first send (focus node and context nodes, plus the ids to be polled for), like the initial client-state send, and the receiver Polls for the rest. Remaining open at that lock: exact shape, which cursor, and size-limit target in the spec, section 6, Open questions. No new build tickets in this amend. Stage stays `build`.
 - 2026-09-27 — [07 — Proxy forward inbound secret](issues/07-proxy-forward-inbound-secret.md) Status `suspended`. Hub already delivers via raw Azure `*.azurewebsites.net`; custom-domain POSTs through cPanel `proxy.php` strip `X-Ambit-Inbound-Secret` and get 401. Alan said the azurewebsites.net workaround is fine for now. Optional, not frontier. Stage stays `build`.
 - 2026-09-26 — [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) Status `done`. Alan accepted; squash-landed. Empty-text Done flushes and keeps listening. Same `sessionId` stays live. Stage stays `build`.
 - 2026-09-25 — Coded [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md): empty-text `RunFinished` flushes and keeps `streamUntilComplete` listening. Same `sessionId` stays live. Status `coded`. Stage stays `build`.
