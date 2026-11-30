@@ -34,7 +34,7 @@ Alan, 2026-11-30:
 
 1. **Truncation is real.** The outbound wake body is truncated downstream of Ambit. One observed cut was at exactly 4000 characters before JSON escape; another was around 2550 characters. Ambit itself has no cap. The JSON fields after the extract text, `responseUrl` and `payload`, are lost when the body is cut. A raw-capture test will not run.
 2. **Small wake, then Poll.** The wake webhook sends only a small initial message: the focus node and the context nodes. It invites the receiver to Poll for the rest. This is more involved than a single ticket. This amend is a revised spec only; build tickets come later.
-3. **Like the initial client-state send.** The initial wake is like the initial client-state send. Exact detail is unsettled. The wake includes the ids to be polled for.
+3. **Like the initial client-state send.** The initial wake is like the initial client-state send. The wake includes the ids to be polled for. Closely-followed, simplified shape is decision 13.
 
 Alan, 2026-11-30, follow-up:
 
@@ -51,11 +51,17 @@ Alan, 2026-11-30, second follow-up:
 11. **No fixed size limit on the initial message.** It carries just the focus and context nodes, plus the ids.
 12. **Poll cursor is the snapshot event id.** The initial message includes the event id of its snapshot as the Poll cursor.
 
-Remaining open questions stay in [spec.md](spec.md), sections 6 and 7: the exact shape of the initial send relative to the client-state send, and how Query Scripts relate to existing Poll and Want (likely that scripts call existing Poll by id).
+Alan, 2026-11-30, final follow-up:
+
+13. **Initial send follows the client-state send closely.** It is simplified where that makes things easy for the receiver.
+14. **Query Scripts are a new kind of client.** They use Poll and Want, as clients do, like any other client, from Grok Bot’s side.
+
+There are no remaining open questions for this spec revision. The decisions are in this section and in [spec.md](spec.md).
 
 ## Notes
 
-- 2026-11-30 — Second follow-up: Query Scripts run on Grok Bot’s side, calling Poll and assembling a structured XML outline with ids; a query names ids one level at a time (no depth or ancestor options). No fixed size limit on the initial message; it carries just the focus and context nodes plus the ids, and includes the snapshot event id as the Poll cursor. Remaining open: exact initial-send shape, and how Query Scripts relate to existing Poll and Want (likely that scripts call existing Poll by id). No new build tickets in this amend. Stage stays `build`.
+- 2026-11-30 — Final follow-up: the initial send follows the client-state send closely, simplified where that makes things easy for the receiver. Query Scripts are a new kind of client: they use Poll and Want, as clients do, like any other client, from Grok Bot’s side. No open questions remain for this spec revision. No new build tickets in this amend. Stage stays `build`.
+- 2026-11-30 — Second follow-up: Query Scripts run on Grok Bot’s side, calling Poll and assembling a structured XML outline with ids; a query names ids one level at a time (no depth or ancestor options). No fixed size limit on the initial message; it carries just the focus and context nodes plus the ids, and includes the snapshot event id as the Poll cursor. Remaining open at that lock: exact initial-send shape, and how Query Scripts relate to existing Poll and Want. No new build tickets in this amend. Stage stays `build`.
 - 2026-11-30 — Follow-up lock: Poll auth is the existing shared secret (no new credential); the initial message carries the ids to be polled for; `responseUrl` and `payload` remain in effect on the existing deliver reply path. New direction: Query Scripts, so a request is easy and results are pulled together for easy understanding. Remaining open at that lock: exact initial-send shape, which cursor, size-limit target, and the Query Scripts questions in the spec, sections 6 and 7. No new build tickets in this amend. Stage stays `build`.
 - 2026-11-30 — Alan lock: treat wake truncation as real; no raw-capture test. Revised spec is Wake-then-Poll: a small first send (focus node and context nodes, plus the ids to be polled for), like the initial client-state send, and the receiver Polls for the rest. Remaining open at that lock: exact shape, which cursor, and size-limit target in the spec, section 6, Open questions. No new build tickets in this amend. Stage stays `build`.
 - 2026-09-27 — [07 — Proxy forward inbound secret](issues/07-proxy-forward-inbound-secret.md) Status `suspended`. Hub already delivers via raw Azure `*.azurewebsites.net`; custom-domain POSTs through cPanel `proxy.php` strip `X-Ambit-Inbound-Secret` and get 401. Alan said the azurewebsites.net workaround is fine for now. Optional, not frontier. Stage stays `build`.
