@@ -1,8 +1,8 @@
 # bot-channel
 
 Stage: build
-Summary: Ambit is a Slack-like direct-message channel to Grok Bots. Oneshot library [24 — CloudAgents Grok Bot oneshot stream](../llm-connector/issues/24-cloudagents-grokbot-oneshot.md) plus Actor wiring [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md), [06 — Wake response URL](issues/06-wake-response-url.md), and [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) are `done`. Frontier is eventual [01 — CoreActorPool sessionId + deliver + commandId exclusivity](issues/01-coreactorpool-sessionid-deliver.md)–[03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md).
-Updated: 2026-09-27
+Summary: Ambit is a Slack-like direct-message channel to Grok Bots. Oneshot library [24 — CloudAgents Grok Bot oneshot stream](../llm-connector/issues/24-cloudagents-grokbot-oneshot.md) plus Actor wiring [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md), [06 — Wake response URL](issues/06-wake-response-url.md), and [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) are `done`. 2026-11-30 spec revision: the outbound wake is a small initial send (focus and context nodes plus poll ids) and invites Poll for the rest. Frontier is that revised spec, then eventual [01 — CoreActorPool sessionId + deliver + commandId exclusivity](issues/01-coreactorpool-sessionid-deliver.md)–[03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md).
+Updated: 2026-11-30
 Started: 2026-09-25
 Actual: 8h 45m
 
@@ -28,8 +28,19 @@ Make Ambit the durable messaging surface for talking to Grok Bots. Cognition sta
 - Admiral webhook hub implementation (`ambit-inbound-hub`)
 - Implementing eventual [01 — CoreActorPool sessionId + deliver + commandId exclusivity](issues/01-coreactorpool-sessionid-deliver.md)–[03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md) in the oneshot slice
 
+## Decisions
+
+Alan, 2026-11-30:
+
+1. **Truncation is real.** The outbound wake body is truncated downstream of Ambit. One observed cut was at exactly 4000 characters before JSON escape; another was around 2550 characters. Ambit itself has no cap. The JSON fields after the extract text, `responseUrl` and `payload`, are lost when the body is cut. A raw-capture test will not run.
+2. **Small wake, then Poll.** The wake webhook sends only a small initial message: the focus node and the context nodes. It invites the receiver to Poll for the rest. This is more involved than a single ticket. This amend is a revised spec only; build tickets come later.
+3. **Like the initial client-state send.** The initial wake is like the initial client-state send. Exact detail is unsettled. The wake includes the ids to be polled for.
+
+Open questions stay in [spec.md](spec.md) section 6, Open questions.
+
 ## Notes
 
+- 2026-11-30 — Alan lock: treat wake truncation as real; no raw-capture test. Revised spec is Wake-then-Poll: a small first send (focus node and context nodes, plus the ids to be polled for), like the initial client-state send, and the receiver Polls for the rest. Exact shape, Poll auth, cursor/ids, reply return path, fate of `responseUrl`/`payload`, and size-limit target remain open in the spec, section 6, Open questions. No new build tickets in this amend. Stage stays `build`.
 - 2026-09-27 — [07 — Proxy forward inbound secret](issues/07-proxy-forward-inbound-secret.md) Status `suspended`. Hub already delivers via raw Azure `*.azurewebsites.net`; custom-domain POSTs through cPanel `proxy.php` strip `X-Ambit-Inbound-Secret` and get 401. Alan said the azurewebsites.net workaround is fine for now. Optional, not frontier. Stage stays `build`.
 - 2026-09-26 — [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) Status `done`. Alan accepted; squash-landed. Empty-text Done flushes and keeps listening. Same `sessionId` stays live. Stage stays `build`.
 - 2026-09-25 — Coded [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md): empty-text `RunFinished` flushes and keeps `streamUntilComplete` listening. Same `sessionId` stays live. Status `coded`. Stage stays `build`.

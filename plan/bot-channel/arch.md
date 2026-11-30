@@ -1,10 +1,12 @@
 # bot-channel architecture
 
 Spec: [[spec.md]]
-Updated: 2026-09-25
+Updated: 2026-11-30
 Sequence: module-build
 
-Sources: [map.md](map.md) Decisions (arch grill 2026-09-24; Alan lock 2026-09-24/25 remap; keep-open lock 2026-09-25); form example [plan/llm-connector/arch.md](../llm-connector/arch.md); Focus stream helpers from [18 — AI Actor stream](../llm-connector/issues/18-ai-actor-stream.md) (`done`) / `FocusXmlStream`. Checklist: `[x]` already true of the codebase shape; `[ ]` still to build. Oneshot library [24 — CloudAgents Grok Bot oneshot stream](../llm-connector/issues/24-cloudagents-grokbot-oneshot.md) (`done`) plus Actor wiring [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md) are shipped. Current increment is [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md). Tickets [01 — CoreActorPool sessionId + deliver + commandId exclusivity](issues/01-coreactorpool-sessionid-deliver.md)–[03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md) stay the eventual fuller channel.
+Sources: [map.md](map.md) Decisions (arch grill 2026-09-24; Alan lock 2026-09-24/25 remap; keep-open lock 2026-09-25; Wake-then-Poll lock 2026-11-30); form example [plan/llm-connector/arch.md](../llm-connector/arch.md); Focus stream helpers from [18 — AI Actor stream](../llm-connector/issues/18-ai-actor-stream.md) (`done`) / `FocusXmlStream`. Checklist: `[x]` already true of the codebase shape; `[ ]` still to build. Oneshot library [24 — CloudAgents Grok Bot oneshot stream](../llm-connector/issues/24-cloudagents-grokbot-oneshot.md) (`done`) plus Actor wiring [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md) are shipped. Current increment is [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md). Tickets [01 — CoreActorPool sessionId + deliver + commandId exclusivity](issues/01-coreactorpool-sessionid-deliver.md)–[03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md) stay the eventual fuller channel.
+
+**Spec revision (2026-11-30):** The wake body no longer carries the full Focus extract pack. The revised spec is Wake-then-Poll in [spec.md](spec.md). Exact initial-send detail is unsettled. Checklist items that still say “pack Focus extract” or “wake with pack” describe landed oneshot behavior and are superseded for later work.
 
 ## 1. Story paths
 

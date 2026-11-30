@@ -64,6 +64,7 @@ Ticket Done is the Definition of done above: Azure `?ai gbot` → Focus nodes vi
 
 ## Comments
 
+- 2026-11-30 — Spec note: the landed absolute `responseUrl` work on this ticket stays. The wake body that carries the full extract in `text` is superseded by the Wake-then-Poll revision in [spec.md](../spec.md). Whether `responseUrl` and `payload` remain on the wake is unsettled (section 6, Open questions). Later work follows the revised spec.
 - 2026-09-25 — Filed. Alan lock: oneshot `?ai gbot` replies under Focus when Ambit runs on Azure. Outbound wake carries an absolute response URL so the hub can POST to `/ambit/actors/deliver`. Prior Done-seam research ticket superseded (empty-text Done is live). Status `defined`.
 - 2026-09-25 — Alan locked Definition of done: Azure `?ai gbot` → grokbot has deliver info → Focus nodes via `/deliver` → CloudAgents grokbot handlers → Actor Changes. Hub POST is an ops dependency. [04 — CloudAgents Grok Bot oneshot library](04-cloudagents-grokbot-oneshot.md) and [05 — Run Agent Actor Grok Bot oneshot](05-run-agent-grokbot-oneshot.md) stay `done`. Leave [03 — gbot Run Agent: wake + inbox → Focus stream](03-gbot-wake-inbox-focus.md) alone.
 - 2026-09-25 — Coded absolute wake `responseUrl`. Server origin from `PublicAssetBase` or `https://collaborative-systems.org`. Library stays settings-blind. Status `coded`. Live Azure Done stays ops / hub POST.
