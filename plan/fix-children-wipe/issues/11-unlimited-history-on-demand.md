@@ -46,3 +46,12 @@ Blockers: none. Supersedes the Stale-past-window part of [10 — Last 1024 event
 [x] A test inserts more than 1024 events, starts `DbAgent`, and asserts a Poll from event 1 returns every later event.
 [x] A test asserts startup reads only the rows after the checkpoint and that the next id is past the true tip.
 [x] A reader who reads only the One job line can say what the ticket builds.
+
+## Review decisions (Alan, 2026-11-30)
+
+These answer the review in [11-review.md](11-unlimited-history-on-demand/11-review.md) and go to the next build.
+
+1. **Wrong test expectation.** `Db Graph greater than Log drops persist EventLog` expects an empty history from a Poll at zero. Under Decision 10 that expectation is wrong. The Poll returns both stored events, so change the test, not the code.
+2. **Startup test must discriminate.** `startup reads only events after the checkpoint` must fail under a newest-1024 read. Assert that no row before the checkpoint is read.
+3. **Fetched events stay in memory.** Keeping on-demand rows in the hot window (`DbAgentHistory.rememberFetched`) is accepted.
+4. **Submission existence is one clean abstraction.** Production code asks only whether a submission exists, and gets the existing event if it does. Whether the answer comes from memory or the database lies behind that abstraction, and no caller can ask, choose or tell which. Remove any production path that exposes the difference (`CoreEventDispatch.tryStored` and `commit` must not look at the in-memory log and then fall back). A unit test may check where the answer came from only through a test-only seam. `FileAgent` gets the in-memory answer through the same abstraction.
