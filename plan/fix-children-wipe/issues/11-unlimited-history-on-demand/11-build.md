@@ -9,6 +9,7 @@ Check: pass
 `CoreMailboxEvents.findExisting` answers whether a submission exists and returns that event.
 
 - `CoreEventDispatch.tryStored` calls `findSubmissionEvent`.
+- `CoreMailboxActors.replyStoredOr` calls that same field. It does not read the mailbox log itself.
 - `DbAgent.coreMailboxAccess` passes the hot-window events and `DbAgentHistory.findSubmissionEvent`.
 - `FileAgent.coreMailboxAccess` passes the in-memory events and a store that returns `Ok None`.
 
@@ -34,11 +35,11 @@ A newest-1024 read of this fixture keeps id 1001, so the oldest-id assert fails.
 
 ## Tests
 
-`scripts/agent-test.sh --filter` for these classes passed 76 and failed 0:
+`scripts/agent-test.sh --filter` for `DbAgentTests`, `StateEndpointTests`, and `MailboxHistoryDurabilityTests` passed 76 and failed 0.
 
-- `DbAgentTests`
-- `StateEndpointTests`
-- `MailboxHistoryDurabilityTests`
+After `replyStoredOr` joined `findSubmissionEvent`, that filter plus `Issue41CoreMailboxTests` and `PersistHandlersRestoreTests` passed 98 and failed 0.
+
+`scripts/agent-test.sh --full` passed. Server passed 799, failed 0, skipped 1. Shared passed 1948, failed 0, skipped 4.
 
 The ticket names `DbAgentTests` and `StateEndpointTests`. This build also changed these tests in `MailboxHistoryDurabilityTests`:
 

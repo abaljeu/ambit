@@ -84,11 +84,6 @@ module internal CoreMailboxEvents =
     type PostedReply =
         AsyncReplyChannel<Result<EventId, string>>
 
-    let storedBySubmission context submissionId =
-        context.eventLog.Value.events
-        |> List.tryFind (fun (event: Ev) ->
-            event.submissionId = submissionId)
-
     /// The stored event for this submission.
     /// Memory answers when the list has that submission.
     /// Otherwise the store answers.
