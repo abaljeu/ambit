@@ -112,12 +112,11 @@ module internal CoreMailboxActors =
         (submissionId: System.Guid)
         (fresh: unit -> unit)
         =
-        match
-            CoreMailboxEvents.storedBySubmission context submissionId
-        with
-        | Some stored ->
+        match context.persist.findSubmissionEvent submissionId with
+        | Error error -> reply.Reply(Error error)
+        | Ok (Some stored) ->
             CoreMailboxEvents.replyStored reply stored
-        | None -> fresh ()
+        | Ok None -> fresh ()
 
     /// Places Order.StartActor and replies that place.
     let private postBuiltOrder

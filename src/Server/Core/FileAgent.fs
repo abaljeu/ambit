@@ -130,6 +130,11 @@ module FileAgent =
                 EventLog.since after loaded.persistedEventLog.Value
                 |> fun log -> log.events)
         getEventLog = fun () -> Ok loaded.persistedEventLog.Value
+        findSubmissionEvent = fun submissionId ->
+            CoreMailboxEvents.findExisting
+                loaded.persistedEventLog.Value.events
+                (fun _ -> Ok None)
+                submissionId
         appendEvent = fun event ->
             match
                 EventLogFile.appendEvent

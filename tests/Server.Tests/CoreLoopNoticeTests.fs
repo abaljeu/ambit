@@ -42,6 +42,7 @@ let private accessors
       getEventId = fun () -> Ok graphAtEvent.Value.eventId
       getEventsSince = fun _ -> Ok []
       getEventLog = fun () -> Ok EventLog.empty
+      findSubmissionEvent = fun _ -> Ok None
       appendEvent = fun _ -> Ok ()
       applyEvent = fun _ _ -> Error "unused"
       replaceGraph =

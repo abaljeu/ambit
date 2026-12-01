@@ -387,7 +387,7 @@ let ``File equal Log and Graph keeps EventLog`` () =
         CoreMailboxApi.dispose host
 
 [<Fact>]
-let ``Db Graph greater than Log drops persist EventLog`` () = task {
+let ``Db checkpoint past the log returns both stored events`` () = task {
     let connStr = requireDbConnStr ()
     do! resetTestDatabase connStr
     let persist = DbAgent.persist (DbAgent.create connStr)
@@ -404,7 +404,10 @@ let ``Db Graph greater than Log drops persist EventLog`` () = task {
     try
         let history = CoreMailboxApi.eventHistory host |> Async.RunSynchronously
         let eventId = CoreMailboxApi.getEventId host |> Async.RunSynchronously
-        Assert.Empty(history.events)
+        let ids =
+            history.events |> List.map (fun event -> EventId.toJson event.id)
+        Assert.Equal<int list>([ 2; 1 ], ids)
+        Assert.Equal(EventId.fromJson 6, history.nextId)
         Assert.Equal(EventId.fromJson 5, eventId)
     finally
         CoreMailboxApi.dispose host
@@ -448,3 +451,27 @@ let ``getEventId is ActorStop after in-process hello`` () = task {
     finally
         CoreMailboxApi.dispose host
 }
+
+[<Fact>]
+let ``findExisting reads the store only when memory has no submission`` () =
+    let storedId = Guid.Parse "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    let known =
+        { lifecycle 3 (EventBody.ActorStart sampleActorStart) with
+            submissionId = storedId }
+    let readStored (_: Guid) = Error "store"
+    let hit =
+        CoreMailboxEvents.findExisting
+            [ known ]
+            readStored
+            storedId
+    match hit with
+    | Ok (Some event) ->
+        Assert.Equal(storedId, event.submissionId)
+    | other ->
+        Assert.Fail($"expected the in-memory event, got {other}")
+    let miss =
+        CoreMailboxEvents.findExisting
+            [ known ]
+            readStored
+            (Guid.NewGuid())
+    Assert.Equal(Error "store", miss)
