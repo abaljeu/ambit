@@ -135,16 +135,6 @@ module internal DbAgentHistory =
         clearWhenRecoverEmpties connectionString log finalLog
         recoveredState, finalLog
 
-    /// Memory answers a cursor that cannot sit before the hot window.
-    /// The id just under the oldest kept event is still inside that window.
-    /// Same rule as CoreMailboxLoop.memoryServes.
-    let private memoryServes (log: EventLog) (after: EventId) =
-        match List.tryLast log.events with
-        | Some oldest ->
-            EventId.value after >= EventId.value oldest.id - 1
-        | None ->
-            EventId.value after >= EventId.value log.nextId - 1
-
     let private submissionFromRow (row: Database.EventRow) =
         match EventLogFile.decodeEvent row.payload with
         | Ok event -> Ok (Some (overlayRowId row event))
@@ -200,7 +190,7 @@ module internal DbAgentHistory =
         (after: EventId) =
         if
             String.IsNullOrWhiteSpace connectionString
-            || memoryServes log.Value after
+            || EventLog.coversCursor after log.Value
         then
             (EventLog.since after log.Value).events
         else

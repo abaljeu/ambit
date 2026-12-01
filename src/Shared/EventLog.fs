@@ -27,6 +27,15 @@ module EventLog =
                 |> List.filter (fun event ->
                     EventId.value event.id > EventId.value after) }
 
+    /// The kept Events answer a cursor at or after the oldest kept id minus one.
+    /// An empty log answers a cursor at or after `nextId` minus one.
+    let coversCursor (after: EventId) (log: EventLog) : bool =
+        match List.tryLast log.events with
+        | Some oldest ->
+            EventId.value after >= EventId.value oldest.id - 1
+        | None ->
+            EventId.value after >= EventId.value log.nextId - 1
+
     let all (log: EventLog) : EventLog = since EventId.zero log
 
     let tryFind (eventId: EventId) (log: EventLog) : Ev option =

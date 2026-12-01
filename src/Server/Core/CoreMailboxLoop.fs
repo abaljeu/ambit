@@ -241,16 +241,6 @@ module internal CoreMailboxLoop =
             CoreMailboxActors.replyClientRequest
                 context placed caller reply request
 
-    /// Memory answers a cursor that cannot sit before the hot window.
-    /// The id just under the oldest kept event is still inside that window.
-    /// Same rule as DbAgentHistory.memoryServes.
-    let private memoryServes (log: EventLog) (after: EventId) =
-        match List.tryLast log.events with
-        | Some oldest ->
-            EventId.value after >= EventId.value oldest.id - 1
-        | None ->
-            EventId.value after >= EventId.value log.nextId - 1
-
     /// A covered cursor, so the seed probe does not read older rows.
     let private coveredProbe (log: EventLog) =
         match List.tryLast log.events with
@@ -264,7 +254,7 @@ module internal CoreMailboxLoop =
         (context: MailboxContext)
         (after: EventId) =
         let log = context.eventLog.Value
-        if memoryServes log after then
+        if EventLog.coversCursor after log then
             Ok (EventLog.since after log)
         else
             match context.persist.getEventsSince after with
