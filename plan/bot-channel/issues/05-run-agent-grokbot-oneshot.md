@@ -48,6 +48,7 @@ Live `GrokBotAdapter.streamRun` waits on inbound `GrokBotRunner.deliver`. Empty 
 
 ## Comments
 
+- 2026-11-30 — Spec note: the wake body that carries the full Focus extract pack (`AiExtractPack` in `text`) is superseded by the Wake-then-Poll revision in [spec.md](../spec.md). This ticket’s landed work stays. Later work follows the revised spec.
 - 2026-09-25 — Coded on existing `RunAgentActor`: first token `gbot` uses `GrokBotRunner`; shared FocusXmlStream fold; composition bind `GrokBotSettings.fromConfig`. Fake-stream proofs plus empty `WakeUrl`. Status `coded`.
 - 2026-09-25 — Standards review: name-and-link bare issue ids; replace labeled wikilinks; drop unused `open Gambol.Shared`. Reports folded from the independent review. Alan accepted; squash-landed. Status `done`.
 

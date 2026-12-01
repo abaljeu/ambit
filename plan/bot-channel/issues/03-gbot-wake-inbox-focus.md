@@ -53,6 +53,7 @@ Per [bot-channel architecture](../arch.md) module **StubOrProofBot**.
 
 ## Comments
 
+- 2026-11-30 — Spec note: item 2.6.2.2 (wake on start packs via shared `AiExtractPack`) is superseded for later work by the Wake-then-Poll revision in [spec.md](../spec.md). This eventual ticket stays deferred. Later work follows the revised spec.
 - 2026-09-25 — Live `streamRun` waits on inbound `deliver`; empty `text` is oneshot Done. Status `coded`.
 - 2026-09-25 — Wake header locked: `X-Ambit-Wake-Secret`. Empty secret fails closed. Status stays `coded`.
 - 2026-09-25 — Alan confirmed hub wake is `Authorization: Bearer <WakeSecret>`. Supersedes the invented `X-Ambit-Wake-Secret` lock. Settled on [25 — Grok Bot wake auth Bearer](../../llm-connector/issues/25-grokbot-wake-auth-bearer.md). Status stays `coded`.

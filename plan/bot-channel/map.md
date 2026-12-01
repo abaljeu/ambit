@@ -10,7 +10,7 @@ The destination stays a keep-alive chat wire: live until Cancel/drop; multi-turn
 
 ## Goal
 
-- **Wake (Ambit → bot):** `?ai gbot` POSTs an ack-only webhook with Command/Focus/session ids + Focus extract. Destination: keep-alive Run Agent path. First slice: one wake = one job for a single user message / extract (functionally like Cursor Cloud).
+- **Wake (Ambit → bot):** `?ai gbot` POSTs an ack-only webhook. **Superseded 2026-11-30:** the wake no longer carries the full Focus extract pack. Current spec (Wake-then-Poll in [spec.md](spec.md)): a small initial message — the focus node and the context nodes, plus the ids to be polled for — and an invitation for the receiver to Poll for the rest. Destination: keep-alive Run Agent path. First slice already shipped one wake = one job (functionally like Cursor Cloud).
 - **Reply (bot → Ambit):** authenticated inbound POST → `pool.deliver(sessionId, …)` → live Actor inbox → Actor writes Focus children (FocusXmlStream / [18 — AI Actor stream](../llm-connector/issues/18-ai-actor-stream.md)). Not a direct Graph write API for the bot.
 - **Terminus:** Current increment ([08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md)): after the first reply stream, empty-text oneshot Done does **not** Finish the Actor. The same `sessionId` stays live and later deliver texts fold into Focus until Cancel or drop. Oneshot baseline ([04 — CloudAgents Grok Bot oneshot library](issues/04-cloudagents-grokbot-oneshot.md) / [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md)) still maps empty `text` to `RunFinished` for turn flush. Destination later: subsequent outbound wakes while live; `kind: close` / close-notify.
 
@@ -41,7 +41,7 @@ Reject a second Actor start while that `commandId` already has a live row. After
 2. Pool selects Run Agent Actor; **gbot** is a separate function in that module with shared helpers vs cursor.
 3. Live row stores `commandId`, `focusId`, `sessionId` (and Actor secret). Index deliver by **`sessionId`**.
 4. Resolve wake URL + secret from .NET User Secrets (`grokbot:WakeUrl`, `grokbot:WakeSecret`; may be empty until Alan loads them).
-5. POST wake (ack-only) with Focus extract **same pack as `?ai cursor`**, plus `commandId`, `focusId`, `sessionId`, and an absolute `responseUrl` for `POST /ambit/actors/deliver` ([06 — Wake response URL](issues/06-wake-response-url.md)). Wake auth is `Authorization: Bearer {WakeSecret}` (Admiral hub panel). Do not send `X-Ambit-*` on wake. Do not put `InboundSecret` on the wake body. Inbound stays `X-Ambit-Inbound-Secret`.
+5. POST wake (ack-only). **Landed oneshot (superseded for later work, 2026-11-30):** Focus extract **same pack as `?ai cursor`**, plus `commandId`, `focusId`, `sessionId`, and an absolute `responseUrl` for `POST /ambit/actors/deliver` ([06 — Wake response URL](issues/06-wake-response-url.md)). **Revised spec:** the wake is a small initial send of the focus node and the context nodes, plus the ids to be polled for, and invites Poll for the rest. The snapshot event id is the Poll cursor. There is no fixed size limit. The initial send follows the client-state send closely, simplified where that makes things easy for the receiver. Wake auth is `Authorization: Bearer {WakeSecret}` (Admiral hub panel). Do not send `X-Ambit-*` on wake. Do not put `InboundSecret` on the wake body. Inbound stays `X-Ambit-Inbound-Secret`.
 6. Do not Finish on wake ack. Current increment: do not Finish on empty-text Done after the first reply ([08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md)). Cancel still drops mid-stream. No idle timeout. Later destination: subsequent outbound wakes; `kind: close` / close-notify.
 
 ### Wake payload (indicative)
@@ -60,7 +60,7 @@ Reject a second Actor start while that `commandId` already has a live row. After
 }
 ```
 
-`text` / pack body follows the cursor Focus-extract path on the first wake. `responseUrl` is the absolute deliver door so the hub can POST reply text ([06 — Wake response URL](issues/06-wake-response-url.md)). Later-turn outbound shape is a later ticket.
+The JSON above is the **landed** wake shape. `text` / pack body followed the cursor Focus-extract path on the first wake. That packing is **superseded 2026-11-30** by Wake-then-Poll in [spec.md](spec.md): a small initial send (focus node, context nodes, and the ids to be polled for). Exact new field layout is unsettled. `responseUrl` and `payload` remain in effect; `responseUrl` is the absolute deliver door so the hub can POST reply text ([06 — Wake response URL](issues/06-wake-response-url.md)). Later-turn outbound shape is a later ticket.
 
 ## Inbound path (bot → Ambit → Actor)
 
@@ -95,6 +95,10 @@ Eventual (do not implement now; do not delete): [01 — CoreActorPool sessionId 
 
 ## Decisions so far
 
+- 2026-11-30 — Final follow-up: the initial send follows the client-state send closely, simplified where that makes things easy for the receiver. Query Scripts are a new kind of client: they use Poll and Want, as clients do, like any other client, from Grok Bot’s side. No open questions remain for this spec revision (see [spec.md](spec.md)).
+- 2026-11-30 — Second follow-up: Query Scripts run on Grok Bot’s side, calling Poll and assembling a structured XML outline with ids; a query names ids one level at a time (no depth or ancestor options). No fixed size limit on the initial message; it carries just the focus and context nodes plus the ids, and includes the snapshot event id as the Poll cursor. Remaining open at that lock: exact initial-send shape, and how Query Scripts relate to existing Poll and Want.
+- 2026-11-30 — Follow-up lock: Poll auth is the existing shared secret Grok Bot already holds (no new credential). The initial message carries the ids to be polled for. The existing reply path remains in effect (`responseUrl` → `POST /ambit/actors/deliver`, and `payload`). Design Query Scripts so a request is easy and results are pulled together for easy understanding; the receiver does not hand-assemble raw Poll results. Remaining questions are in [spec.md](spec.md) sections 6 and 7.
+- 2026-11-30 — Alan lock: treat the downstream wake truncation as real; do not run a raw-capture test. The wake sends only a small initial message — the focus node and the context nodes — and invites the receiver to Poll for the rest. The initial send is like the initial client-state send; exact detail was unsettled at that lock. The wake includes the ids to be polled for. This is more involved than a single ticket. This amend is a revised spec only. Build tickets come later.
 - 2026-09-25 — Alan lock: [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) — after the first reply, do not Finish the gbot Actor on empty-text oneshot Done. Same `sessionId` stays live; later `POST /ambit/actors/deliver` texts fold into Focus until Cancel or drop. Extends [04 — CloudAgents Grok Bot oneshot library](issues/04-cloudagents-grokbot-oneshot.md) / [05 — Run Agent Actor Grok Bot oneshot](issues/05-run-agent-grokbot-oneshot.md). Do not expand [03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md). Do not touch wake/auth/`responseUrl` or proxy allowlist.
 - 2026-09-25 — Alan lock: remap [06 — Wake response URL](issues/06-wake-response-url.md) to outbound wake `responseUrl` (absolute `POST /ambit/actors/deliver`) so oneshot `?ai gbot` replies work when Ambit runs on Azure. Do not put `InboundSecret` on the wake body. Do not expand [03 — gbot Run Agent: wake + inbox → Focus stream](issues/03-gbot-wake-inbox-focus.md). Prior research ticket **06 — Done seam for response concluded** is superseded. Empty `text` on deliver is the live oneshot Done terminus (retired from Unsettled; [08 — gbot keep-open listening](issues/08-gbot-keep-open-listening.md) keeps that mapping for turn flush and stops using it as Actor Finish). Definition of done: Azure `?ai gbot` → grokbot can POST deliver → Focus nodes via `/deliver` → CloudAgents grokbot handlers → Actor Changes. Hub POST is an ops dependency.
 - 2026-09-25 — Alan confirmed from the hub panel: wake auth is `Authorization: Bearer {WakeSecret}`. Settled on [25 — Grok Bot wake auth Bearer](../llm-connector/issues/25-grokbot-wake-auth-bearer.md). Do not invent `X-Ambit-Wake-Secret`. Inbound stays `X-Ambit-Inbound-Secret`.
@@ -112,7 +116,7 @@ Eventual (do not implement now; do not delete): [01 — CoreActorPool sessionId 
 - 2026-09-24 — Grill locked (Alan confirmed shared understanding):
   - Command `?ai gbot`; gbot = separate function inside Run Agent Actor with shared cursor helpers.
   - `commandId` / `focusId` / `sessionId` split; deliver by `sessionId`; reject second start while `commandId` live.
-  - Wake #1 = Focus extract like cursor; subsequent outbound postponed.
+  - Wake #1 = Focus extract like cursor (superseded 2026-11-30 by Wake-then-Poll in [spec.md](spec.md)); subsequent outbound postponed.
   - Inbound = shared-secret header → generalized `pool.deliver`; Actor-mediated Focus streaming writes.
   - Live until Cancel / drop (destination; first-slice terminus amended 2026-09-24/25 to Finish-on-response-end); no close-notify (404 later; close-notify remains a later fuller-channel decision).
   - Wake URL + channel secret → persistent secrets strategy (settled as User Secrets for first slice).
