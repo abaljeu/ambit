@@ -1227,3 +1227,39 @@ let ``Directory reconcile pushes nothing onto the parse stack`` () =
         finally
             CoreMailboxApi.dispose rig.host
     }
+
+[<Fact>]
+let ``parse loop paces between two ids`` () =
+    let steps = ResizeArray<string>()
+    let pending = ref [ NodeId.New(); NodeId.New() ]
+    let finished = new System.Threading.ManualResetEventSlim(false)
+    let consumer () =
+        match pending.Value with
+        | id :: rest ->
+            pending.Value <- rest
+            Some id
+        | [] ->
+            finished.Set()
+            None
+    let getGraph () =
+        steps.Add "parse"
+        async.Return (Error "paced")
+    let recordPace () = steps.Add "pace"
+    ParseThread.startPacedParse
+        { dataDir = ""
+          consumer = consumer
+          push = ignore
+          getGraph = getGraph
+          postOps = fun _ _ -> async.Return (Ok ())
+          markUnparsed = ignore
+          finishParse = ignore }
+        recordPace
+    let finishedInTime = finished.Wait(TimeSpan.FromSeconds 2.0)
+    Assert.True(finishedInTime, "parse loop should finish")
+    Assert.Equal<string list>(
+        [ "parse"; "pace"; "parse"; "pace" ],
+        steps |> Seq.toList)
+
+[<Fact>]
+let ``requeueOnUnparsed stays false`` () =
+    Assert.False ParseThread.requeueOnUnparsed

@@ -245,6 +245,14 @@ module WorkspaceWebDav =
           mtimeUtc = mtime
           length = len }
 
+    let private pacedEntries
+        (soFar: Entry list)
+        (here: Entry)
+        (deeper: Entry list)
+        =
+        ServerRunRegistry.afterSlice ()
+        Ok(soFar @ (here :: deeper))
+
     let rec private walkIncluded
         (workspaceRoot: string)
         (included: Set<string>)
@@ -253,26 +261,6 @@ module WorkspaceWebDav =
         (full: string)
         (coll: bool)
         : Result<Entry list, string> =
-        let append soFar (cRel, cFull, cColl) =
-            match tryEntryInfo cFull with
-            | None -> Ok soFar
-            | Some(_, cm, cl) ->
-                let here = toEntry (cRel, cFull, cColl, cm, cl)
-                match d with
-                | DepthInfinity when cColl ->
-                    match
-                        walkIncluded
-                            workspaceRoot
-                            included
-                            DepthInfinity
-                            cRel
-                            cFull
-                            true
-                    with
-                    | Error e -> Error e
-                    | Ok deeper -> Ok(soFar @ (here :: deeper))
-                | _ -> Ok(soFar @ [ here ])
-
         match d, coll with
         | Depth0, _
         | _, false -> Ok []
@@ -286,8 +274,40 @@ module WorkspaceWebDav =
                     (fun acc child ->
                         match acc with
                         | Error e -> Error e
-                        | Ok soFar -> append soFar child)
+                        | Ok soFar ->
+                            appendIncluded
+                                workspaceRoot
+                                included
+                                d
+                                soFar
+                                child)
                     (Ok [])
+
+    and private appendIncluded
+        (workspaceRoot: string)
+        (included: Set<string>)
+        (d: Depth)
+        (soFar: Entry list)
+        (cRel: string, cFull: string, cColl: bool)
+        =
+        match tryEntryInfo cFull with
+        | None -> Ok soFar
+        | Some(_, cm, cl) ->
+            let here = toEntry (cRel, cFull, cColl, cm, cl)
+            match d with
+            | DepthInfinity when cColl ->
+                match
+                    walkIncluded
+                        workspaceRoot
+                        included
+                        DepthInfinity
+                        cRel
+                        cFull
+                        true
+                with
+                | Error e -> Error e
+                | Ok deeper -> pacedEntries soFar here deeper
+            | _ -> pacedEntries soFar here []
 
     let private collectEntries
         (resolved: Resolved)

@@ -49,7 +49,7 @@ module PersistThread =
                 deps.postNotice (
                     Notice.PersistFailed(request.nodeId, message))
 
-    let private loop (deps: PersistThreadDeps) =
+    let private loop (deps: PersistThreadDeps) (pace: unit -> unit) =
         let rec run () =
             match deps.take () with
             | None -> ()
@@ -58,12 +58,16 @@ module PersistThread =
                     runRequest deps request
                 finally
                     ServerRunRegistry.notePersistFinished ()
+                pace ()
                 run ()
         run ()
 
     /// Hosts the consumer. The returned join waits until the thread exits.
-    let internal start (deps: PersistThreadDeps) : unit -> unit =
-        let thread = Thread(ThreadStart(fun () -> loop deps))
+    let internal startPacedPersist
+        (deps: PersistThreadDeps)
+        (pace: unit -> unit)
+        : unit -> unit =
+        let thread = Thread(ThreadStart(fun () -> loop deps pace))
         thread.IsBackground <- true
         thread.Name <- "gambol-persist"
         thread.Start()
@@ -76,6 +80,9 @@ module PersistThread =
                     thread.Join())
         ServerRunRegistry.registerPersistJoin join
         join
+
+    let internal start (deps: PersistThreadDeps) : unit -> unit =
+        startPacedPersist deps ignore
 
     /// The slot is filled with CoreMailboxApi.postNotice.
     let internal postWhenBound

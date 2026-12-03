@@ -209,7 +209,9 @@ module WorkspaceGit =
             (fun state path ->
                 state
                 |> Result.bind (fun _ ->
-                    resolveUnmergedPath workspaceRoot path))
+                    let resolved = resolveUnmergedPath workspaceRoot path
+                    ServerRunRegistry.afterSlice ()
+                    resolved))
             (Ok "")
 
     let private completeRemoteWins

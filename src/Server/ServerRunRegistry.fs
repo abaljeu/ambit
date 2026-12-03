@@ -137,3 +137,12 @@ module internal ServerRunRegistry =
         let items = takeStops ()
         run (function ServerRunStop.Host stop -> Some stop | _ -> None) items
         waitOutstanding ()
+
+    /// Sleep between one-node slices.
+    /// A 5-minute window at 60% CPU is 3 CPU minutes.
+    /// 100 ms keeps a slice of up to 150 ms of CPU on that line.
+    [<Literal>]
+    let sliceMilliseconds = 100
+
+    let afterSlice () =
+        System.Threading.Thread.Sleep sliceMilliseconds

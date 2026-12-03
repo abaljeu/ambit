@@ -210,14 +210,14 @@ module FileAgent =
         let stack = PersistRequestStack.create ()
         loaded.stack.Value <- Some stack
         let join =
-            PersistThread.start {
+            PersistThread.startPacedPersist {
                 currentState = fun () -> Volatile.Read(&loaded.state).Value
                 take = fun () -> PersistRequestStack.takeUntilStop stack
                 persistNode =
                     fun graph nodeId ->
                         dependencies.persistNode loaded.dataDir graph nodeId
                 postNotice = PersistThread.postWhenBound loaded.persistFinished
-            }
+            } ServerRunRegistry.afterSlice
         fun () ->
             PersistRequestStack.stop stack
             join ()

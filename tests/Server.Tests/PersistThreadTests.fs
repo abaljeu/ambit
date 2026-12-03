@@ -336,3 +336,36 @@ let ``NodeParsed leaves the written node Persisted`` () =
             fileId
         |> requireOk "path"
     Assert.Contains("saved-body", File.ReadAllText path)
+
+[<Fact>]
+let ``persist loop paces between two jobs`` () =
+    let steps = ResizeArray<string>()
+    let pending = ref 2
+    let finished = new ManualResetEventSlim(false)
+    let take () =
+        if pending.Value > 0 then
+            pending.Value <- pending.Value - 1
+            Some { nodeId = NodeId.New() }
+        else
+            finished.Set()
+            None
+    let recordPace () = steps.Add "pace"
+    let join =
+        PersistThread.startPacedPersist
+            {
+                currentState =
+                    fun () -> { graph = Graph.create (); eventId = EventId.zero }
+                take = take
+                persistNode =
+                    fun _ _ ->
+                        steps.Add "job"
+                        Ok DateTime.UtcNow
+                postNotice = ignore
+            }
+            recordPace
+    let finishedInTime = finished.Wait(TimeSpan.FromSeconds 2.0)
+    Assert.True(finishedInTime, "persist loop should finish")
+    join ()
+    Assert.Equal<string list>(
+        [ "job"; "pace"; "job"; "pace" ],
+        steps |> Seq.toList)

@@ -570,7 +570,7 @@ module DbAgent =
         let stack = PersistRequestStack.create ()
         loaded.stack.Value <- Some stack
         let join =
-            PersistThread.start {
+            PersistThread.startPacedPersist {
                 currentState = fun () -> Volatile.Read(&loaded.state).Value
                 take = fun () -> PersistRequestStack.takeUntilStop stack
                 persistNode =
@@ -581,7 +581,7 @@ module DbAgent =
                             graph
                             nodeId
                 postNotice = PersistThread.postWhenBound loaded.persistFinished
-            }
+            } ServerRunRegistry.afterSlice
         let stopPersist () =
             PersistRequestStack.stop stack
             join ()
