@@ -193,19 +193,15 @@ module LazyLoadReconciliationServer =
         (listed: ListedReconcile)
         (chunks: Op list list)
         =
-        let rec go chunks =
-            match chunks with
-            | [] -> async.Return (Ok ())
-            | chunk :: rest ->
-                async {
-                    let event = GraphOnlyChangePost.mint "Parse" chunk
-                    match! listed.postGraphOnly event with
-                    | Error err -> return Error err
-                    | Ok () ->
-                        listed.pace ()
-                        return! go rest
-                }
-        go chunks
+        let post event =
+            async {
+                match! listed.postGraphOnly event with
+                | Error err -> return Error err
+                | Ok () ->
+                    listed.pace ()
+                    return Ok ()
+            }
+        GraphOnlyChangePost.postChunks post "Parse" chunks
 
     let private postReconcileReport
         (listed: ListedReconcile)
