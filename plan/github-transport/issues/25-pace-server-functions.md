@@ -32,7 +32,7 @@ Each server walk works one small slice, then yields. The two loops and the post-
 2. [x] Persist yield — `loop` sleeps after each `runOne`. The next job runs after that sleep.
 3. [x] Post-pull yield — After the pull, `lockMergeAndMark` then `reconcileFromChanges` sleeps after each Change order and after each notice.
 4. [x] Changed-list behavior — The pass creates File and missing Directory stubs at any depth, and moves and trashes nodes for deleted or renamed paths.
-5. [x] Other hot loops — Any other server function that walks a workspace in one turn takes the same slice and sleep. Name each site in the change.
+5. [x] Other hot loops — `readDirInfoArtifacts`, `resolveUnmergedPaths`, and `pacedEntries` take the same slice and sleep. The daily save walk and the AI extract pack write are [34 — Pace the daily save walk and AI extract pack write](34-pace-daily-save-and-ai-extract-pack.md).
 6. [x] Budgets — The short window stays under 60% CPU. The daily average stays under 5% CPU.
 7. [x] Flag stays off — Do not set `requeueOnUnparsed` to true.
 8. [x] Test — A parse stack with two ids sleeps between them. A persist stack with two jobs sleeps between them. A post-pull pass with two Change orders sleeps between them. `requeueOnUnparsed` is still false.
