@@ -32,6 +32,8 @@
     <Compile Include="WorkspaceGit.fs" />
     <Compile Include="NodeLockPool.fs" />
     <Compile Include="WorkspaceFileMedia.fs" />
+    <Compile Include="WorkspaceDavPath.fs" />
+    <Compile Include="WorkspaceDavMethods.fs" />
     <Compile Include="WorkspaceWebDav.fs" />
     <Compile Include="LazyLoadReconciliationDiagnostics.fs" />
     <Compile Include="IgnoredDestination.fs" />
