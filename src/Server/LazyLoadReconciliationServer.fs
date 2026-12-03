@@ -15,6 +15,24 @@ module LazyLoadReconciliationServer =
           dataDir: string
           workspaceLabel: string }
 
+    type private ReconcileCaps =
+        { graphAtEvent: unit -> Async<Result<GraphAtEvent, string>>
+          postNotice: Notice -> unit
+          postGraphOnly: Ev -> Async<Result<unit, string>>
+          pace: unit -> unit }
+
+    type private ListedReconcile =
+        { postNotice: Notice -> unit
+          postGraphOnly: Ev -> Async<Result<unit, string>>
+          pace: unit -> unit
+          dataDir: string
+          workspaceLabel: string
+          graph: Graph
+          changes: LazyLoadReconciliation.ChangedPath list
+          artifactReads: LazyLoadReconciliation.ChangedPath list
+          renamedDirIds: NodeId list
+          beside: LazyLoadReconciliationReport.Report -> unit }
+
     /// Added Current Directory Files are skipped at finalize; do not read them.
     /// Modified / renamed / Unparsed / missing stubs still need artifact text.
     let private needsDirInfoArtifactRead
@@ -39,42 +57,48 @@ module LazyLoadReconciliationServer =
             | Error _ -> true
         | _ -> false
 
-    let private readDirInfoArtifacts
-        (graph: Graph)
-        (dataDir: string)
-        (workspaceLabel: string)
-        (changedPaths: LazyLoadReconciliation.ChangedPath list)
-        : Map<string, string> =
-        let root = Path.Combine(dataDir, workspaceLabel)
-        let pathsToRead =
-            changedPaths
-            |> List.collect (fun change ->
-                if needsDirInfoArtifactRead graph workspaceLabel change then
-                    match change with
-                    | LazyLoadReconciliation.Added path
-                    | LazyLoadReconciliation.Modified path when
-                        isDirInfoPath path ->
-                        [ path ]
-                    | LazyLoadReconciliation.Renamed(_, newPath) when
-                        isDirInfoPath newPath ->
-                        [ newPath ]
-                    | _ -> []
-                else
-                    [])
-            |> List.distinct
-        pathsToRead
-        |> List.choose (fun relative ->
-            let full =
-                Path.Combine(
-                    root,
-                    relative.Replace('/', Path.DirectorySeparatorChar))
-            if File.Exists full then
-                try
-                    Some(relative.Replace('\\', '/'), File.ReadAllText full)
-                with _ ->
-                    None
+    let private dirInfoPaths (listed: ListedReconcile) =
+        listed.artifactReads
+        |> List.collect (fun change ->
+            if
+                needsDirInfoArtifactRead
+                    listed.graph
+                    listed.workspaceLabel
+                    change
+            then
+                match change with
+                | LazyLoadReconciliation.Added path
+                | LazyLoadReconciliation.Modified path when
+                    isDirInfoPath path ->
+                    [ path ]
+                | LazyLoadReconciliation.Renamed(_, newPath) when
+                    isDirInfoPath newPath ->
+                    [ newPath ]
+                | _ -> []
             else
-                None)
+                [])
+        |> List.distinct
+
+    let private readArtifactText (root: string) (relative: string) =
+        let full =
+            Path.Combine(
+                root,
+                relative.Replace('/', Path.DirectorySeparatorChar))
+        if File.Exists full then
+            try
+                Some(relative.Replace('\\', '/'), File.ReadAllText full)
+            with _ ->
+                None
+        else
+            None
+
+    let private readDirInfoArtifacts (listed: ListedReconcile) =
+        let root = Path.Combine(listed.dataDir, listed.workspaceLabel)
+        dirInfoPaths listed
+        |> List.choose (fun relative ->
+            let read = readArtifactText root relative
+            listed.pace ()
+            read)
         |> Map.ofList
 
     let private logFailures
@@ -88,41 +112,28 @@ module LazyLoadReconciliationServer =
                 failure.path
                 failure.message
 
-    type private ReconcileCaps =
-        { graphAtEvent: unit -> Async<Result<GraphAtEvent, string>>
-          postNotice: Notice -> unit
-          postGraphOnly: Ev -> Async<Result<unit, string>> }
-
-    type private ListedReconcile =
-        { postNotice: Notice -> unit
-          postGraphOnly: Ev -> Async<Result<unit, string>>
-          dataDir: string
-          workspaceLabel: string
-          graph: Graph
-          changes: LazyLoadReconciliation.ChangedPath list
-          artifactReads: LazyLoadReconciliation.ChangedPath list
-          renamedDirIds: NodeId list
-          beside: LazyLoadReconciliationReport.Report -> unit }
-
     let private postNotices
-        (postNotice: Notice -> unit)
+        (listed: ListedReconcile)
         (notice: NodeId -> Notice)
-        (ids: NodeId list)
-        =
-        ids |> List.iter (fun id -> postNotice (notice id))
-
-    /// Containing Directory or Workspace from the plan ids.
-    /// A PullingFile container gets no NodeUnparsed.
-    let private postContainerUnparsed
-        (postNotice: Notice -> unit)
-        (graph: Graph)
         (ids: NodeId list)
         =
         ids
         |> List.iter (fun id ->
-            match Map.tryFind id graph.nodes with
+            listed.postNotice (notice id)
+            listed.pace ())
+
+    /// Containing Directory or Workspace from the plan ids.
+    /// A PullingFile container gets no NodeUnparsed.
+    let private postContainerUnparsed
+        (listed: ListedReconcile)
+        (ids: NodeId list)
+        =
+        ids
+        |> List.iter (fun id ->
+            match Map.tryFind id listed.graph.nodes with
             | Some node when Node.documentStateEnum node <> PullingFile ->
-                postNotice (Notice.NodeUnparsed id)
+                listed.postNotice (Notice.NodeUnparsed id)
+                listed.pace ()
             | _ -> ())
 
     /// Directories this reconcile finishes with NodeParsed.
@@ -143,26 +154,25 @@ module LazyLoadReconciliationServer =
 
     /// Current controlling Special for each id `markUnparsed` received.
     let private postCurrentUnparsed
-        (postNotice: Notice -> unit)
-        (graph: Graph)
+        (listed: ListedReconcile)
         (ids: NodeId list)
         =
         ids
-        |> List.choose (DocumentPartition.documentRootForNode graph)
+        |> List.choose (DocumentPartition.documentRootForNode listed.graph)
         |> List.iter (fun id ->
-            match Map.tryFind id graph.nodes with
+            match Map.tryFind id listed.graph.nodes with
             | Some node when Node.documentStateEnum node = Current ->
-                postNotice (Notice.NodeUnparsed id)
+                listed.postNotice (Notice.NodeUnparsed id)
+                listed.pace ()
             | _ -> ())
 
     /// NodeUnparsed, then the Change, then NodeParsed for a loaded directory.
     let private postBeforeChange
-        (postNotice: Notice -> unit)
-        (graph: Graph)
+        (listed: ListedReconcile)
         (report: LazyLoadReconciliationReport.Report)
         =
-        postContainerUnparsed postNotice graph report.parsedDirIds
-        postNotices postNotice Notice.NodeParsing report.parsedDirIds
+        postContainerUnparsed listed report.parsedDirIds
+        postNotices listed Notice.NodeParsing report.parsedDirIds
 
     /// Child NodeUnparsed, then the loaded directory's NodeParsed.
     let private postAfterChange
@@ -171,29 +181,31 @@ module LazyLoadReconciliationServer =
         =
         listed.beside report
         postContainerUnparsed
-            listed.postNotice
-            listed.graph
+            listed
             (childContainerIds report listed.renamedDirIds)
-        postCurrentUnparsed
-            listed.postNotice
-            listed.graph
-            report.unparsedIds
+        postCurrentUnparsed listed report.unparsedIds
         postNotices
-            listed.postNotice
+            listed
             Notice.NodeParsed
             (report.parsedDirIds @ listed.renamedDirIds)
 
-    let private acceptedUnit () =
-        CoreChanges.accepted EventId.zero true [] false
-
-    let private postChunk
-        (post: Ev -> Async<Result<unit, string>>)
-        (event: Ev)
+    let private postChangeOrders
+        (listed: ListedReconcile)
+        (chunks: Op list list)
         =
-        async {
-            let! result = post event
-            return Result.map (fun () -> acceptedUnit ()) result
-        }
+        let rec go chunks =
+            match chunks with
+            | [] -> async.Return (Ok ())
+            | chunk :: rest ->
+                async {
+                    let event = GraphOnlyChangePost.mint "Parse" chunk
+                    match! listed.postGraphOnly event with
+                    | Error err -> return Error err
+                    | Ok () ->
+                        listed.pace ()
+                        return! go rest
+                }
+        go chunks
 
     let private postReconcileReport
         (listed: ListedReconcile)
@@ -201,16 +213,15 @@ module LazyLoadReconciliationServer =
         =
         async {
             logFailures listed.workspaceLabel report.failures
-            postBeforeChange listed.postNotice listed.graph report
+            postBeforeChange listed report
             match report.ops with
             | [] ->
                 postAfterChange listed report
                 return Ok report.failures
             | ops ->
                 let! result =
-                    GraphOnlyChangePost.postChunks
-                        (postChunk listed.postGraphOnly)
-                        "Parse"
+                    postChangeOrders
+                        listed
                         (GraphOnlyChangeChunks.split ops)
                 match result with
                 | Ok () ->
@@ -218,7 +229,7 @@ module LazyLoadReconciliationServer =
                     return Ok report.failures
                 | Error err ->
                     postNotices
-                        listed.postNotice
+                        listed
                         (fun id -> Notice.ParseFailed(id, err))
                         report.parsedDirIds
                     return Error err
@@ -227,12 +238,7 @@ module LazyLoadReconciliationServer =
     /// Plan and post. `artifactReads` is the set whose text is read.
     let private reconcileListed plan (listed: ListedReconcile) =
         async {
-            let artifacts =
-                readDirInfoArtifacts
-                    listed.graph
-                    listed.dataDir
-                    listed.workspaceLabel
-                    listed.artifactReads
+            let artifacts = readDirInfoArtifacts listed
             match
                 plan
                     listed.graph
@@ -310,7 +316,7 @@ module LazyLoadReconciliationServer =
 
     /// NodeReceived once, for a file the server never held.
     let private postFirstReceipt
-        (postNotice: Notice -> unit)
+        (caps: ReconcileCaps)
         (graph: Graph)
         (knownIds: NodeId list)
         (ops: Op list)
@@ -319,7 +325,9 @@ module LazyLoadReconciliationServer =
         |> List.append (absentFileIds graph ops)
         |> List.distinct
         |> List.filter (fun id -> not (serverHeldBytes graph id))
-        |> List.iter (fun id -> postNotice (Notice.NodeReceived id))
+        |> List.iter (fun id ->
+            caps.postNotice (Notice.NodeReceived id)
+            caps.pace ())
 
     /// Directory-file renames stay off the plan. Added and Modified
     /// directory files stay, so `parseDirInfoIfPresent` still runs.
@@ -344,6 +352,7 @@ module LazyLoadReconciliationServer =
         let planned = plannedChanges changedPaths
         { postNotice = caps.postNotice
           postGraphOnly = caps.postGraphOnly
+          pace = caps.pace
           dataDir = dataDir
           workspaceLabel = workspaceLabel
           graph = graph
@@ -356,11 +365,7 @@ module LazyLoadReconciliationServer =
                 let known =
                     receivedFileIds graph workspaceLabel files
                     |> List.append report.renamedReceivedIds
-                postFirstReceipt
-                    caps.postNotice
-                    graph
-                    known
-                    report.ops }
+                postFirstReceipt caps graph known report.ops }
 
     let private reconcileWith
         (caps: ReconcileCaps)
@@ -392,12 +397,17 @@ module LazyLoadReconciliationServer =
                 async {
                     let! result = CoreDoor.postGraphOnly door event
                     return Result.map ignore result
-                } }
+                }
+          pace = ServerRunRegistry.afterSlice }
 
-    let private changesCaps (changes: ActorChanges) : ReconcileCaps =
+    let private changesCaps
+        (changes: ActorChanges)
+        (pace: unit -> unit)
+        : ReconcileCaps =
         { graphAtEvent = changes.graphAtEvent
           postNotice = changes.postNotice
-          postGraphOnly = changes.postGraphOnly }
+          postGraphOnly = changes.postGraphOnly
+          pace = pace }
 
     /// Git pull. Added and Modified directory files reach
     /// `parseDirInfoIfPresent`. A renamed directory file is a Notice only.
@@ -419,15 +429,29 @@ module LazyLoadReconciliationServer =
             workspace.workspaceLabel
             changedPaths
 
+    let internal reconcileFromChangesWithPace
+        (changes: ActorChanges)
+        (dataDir: string)
+        (workspaceLabel: string)
+        (changedPaths: LazyLoadReconciliation.ChangedPath list)
+        (pace: unit -> unit)
+        =
+        reconcileWith
+            (changesCaps changes pace)
+            dataDir
+            workspaceLabel
+            changedPaths
+
     let internal reconcileFromChanges
         (changes: ActorChanges)
         (dataDir: string)
         (workspaceLabel: string)
         (changedPaths: LazyLoadReconciliation.ChangedPath list)
         =
-        reconcileWith
-            (changesCaps changes)
+        reconcileFromChangesWithPace
+            changes
             dataDir
             workspaceLabel
             changedPaths
+            ServerRunRegistry.afterSlice
 

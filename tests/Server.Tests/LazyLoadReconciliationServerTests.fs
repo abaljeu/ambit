@@ -205,3 +205,55 @@ let ``git pull add marks the containing directory Unparsed`` () =
         |> List.sort
     Assert.Equal<string list>([ "docs" ], names)
     CoreMailboxApi.dispose fileAgent
+
+let private applyAll (graph: Graph) (ops: Op list) =
+    ops
+    |> List.fold (fun state op ->
+        match Op.apply op state with
+        | ApplyResult.Changed next
+        | ApplyResult.Unchanged next -> next
+        | ApplyResult.Invalid(_, message) -> failwith message)
+        { graph = graph; eventId = EventId.zero }
+    |> fun state -> state.graph
+
+[<Fact>]
+let ``post-pull paces between two Change orders`` () =
+    let _, ops = FileNodeOps.planCreateWorkspace (Graph.create ()) "home"
+    let graph = applyAll (Graph.create ()) ops
+    let paths =
+        [ 0 .. 89 ]
+        |> List.map (fun index ->
+            LazyLoadReconciliation.Added $"f{index}.txt")
+    let steps = ResizeArray<string>()
+    let changes =
+        { postChanges = fun _ -> async.Return (Ok ())
+          graphAtEvent =
+            fun () ->
+                async.Return (Ok { graph = graph; eventId = EventId.zero })
+          loadNode = fun _ -> async.Return (Ok EventId.zero)
+          postNotice = ignore
+          eventsSince = fun _ -> async.Return []
+          postGraphOnly =
+            fun _ ->
+                steps.Add "change"
+                async.Return (Ok ()) }
+    let recordPace () = steps.Add "pace"
+    LazyLoadReconciliationServer.reconcileFromChangesWithPace
+        changes
+        (newTempDir ())
+        "home"
+        paths
+        recordPace
+    |> Async.RunSynchronously
+    |> requireOk "pull"
+    |> ignore
+    let marks = steps |> Seq.toList
+    let changeAt =
+        marks
+        |> List.mapi (fun index mark -> index, mark)
+        |> List.choose (fun (index, mark) ->
+            if mark = "change" then Some index else None)
+    Assert.True(changeAt.Length >= 2, "two Change orders")
+    let between =
+        marks.[changeAt.[0] + 1 .. changeAt.[1] - 1]
+    Assert.Contains("pace", between)

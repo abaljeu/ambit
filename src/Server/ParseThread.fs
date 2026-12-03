@@ -34,7 +34,7 @@ module ParseThread =
     // short-window, 5% daily average. This is not a decision to drop the
     // requeue step. Re-enable once queue processing is fixed (pending
     // github-transport Load ticket: move Load onto a paced Parse thread).
-    let private requeueOnUnparsed = false
+    let internal requeueOnUnparsed = false
 
     let private enqueueIfRequeue
         (push: NodeId -> unit)
@@ -135,18 +135,19 @@ module ParseThread =
                 | _ -> return ()
         }
 
-    let private loop (deps: InnerDeps) =
+    let private loop (deps: InnerDeps) (pace: unit -> unit) =
         let rec run () =
             match deps.consumer () with
             | None -> ()
             | Some fileId ->
                 parseOne deps fileId |> Async.RunSynchronously
+                pace ()
                 run ()
         run ()
 
     /// Hosts the consumer. Reset joins this thread after the stack stops.
-    let private startInner (deps: InnerDeps) =
-        let thread = Thread(ThreadStart(fun () -> loop deps))
+    let private startInner (deps: InnerDeps) (pace: unit -> unit) =
+        let thread = Thread(ThreadStart(fun () -> loop deps pace))
         thread.IsBackground <- true
         thread.Name <- "gambol-parse"
         thread.Start()
@@ -159,7 +160,7 @@ module ParseThread =
                     thread.Join())
         ServerRunRegistry.registerParseJoin join
 
-    let start (deps: ParseThreadDeps) =
+    let startPacedParse (deps: ParseThreadDeps) (pace: unit -> unit) =
         startInner
             { dataDir = deps.dataDir
               consumer = deps.consumer
@@ -167,6 +168,10 @@ module ParseThread =
               getGraph = deps.getGraph
               postOps = deps.postOps
               finishParse = deps.finishParse }
+            pace
+
+    let start (deps: ParseThreadDeps) =
+        startPacedParse deps ignore
 
     /// Posts NodeParsing for this node, then the graph Change.
     /// Notices go through postNotice, which boot hands in.
@@ -215,4 +220,5 @@ module ParseThread =
               finishParse =
                 fun nodeId ->
                     postNotice (Notice.NodeParsed nodeId) }
+            ServerRunRegistry.afterSlice
         core
