@@ -6,7 +6,7 @@
 
 ## Context
 
-A Directory (example: `life/orgs/bentley`) shows the slashed-circle marker after a Save of one of its member files, not after a Load of that Directory. The six member files stay listed under it. A later Load of the Directory does not clear the marker.
+A Directory shows the slashed-circle marker after a Save of one of its member files, not after a Load of that Directory. The six member files stay listed under it. A later Load of the Directory does not clear the marker.
 
 Residency and parse status are two distinct fields on a Directory Node. Residency is whether the Graph holds the child list (Loaded when the child list is present, including an empty list; Unloaded when it is absent). Parse status is the document state Parsed or Unparsed. The slashed circle is parse status Unparsed. The hollow circle is Unloaded residency. An existing test, `rowChildrenIndicator stays SlashedHollowCircle when Unparsed has resident children` in [ViewModel row state tests](../../../tests/Shared.Tests/ViewModelRowStateTests.fs), requires the slash to remain when children are already present. [Children indicator](../../../src/Shared/ViewModelChildrenIndicator.fs) is correct by that design and stays unchanged.
 
