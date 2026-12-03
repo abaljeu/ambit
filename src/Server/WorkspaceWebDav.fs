@@ -44,6 +44,16 @@ module WorkspaceWebDav =
           mtimeUtc: DateTime
           length: int64 }
 
+    type private ListedNode =
+        { relative: string
+          fullPath: string
+          isCollection: bool }
+
+    type private IncludedWalk =
+        { workspaceRoot: string
+          included: Set<string>
+          depth: Depth }
+
     let private xmlEscape (s: string) =
         s.Replace("&", "&amp;")
             .Replace("<", "&lt;")
@@ -165,12 +175,17 @@ module WorkspaceWebDav =
     let private childRelative (parentRel: string) (name: string) =
         if parentRel = "" then name else parentRel + "/" + name
 
+    let private listedNode relative fullPath isCollection : ListedNode =
+        { relative = relative
+          fullPath = fullPath
+          isCollection = isCollection }
+
     let private readDirChildren (parentRel: string) (parentFull: string) =
         let dirs =
             Directory.GetDirectories parentFull
             |> Array.toList
-            |> List.choose (fun p ->
-                let name = Path.GetFileName p
+            |> List.choose (fun path ->
+                let name = Path.GetFileName path
                 if
                     String.Equals(
                         name,
@@ -179,35 +194,38 @@ module WorkspaceWebDav =
                 then
                     None
                 else
-                    Some(childRelative parentRel name, p, true))
+                    Some(listedNode (childRelative parentRel name) path true))
         let files =
             Directory.GetFiles parentFull
             |> Array.toList
-            |> List.map (fun p ->
-                childRelative parentRel (Path.GetFileName p), p, false)
+            |> List.map (fun path ->
+                listedNode
+                    (childRelative parentRel (Path.GetFileName path))
+                    path
+                    false)
         dirs, files
 
     let private keepUncertainDirs
         (workspaceRoot: string)
-        (uncertainDirs: (string * string * bool) list)
-        : Result<(string * string * bool) list, string> =
+        (uncertainDirs: ListedNode list)
+        : Result<ListedNode list, string> =
         match uncertainDirs with
         | [] -> Ok []
         | _ ->
             let paths =
-                uncertainDirs |> List.map (fun (rel, _, _) -> rel)
+                uncertainDirs |> List.map (fun node -> node.relative)
 
             match GitCheckIgnore.classify workspaceRoot paths with
             | Error e -> Error e
             | Ok rows ->
                 let ignored =
                     rows
-                    |> List.choose (fun (p, ign) ->
-                        if ign then Some p else None)
+                    |> List.choose (fun (path, ign) ->
+                        if ign then Some path else None)
                     |> Set.ofList
                 uncertainDirs
-                |> List.filter (fun (rel, _, _) ->
-                    not (Set.contains rel ignored))
+                |> List.filter (fun node ->
+                    not (Set.contains node.relative ignored))
                 |> Ok
 
     /// Immediate children: files from `listIncluded`; dirs kept if they have
@@ -215,21 +233,24 @@ module WorkspaceWebDav =
     let private listChildren
         (workspaceRoot: string)
         (included: Set<string>)
-        (parentRel: string)
-        (parentFull: string)
-        : Result<(string * string * bool) list, string> =
+        (parent: ListedNode)
+        : Result<ListedNode list, string> =
         try
-            let dirs, files = readDirChildren parentRel parentFull
+            let dirs, files =
+                readDirChildren parent.relative parent.fullPath
             let keptFiles =
                 files
-                |> List.filter (fun (rel, _, _) ->
-                    not (touchesGit rel)
-                    && GitCheckIgnore.isIncludedIn included rel false)
+                |> List.filter (fun node ->
+                    not (touchesGit node.relative)
+                    && GitCheckIgnore.isIncludedIn
+                        included
+                        node.relative
+                        false)
             let keptDirs, uncertainDirs =
                 dirs
-                |> List.filter (fun (rel, _, _) -> not (touchesGit rel))
-                |> List.partition (fun (rel, _, _) ->
-                    GitCheckIgnore.isIncludedIn included rel true)
+                |> List.filter (fun node -> not (touchesGit node.relative))
+                |> List.partition (fun node ->
+                    GitCheckIgnore.isIncludedIn included node.relative true)
 
             match keepUncertainDirs workspaceRoot uncertainDirs with
             | Error e -> Error e
@@ -238,35 +259,41 @@ module WorkspaceWebDav =
         with ex ->
             Error ex.Message
 
-    let private toEntry (rel, full, isColl, mtime, len) : Entry =
-        { relative = rel
-          fullPath = full
-          isCollection = isColl
+    let private toEntry (node: ListedNode) (mtime, len) : Entry =
+        { relative = node.relative
+          fullPath = node.fullPath
+          isCollection = node.isCollection
           mtimeUtc = mtime
           length = len }
 
+    /// `newestFirst` is the walk so far, last entry at the head.
     let private pacedEntries
-        (soFar: Entry list)
+        (newestFirst: Entry list)
         (here: Entry)
         (deeper: Entry list)
         =
         ServerRunRegistry.afterSlice ()
-        Ok(soFar @ (here :: deeper))
+        deeper
+        |> List.fold (fun acc entry -> entry :: acc) (here :: newestFirst)
+        |> Ok
+
+    let private forwardEntries (built: Result<Entry list, string>) =
+        match built with
+        | Error e -> Error e
+        | Ok newestFirst -> Ok(List.rev newestFirst)
 
     let rec private walkIncluded
-        (workspaceRoot: string)
-        (included: Set<string>)
-        (d: Depth)
-        (rel: string)
-        (full: string)
-        (coll: bool)
+        (walk: IncludedWalk)
+        (node: ListedNode)
         : Result<Entry list, string> =
-        match d, coll with
+        match walk.depth, node.isCollection with
         | Depth0, _
         | _, false -> Ok []
         | Depth1, true
         | DepthInfinity, true ->
-            match listChildren workspaceRoot included rel full with
+            match
+                listChildren walk.workspaceRoot walk.included node
+            with
             | Error e -> Error e
             | Ok children ->
                 children
@@ -274,40 +301,30 @@ module WorkspaceWebDav =
                     (fun acc child ->
                         match acc with
                         | Error e -> Error e
-                        | Ok soFar ->
-                            appendIncluded
-                                workspaceRoot
-                                included
-                                d
-                                soFar
-                                child)
+                        | Ok newestFirst ->
+                            appendIncluded walk newestFirst child)
                     (Ok [])
+                |> forwardEntries
 
     and private appendIncluded
-        (workspaceRoot: string)
-        (included: Set<string>)
-        (d: Depth)
-        (soFar: Entry list)
-        (cRel: string, cFull: string, cColl: bool)
+        (walk: IncludedWalk)
+        (newestFirst: Entry list)
+        (child: ListedNode)
         =
-        match tryEntryInfo cFull with
-        | None -> Ok soFar
-        | Some(_, cm, cl) ->
-            let here = toEntry (cRel, cFull, cColl, cm, cl)
-            match d with
-            | DepthInfinity when cColl ->
+        match tryEntryInfo child.fullPath with
+        | None -> Ok newestFirst
+        | Some(_, mtime, len) ->
+            let here = toEntry child (mtime, len)
+            match walk.depth with
+            | DepthInfinity when child.isCollection ->
                 match
                     walkIncluded
-                        workspaceRoot
-                        included
-                        DepthInfinity
-                        cRel
-                        cFull
-                        true
+                        { walk with depth = DepthInfinity }
+                        child
                 with
                 | Error e -> Error e
-                | Ok deeper -> pacedEntries soFar here deeper
-            | _ -> pacedEntries soFar here []
+                | Ok deeper -> pacedEntries newestFirst here deeper
+            | _ -> pacedEntries newestFirst here []
 
     let private collectEntries
         (resolved: Resolved)
@@ -316,13 +333,9 @@ module WorkspaceWebDav =
         match tryEntryInfo resolved.fullPath with
         | None -> Error "not_found"
         | Some(isColl, mtime, len) ->
-            let self =
-                toEntry (
-                    resolved.relative,
-                    resolved.fullPath,
-                    isColl,
-                    mtime,
-                    len)
+            let node =
+                listedNode resolved.relative resolved.fullPath isColl
+            let self = toEntry node (mtime, len)
 
             match depth, isColl with
             | Depth0, _
@@ -336,16 +349,12 @@ module WorkspaceWebDav =
                 with
                 | Error e -> Error e
                 | Ok files ->
-                    let included = Set.ofList files
-                    match
-                        walkIncluded
-                            resolved.workspaceRoot
-                            included
-                            depth
-                            resolved.relative
-                            resolved.fullPath
-                            isColl
-                    with
+                    let walk = {
+                        workspaceRoot = resolved.workspaceRoot
+                        included = Set.ofList files
+                        depth = depth
+                    }
+                    match walkIncluded walk node with
                     | Error e -> Error e
                     | Ok kids -> Ok(self :: kids)
 
@@ -610,6 +619,42 @@ module WorkspaceWebDav =
             return Error "invalid_upload_grant_request"
     }
 
+    let private resourceToken (resource: string) =
+        if String.IsNullOrEmpty resource then
+            Error "invalid_resource_token"
+        else
+            WorkspaceDavClient.decodeResourceToken resource
+
+    let private grantRejection (size: int64) (sha256: string) (ticks: int64) =
+        if size < 0L || size > WorkspaceSyncLimits.maxFileBytes then
+            Some(
+                Results.Json(
+                    {| error = "upload_body_too_large" |},
+                    statusCode = 413))
+        elif
+            String.IsNullOrEmpty sha256
+            || sha256.Length <> 64
+            || not (sha256 |> Seq.forall Uri.IsHexDigit)
+        then
+            Some(Results.BadRequest("invalid_upload_digest"))
+        elif ticks <> 0L && ticks > DateTime.MaxValue.Ticks then
+            Some(Results.BadRequest("invalid_upload_mtime"))
+        else
+            None
+
+    let private issuedCapability
+        (secret: string)
+        (req: HttpRequest)
+        (claim: UploadCapability.Claim)
+        =
+        let capability = UploadCapability.issue secret claim
+        let uploadUrl =
+            string req.Scheme
+            + "://"
+            + string req.Host
+            + "/ambit/direct-upload"
+        Results.Json {| uploadUrl = uploadUrl; capability = capability |}
+
     let private grantResult
         dataDir
         user
@@ -620,51 +665,27 @@ module WorkspaceWebDav =
         match decoded with
         | Error e -> Results.BadRequest(e)
         | Ok(resource, size, sha256, ticks) ->
-            let decodedResource =
-                if String.IsNullOrEmpty resource then
-                    Error "invalid_resource_token"
-                else
-                    WorkspaceDavClient.decodeResourceToken resource
-            match decodedResource with
+            match resourceToken resource with
             | Error e -> Results.BadRequest(e)
             | Ok(label, relative) ->
-                let validSize =
-                    size >= 0L && size <= WorkspaceSyncLimits.maxFileBytes
-                let validHash =
-                    not (String.IsNullOrEmpty sha256)
-                    && sha256.Length = 64
-                    && sha256 |> Seq.forall Uri.IsHexDigit
-                let validTicks =
-                    ticks = 0L || ticks <= DateTime.MaxValue.Ticks
-                match
-                    resolve dataDir label relative,
-                    validSize,
-                    validHash,
-                    validTicks
-                with
-                | Error e, _, _, _ -> Results.BadRequest(e)
-                | _, false, _, _ ->
-                    Results.Json({| error = "upload_body_too_large" |}, statusCode = 413)
-                | _, _, false, _ -> Results.BadRequest("invalid_upload_digest")
-                | _, _, _, false -> Results.BadRequest("invalid_upload_mtime")
-                | Ok _, true, true, true ->
-                    let claim: UploadCapability.Claim =
-                        { user = user
-                          label = label
-                          relative = relative
-                          size = size
-                          sha256 = sha256.ToLowerInvariant()
-                          sourceMtimeTicks = ticks
-                          expiresUnix =
-                            DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds()
-                          nonce = Guid.NewGuid() }
-                    let capability = UploadCapability.issue secret claim
-                    let uploadUrl =
-                        string req.Scheme
-                        + "://"
-                        + string req.Host
-                        + "/ambit/direct-upload"
-                    Results.Json {| uploadUrl = uploadUrl; capability = capability |}
+                match resolve dataDir label relative with
+                | Error e -> Results.BadRequest(e)
+                | Ok _ ->
+                    match grantRejection size sha256 ticks with
+                    | Some rejected -> rejected
+                    | None ->
+                        issuedCapability
+                            secret
+                            req
+                            { user = user
+                              label = label
+                              relative = relative
+                              size = size
+                              sha256 = sha256.ToLowerInvariant()
+                              sourceMtimeTicks = ticks
+                              expiresUnix =
+                                DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds()
+                              nonce = Guid.NewGuid() }
 
     let private issueGrant dataDir user secret (req: HttpRequest) = task {
         let! decoded = decodeGrantRequest req
