@@ -7,7 +7,7 @@
 [ ] `Database.getNewestEvents : string -> int -> Task<EventRow list>` selects the newest `count` rows with `ORDER BY event_id DESC LIMIT @limit` and sorts ascending by `event_id`.
 [ ] `Database.getMaxEventId` is not defined in `src/Server/Database.fs` today.
 [ ] `Database.loadPersistedStateFor : string -> string option -> Task<GraphAtEvent>` loads the projection via `tryLoadGraphFromProjection` and returns `{ graph; eventId }` with `EventId.zero` on projection load failure.
-[ ] `DbAgent.startupEventWindow` in `src/Server/Core/DbAgent.fs` is the literal `1024`.
+[ ] `DbAgent.startupEventWindow` in `src/Server/Core/DbAgent.fs` is the literal `WindowSize` value.
 [ ] `DbAgent.private advancePastRowIds : Database.EventRow list -> EventLog -> EventLog` maps row ids with `EventId.fromJson` and calls `EventLog.advancePast`.
 [ ] `DbAgent.private decodeRows : string option -> Database.EventRow list -> Ev list` folds rows with `EventLogFile.decodeEvent`, `overlayRowId`, and logs `EVENT-DECODE-DROP` spans.
 [ ] `DbAgent.private floorOfRows : Database.EventRow list -> int option` returns `None` when `List.length rows < startupEventWindow`, else `Some` of the minimum `event_id` in `rows`.
@@ -49,17 +49,17 @@
 
 ### Existing tests
 
-[ ] `startup load keeps the newest 1024 events newest-first` in `tests/Server.Tests/DbAgentTests.fs` fills more than 1024 rows, starts `DbAgent`, and asserts `CoreMailboxApi.getEventsSince mailbox EventId.zero` returns exactly `startupWindow` (1024) ids from `keptTipId` down through `keptFloorId`.
+[ ] `startup load keeps the newest WindowSize events newest-first` in `tests/Server.Tests/DbAgentTests.fs` fills more than `WindowSize` rows, starts `DbAgent`, and asserts `CoreMailboxApi.getEventsSince mailbox EventId.zero` returns exactly `startupWindow` (`WindowSize`) ids from `keptTipId` down through `keptFloorId`.
 [ ] `startup load leaves event rows older than the window in the table` in `tests/Server.Tests/DbAgentTests.fs` asserts `Database.getEvents` still lists `olderEventIds` plus the kept range after agent start.
 [ ] `startup recover applies a kept event after a checkpoint inside the window` in `tests/Server.Tests/DbAgentTests.fs` sets projection checkpoint `1500` inside the kept range and asserts graph state reflects the tip `NewNode` after recover.
 [ ] `startup leaves a projection older than the window as loaded` in `tests/Server.Tests/DbAgentTests.fs` sets checkpoint `5` below `keptFloorId` and asserts `keptNodeText` is absent, `state.eventId` stays at checkpoint `5`, and `getEventsSince EventId.zero` still returns `startupWindow` events.
 [ ] `startup leaves a LOAD-FALLBACK graph and still logs the fallback` in `tests/Server.Tests/DbAgentTests.fs` corrupts projection, fills the window, and asserts `EventId.zero` graph, `LOAD-FALLBACK` in the error log, and `startupWindow` events via `getEventsSince`.
 [ ] `EventsSince Ask reads the seeded mailbox EventLog` in `tests/Server.Tests/MailboxAskTests.fs` documents that `Query.EventsSince` serves the mailbox `eventLog` ref, not `persist.getEventsSince`, after an intentional `getEventsSince` stub error.
-[ ] `DB is present in db mode` in `tests/Server.Tests/StateEndpointTests.fs` uses `Database.getEventsAfter connStr 0` after HTTP post, not the 1024 startup window.
+[ ] `DB is present in db mode` in `tests/Server.Tests/StateEndpointTests.fs` uses `Database.getEventsAfter connStr 0` after HTTP post, not the `WindowSize` startup window.
 [ ] `DB rows persist after agent cache reset` in `tests/Server.Tests/StateEndpointTests.fs` uses `Database.getEventsAfter connStr 0` after cache reset.
 [ ] `DB rows survive second server startup without DB reset` in `tests/Server.Tests/StateEndpointTests.fs` compares `Database.getEventsAfter connStr 0` before and after a second HTTP client.
 [ ] `DB restart replays log when projection is cleared` in `tests/Server.Tests/StateEndpointTests.fs` uses `Database.getEventsAfter connStr 0` and HTTP `readState` after truncating projection tables.
-[ ] No test in `tests/Server.Tests/StateEndpointTests.fs` asserts Poll from event id `1` returns every later event when more than 1024 events exist.
+[ ] No test in `tests/Server.Tests/StateEndpointTests.fs` asserts Poll from event id `1` returns every later event when more than `WindowSize` events exist.
 [ ] No test in `tests/Server.Tests/DbAgentTests.fs` or `StateEndpointTests.fs` asserts `Database.getMaxEventId` or checkpoint-only startup SQL reads.
 
 ### Copy-from
@@ -75,15 +75,15 @@
 ### implement
 
 [ ] [11 — Unlimited history on demand](../issues/11-unlimited-history-on-demand.md) Process step 2 claims `Database.getMaxEventId`; the symbol is absent from `src/Server/Database.fs`.
-[ ] The ticket claims `loadReconciled` loads no history at startup; today it calls `Database.getNewestEvents` with `startupEventWindow` (1024) and `EventLog.restorePersisted` on those rows in `src/Server/Core/DbAgent.fs`.
+[ ] The ticket claims `loadReconciled` loads no history at startup; today it calls `Database.getNewestEvents` with `startupEventWindow` (`WindowSize`) and `EventLog.restorePersisted` on those rows in `src/Server/Core/DbAgent.fs`.
 [ ] The ticket claims startup reads only `Database.getEventsAfter checkpoint` for recover; today checkpoint comes from `loadInitialState` → `loadPersistedStateFor` and startup rows come from `getNewestEvents`, not `getEventsAfter` of the projection revision.
 [ ] The ticket claims `eventsSince` reads `Database.getEventsAfter N` when `N` is older than the hot window; today `DbAgent.eventsSince` only calls `EventLog.since` on `loaded.eventLog.Value` in `src/Server/Core/DbAgent.fs`.
 [ ] The ticket claims `Api.eventsThroughSnapshot` needs no change; Poll and Load still reach events only through `CoreMailboxApi.getEventsSince` → `Query.EventsSince`, which reads `context.eventLog` in `CoreMailboxLoop.runQuery`, not `DbAgent.eventsSince`, so on-demand DB reads in `DbAgent` alone do not satisfy the Poll seam until `Query.EventsSince` or the mailbox log is updated too.
 [ ] The ticket Process step 5 claims removal of `startupEventWindow`, `floorOfRows`, `olderThanWindow`, and Stale-past-window paths; all three DbAgent helpers and `windowFloor` refs remain, and `olderThanWindow` still gates `loadReconciled` and `reloadRecovered`.
 [ ] [arch.md](../arch.md) marks `Database.getNewestEvents` obsolescent for this project; it remains the only startup bulk read in `loadReconciled`.
-[ ] [arch.md](../arch.md) marks Stale for behind-the-window obsolescent; the server never added an HTTP Stale signal—`olderThanWindow` only skips server-side recover while still returning up to 1024 in-memory events to Poll.
-[ ] The ticket Check names a new test that inserts more than 1024 events, starts `DbAgent`, and asserts Poll from event 1 returns every later event; no such test exists; the natural public seam is `Api.postPoll` via `StateEndpointTests` `postPoll` / `readPoll` helpers, which call `eventsThroughSnapshot` and therefore `CoreDoor.getEventsSince`.
-[ ] The ticket Check names a new test that startup reads only rows after the checkpoint and `nextId` is past the true tip; no such test exists; the natural seams are `CoreMailboxApi.eventHistory` (`history.nextId`) and optionally direct `Database.getEventsAfter` with checkpoint `event_id`, replacing assertions in `startup load keeps the newest 1024 events newest-first` and `startup leaves a projection older than the window as loaded` that encode the 1024 window.
-[ ] `startup load keeps the newest 1024 events newest-first` would fail after unlimited on-demand behavior because it expects `getEventsSince EventId.zero` length `1024` and ids only in the kept floor range.
+[ ] [arch.md](../arch.md) marks Stale for behind-the-window obsolescent; the server never added an HTTP Stale signal—`olderThanWindow` only skips server-side recover while still returning up to `WindowSize` in-memory events to Poll.
+[ ] The ticket Check names a new test that inserts more than `WindowSize` events, starts `DbAgent`, and asserts Poll from event 1 returns every later event; no such test exists; the natural public seam is `Api.postPoll` via `StateEndpointTests` `postPoll` / `readPoll` helpers, which call `eventsThroughSnapshot` and therefore `CoreDoor.getEventsSince`.
+[ ] The ticket Check names a new test that startup reads only rows after the checkpoint and `nextId` is past the true tip; no such test exists; the natural seams are `CoreMailboxApi.eventHistory` (`history.nextId`) and optionally direct `Database.getEventsAfter` with checkpoint `event_id`, replacing assertions in `startup load keeps the newest WindowSize events newest-first` and `startup leaves a projection older than the window as loaded` that encode the `WindowSize` window.
+[ ] `startup load keeps the newest WindowSize events newest-first` would fail after unlimited on-demand behavior because it expects `getEventsSince EventId.zero` length `WindowSize` and ids only in the kept floor range.
 [ ] `startup leaves a projection older than the window as loaded` would fail because it expects skipped recover and exactly `startupWindow` events when checkpoint `5` is below the floor; unlimited history expects recover or on-demand reads from id `5` and a full event list for old cursors.
-[ ] `startup leaves a LOAD-FALLBACK graph and still logs the fallback` would fail its `Assert.Equal(startupWindow, events.Length)` after startup no longer loads 1024 rows into memory.
+[ ] `startup leaves a LOAD-FALLBACK graph and still logs the fallback` would fail its `Assert.Equal(startupWindow, events.Length)` after startup no longer loads `WindowSize` rows into memory.
