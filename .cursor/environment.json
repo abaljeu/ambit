@@ -6,5 +6,6 @@
   // DB_CONNECTION_STRING=Host=localhost;Database=gambol;Username=gambol;Password=gambol_dev
   "name": "Ambit",
   "install": "./.cursor/install.sh",
-  "start": "./.cursor/start.sh"
+  "start": "./.cursor/start.sh",
+  "disableAllMcpServers": true
 }
