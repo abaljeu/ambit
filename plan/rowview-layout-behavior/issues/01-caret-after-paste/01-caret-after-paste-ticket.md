@@ -42,7 +42,7 @@ Blockers: none
 ## Process
 
 1. [x] If an input is missing or does not match this ticket, stop and name that input.
-2. [x] Expand `src/Shared/Paste.fs` with the pure placement for the three stories. The placement does not read the edit field.
+2. [x] Expand `src/Shared/Paste.fs` with `PasteAfterRequest` and `PasteAfter`. `placeAfterPaste` reads a `PasteAfterRequest` and returns a `PasteAfter`. The placement does not read the edit field.
 3. [x] Change `pasteNodes` in `src/Client/UpdatePaste.fs` so the three stories use that placement, including a markdown paste that creates several nodes.
 4. [x] Change the edit-field caret so that, after the paste event has finished, the field shows the stored end position. Use `src/Client/FocusView.fs`, and `src/Client/Controller.fs` when the paste event itself puts the caret back at the start of the added text.
 5. [x] Leave link paste on its current placement.
