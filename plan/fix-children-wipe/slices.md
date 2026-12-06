@@ -17,3 +17,4 @@ One line per ticket, in order.
 | 11 | [Unlimited history on demand](issues/11-unlimited-history-on-demand.md) | coded |
 | 12 | [Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md) | coded |
 | 13 | [Program version in the error log](issues/13-program-version-in-error-log/13-program-version-in-error-log-ticket.md) | coded |
+| 14 | [Startup sweep deletes unlinked node rows](issues/14-startup-sweep-deletes-unlinked-node-rows/14-startup-sweep-deletes-unlinked-node-rows-ticket.md) | defined |
