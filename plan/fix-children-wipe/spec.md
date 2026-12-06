@@ -1,6 +1,6 @@
 # Unlimited event history
 
-Revises [10 — Last 1024 events at startup](issues/10-last-1024-events-at-startup.md) per project Decision 10.
+Revises [10 — Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) per project Decision 10.
 
 ## 1. User stories
 
