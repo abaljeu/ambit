@@ -93,7 +93,7 @@ module DbAgent =
         let baseState =
             { loaded.state.Value with graph = graph; eventId = eventId }
         let recovered =
-            DbAgentHistory.recoverLogging
+            DbAgentStartupLog.recoverLogging
                 loaded.liveSaveDataDir
                 baseState
                 loaded.eventLog.Value

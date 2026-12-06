@@ -10,6 +10,7 @@ Don't use SageFs.
 ## Concept
 This repo builds Ambit.  The repo is called Ambit.
 
+The catalog of Projects is [Projects overview](plan/index.md). Update that Project's row in the same commit when a Project Stage changes, a ticket Status changes, a ticket is added, or a ticket lands, and move the row to the top; the table format is in [Stage](doc/agents/project-status.md).
 
 ## Interpretable Context Methodology
 Rather than central skills, how to work on files is mostly located with those files.
@@ -40,7 +41,7 @@ F#: follow [[.agents/rules/fsharp-source.md]] and [[.agents/rules/core-api.md]].
 
 
 ## Multitasking
-Delegate to a Grok family model.
+Delegate to Anthropic or OpenAI or Gemini family models.
 
 Main agent must always read [[.agents/rules/main-agent-behavior.md]].
 Sub agents must always read [[.agents/subagents.md]].  MAIN AGENTS PASS THIS IN!  It may instruct the agent to write a report file.
