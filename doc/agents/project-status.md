@@ -47,7 +47,7 @@ Fill `Started` / `Finished` / `Actual` from conversation handoffs and commits wh
 
 ## Who writes Stage
 
-Set `Stage:` and `Updated:` when a feature-set Project Stage changes. Create `project.md` if the effort lacks one. In that same commit, update [Projects overview](../../plan/index.md): that Project's Stage and Summary cells, and its Next ticket row (which ticket is next, and whether it can start). How that catalog stays current is the section How this is kept current at the top of that file.
+Set `Stage:` and `Updated:` when a feature-set Project Stage changes. Create `project.md` if the effort lacks one.
 
 | Skill or act | Stage |
 | --- | --- |
@@ -60,6 +60,35 @@ Set `Stage:` and `Updated:` when a feature-set Project Stage changes. Create `pr
 | Abandon | `dead` |
 
 Epic and Chapter never run `/to-tickets`. Stamp `build` when a pointed Project enters `slice` or `build`. The Roadmap writes neither field.
+
+## Projects overview
+
+[Projects overview](../../plan/index.md) holds one table. Each row is one feature-set Project.
+
+Columns:
+
+- Project
+- Stage
+- Summary
+- Next ticket
+- Can start?
+
+Stage is the Stage line in that Project's `project.md`. Summary is the Summary line in that file.
+
+Next ticket is the ticket with Status `defined` that the Project names as next. When `project.md` names that ticket, the cell uses it. When `project.md` names none, the cell is the earliest coding or bug-fixing ticket in the issues list whose Status is `defined`.
+
+Can start? is yes when that ticket's Blocked-by line names nothing. When the line names a blocker, the cell states what the line records.
+
+When the Project has no defined next ticket, Next ticket and Can start? are empty.
+
+Update the row in the same commit when any of these happen:
+
+- the Project Stage changes
+- a ticket Status changes
+- a ticket is added
+- a ticket lands
+
+Move the row to the top of the table. The table lists Projects most recently used first.
 
 ## Archive
 
