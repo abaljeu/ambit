@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: Sequel to [[plan/core-creation/project.md]]: refine Core so that after transport lands files, Core works through disk and Graph changes (Parse stack, Persist stack, state axes) until everything is updated.
-Updated: 2026-11-15
+Updated: 2026-12-06
 Started: 2026-09-29
 Actual: 38.5h
 
@@ -128,6 +128,7 @@ Actual: 38.5h
 - 2026-11-13 — Alan: correct the Actor-stop chain against the tree. Live starts use `ActorFunction` in `src/Shared/History.fs`. `ActorFn` remains on the pool. `FunctionActor` is not a type. `runMsg` and `dispatchItem` are in `CoreMailboxLoop`. [81 — Log Actor stops as Notices](issues/81-log-actor-and-search-stops-as-notices.md) is `coded`, so it is not a blocker of [117 — The pool posts Notice.ActorStopped when an Actor ends](issues/117-the-pool-posts-notice-actorstopped-when-an-actor-ends.md). [112 — Place Cancel through PlaceOrder](issues/112-place-cancel-through-placeorder.md) has landed, so [113 — Actors return their ActorResult](issues/113-actors-return-their-actorresult.md) can start. Each live ticket is a strict refactor. The observable log (`EventBody.ActorStop` alias, `Notice.ActorStopped`) and the results stay the same. [21 — Convert CoreMsg.ActorStop](../actor-as-client/issues/21-convert-coremsg-actorstop/21-convert-coremsg-actorstop-ticket.md) is superseded by that chain (Alan, 2026-10-24 and 2026-11-13). Core-refinement 111 is now [24 — Remove CoreMsg.RecordSearchStop](../online-search/issues/24-remove-coremsg-recordsearchstop.md). Its build waits until [114 — Remove CoreMsg.ActorStop](issues/114-remove-coremsg-actorstop.md) lands. [23 — Server search works](../online-search/issues/23-server-search-works.md) builds in parallel and touches `SearchActor.fs`. This chain's `SearchActor` edits stay the stop calls. Stage stays `build`.
 - 2026-11-13 — Alan: the pool-posted stop row keeps `Authority "Actor"`. ``mailbox appends StartActor and ActorStop in lifecycle order`` stays unchanged. [118 — Test Actors return their result](issues/118-test-actors-return-their-result.md) is superseded by 114. The two recording-pool door tests move into 114. 114's blocker is 117. The chain is 113, then 117, then 114. Stage stays `build`.
 - 2026-11-13 — [114 — Remove CoreMsg.ActorStop](issues/114-remove-coremsg-actorstop.md) is `coded`. `CoreMsg` is `StartLoadSaveCommand`. The pool posts `Notice.ActorStopped`. `CoreMailboxLoop.logActorStopped` stores it through `CoreEventDispatch.actorStop` with `Authority "Actor"`. [24 — Remove CoreMsg.RecordSearchStop](../online-search/issues/24-remove-coremsg-recordsearchstop.md) is `coded`. A finished search logs one `Notice.ActorStopped` through `CoreActorPool.postStopUnlessCancelled`. 68 — Remove CoreMsg.PostEvent is `coded`. Stage stays `build`.
+- 2026-12-06 — [147 — Set the nodes update_time default](issues/147-set-the-nodes-update-time-default.md) is `defined`. Schema setup sets that default on an existing `nodes` table. Stage stays `build`.
 
 ## Issues
 
@@ -254,3 +255,4 @@ Actual: 38.5h
 - [132 — Dir info parse drops its SetDocumentState](issues/132-dir-info-parse-drops-setdocumentstate.md) — 124 round 10. The backend infers a lead `NodeParsed` from `Parse` ops inside a Directory File root.
 - [133 — Received file container drops its SetDocumentState](issues/133-received-file-container-drops-setdocumentstate.md) — 124 round 11. The backend infers a trail `MarkUnparsed` from an add or remove `Replace` under a directory.
 - [135 — Backend infers document-state Notices from ops](issues/135-backend-infers-document-state-notices-from-ops.md) — `noticesBeside` becomes `inferNotices`, which infers from the other ops. `ChangeAmendment.applyPosted` applies a lead `NodeParsed` ahead of the ops, and the agents post the Notices after commit. 125–133 add their rules to it.
+- [147 — Set the nodes update_time default](issues/147-set-the-nodes-update-time-default.md) — Bug fix. An existing `nodes` table receives the same `update_time` default as a new table. Status `defined`.
