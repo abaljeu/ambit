@@ -54,9 +54,9 @@ Ranking and evidence are the investigation report section 9. Confirming or revis
 | 07 | [Persistent server error log](issues/07-persistent-error-log.md) | ready-for-human |
 | 08 | [Startup error hides children on first connect](issues/08-startup-error-hides-children-on-first-connect.md) | waiting on 07 — Persistent server error log and a repeated, logged occurrence |
 | 09 | [Error log remaining uses](issues/09-error-log-remaining-uses.md) | coded |
-| 10 | [Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) | superseded |
+| 10 | [Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) | cancelled |
 | 11 | [Unlimited history on demand](issues/11-unlimited-history-on-demand.md) | coded |
-| 12 | [Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md) | defined |
+| 12 | [Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md) | coded |
 
 ## Decisions
 
