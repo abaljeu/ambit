@@ -444,6 +444,7 @@ module RouteRegistration =
             Auth =
                 { this.Auth with
                     IsAuthenticated = mailboxIsAuthenticated persistence } }
+
     let private registerRunningPersistence (this: AmbitApp) =
         let persistence = createPersistenceContext this
         registerRunningHost this
@@ -467,8 +468,9 @@ module RouteRegistration =
         this
 
     let private recordRouteRegistrationFailure (this: AmbitApp) (ex: exn) =
-        ErrorLog.appendRouteRegistrationFailure this.DataDir (ex.ToString())
-        registerStartupError this (ex.ToString())
+        let detail = ex.ToString()
+        ErrorLog.appendRouteRegistrationFailure this.DataDir detail
+        registerStartupError this detail
         this
 
     let registerPersistenceAndRoutes (this: AmbitApp) : AmbitApp =

@@ -2,7 +2,11 @@
 
 Mode: implement. Slice: the open Done item **An unhandled exception in RouteRegistration.registerPersistenceAndRoutes writes an entry in errors.log**, including a `DocumentLoader.loadState` failure inside `FileAgent.create`. Earlier Done items (LOAD-FALLBACK, EVENT-DECODE-DROP, RECOVER-INVALID, STARTUP-SWEEP-FAILURE, OUTLINE-MISMATCH) stay implemented; this report names them only.
 
-Stop lines from the ticket stay: no change to `Database.loadPersistedState` fallback, `DbAgent.loadReconciled` drop, or `EventLog.recover` on `ApplyResult.Invalid`; no removal or redirect of existing `eprintfn` lines; no size bound or rotation policy for `errors.log`.
+Stop lines from the ticket stay:
+
+- The `Database.loadPersistedState` fallback, the `DbAgent.loadReconciled` drop, and `EventLog.recover` on `ApplyResult.Invalid` stay as they are.
+- The existing `eprintfn` lines stay on stderr.
+- `errors.log` keeps every entry in the one append-only file.
 
 ## Size limit
 

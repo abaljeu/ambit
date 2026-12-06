@@ -8,7 +8,13 @@ Slice: an exception while `RouteRegistration.registerPersistenceAndRoutes` compo
 
 `ErrorLog.appendRouteRegistrationFailure` writes kind `ROUTE-REGISTRATION-FAILURE`. `RouteRegistration.recordRouteRegistrationFailure` calls it with `ex.ToString()`, then `registerStartupError` with that same string, and returns the app. The `Ok` arm of `registerPersistenceAndRoutes` is the caller. A `DocumentLoader.tryLoadState` `Error` inside `FileAgent.create` still uses `failwith`. That exception is the one this entry records. `DataDirResult` `Error` still calls `registerStartupError` and writes no `errors.log` line.
 
-The earlier kinds stay: `LOAD-FALLBACK`, `EVENT-DECODE-DROP`, `RECOVER-INVALID`, `STARTUP-SWEEP-FAILURE`, `OUTLINE-MISMATCH`.
+The earlier kinds stay:
+
+- `LOAD-FALLBACK`
+- `EVENT-DECODE-DROP`
+- `RECOVER-INVALID`
+- `STARTUP-SWEEP-FAILURE`
+- `OUTLINE-MISMATCH`
 
 ## Stderr
 

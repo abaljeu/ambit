@@ -40,7 +40,7 @@ Slice: This round covers only the `DbAgent.startupPrelude` sweep failure and the
 [ ] `resolveDbConnection` in File mode with a non-empty DB calls `validateAmbNetworkAgainstDb connStr dataDir`.
 [ ] `validateAmbNetworkAgainstDb` loads file state via `DocumentLoader.tryLoadState`, DB state via `loadPersistedDbState` (`Database.loadPersistedStateFor connStr (Some dataDir)`), compares with `documentStatesMatch`, optionally `Database.rebuildFromDocumentFiles`, reloads DB, then `statusFromMatches matchesBefore matchesAfter`.
 [ ] `documentStatesMatch` returns `false` when normalized outlines differ or when `eventId` differs; outline inequality triggers `eprintfn` before returning `false`.
-[ ] [RouteRegistration.registerPersistenceAndRoutes](../issues/09-error-log-remaining-uses.md) is out of this round.
+[ ] `RouteRegistration.registerPersistenceAndRoutes` is out of this round.
 
 ### `DbAgent.startupPrelude` and `liveStartupSweep` control flow (current)
 
@@ -198,7 +198,7 @@ let private validateAmbNetworkAgainstDb (connStr: string) (dataDir: string) : Db
 
 [ ] Source files (≤ 8): `src/Server/ErrorLog.fs`, `src/Server/Core/DbAgent.fs`, `src/Server/DatabaseSetup.fs` (3 files; room for `src/Server/Database.fs` only if mismatch logging must not double-call `LOAD-FALLBACK`).
 [ ] Test files (≤ 4): `tests/Server.Tests/DbAgentTests.fs` or `DbAgentStartupLogTests.fs` (startup sweep failure log), `tests/Server.Tests/DatabaseSetupTests.fs` or `DocumentLoaderTests.fs` (outline mismatch log), optionally extend `ErrorLogTests.fs` for a new helper kind string.
-[ ] [RouteRegistration.registerPersistenceAndRoutes](../issues/09-error-log-remaining-uses.md) stays unchecked and out of this round.
+[ ] `RouteRegistration.registerPersistenceAndRoutes` stays unchecked and out of this round.
 
 ### Already logged (avoid double-log)
 

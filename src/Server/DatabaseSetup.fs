@@ -36,28 +36,61 @@ module DatabaseSetup =
         let raw = Snapshot.write state.graph
         raw, Snapshot.normalizeOutlineForCompare raw
 
-    /// Disk vs DB: same persisted outline (Snapshot.write + normalize), then same revision.
-    /// Structural `GraphProjection.graphEquals` is not used: file vs DB ids usually differ.
-    let documentStatesMatch (left: GraphAtEvent) (right: GraphAtEvent) : bool =
-        let l, ln = writtenOutline left
-        let r, rn = writtenOutline right
+    type private DocumentAlignment =
+        | Aligned
+        | OutlineDiffers of detail: string * leftRaw: string * rightRaw: string
+        | RevisionDiffers of detail: string
 
-        if ln <> rn then
+    let private alignDocuments (left: GraphAtEvent) (right: GraphAtEvent) =
+        let leftRaw, leftOutline = writtenOutline left
+        let rightRaw, rightOutline = writtenOutline right
+        if leftOutline <> rightOutline then
+            let detail = Snapshot.describeOutlineMismatch leftOutline rightOutline
+            OutlineDiffers (detail, leftRaw, rightRaw)
+        elif left.eventId <> right.eventId then
+            let leftId = EventId.toJson left.eventId
+            let rightId = EventId.toJson right.eventId
+            RevisionDiffers $"eventId file={leftId} db={rightId}"
+        else
+            Aligned
+
+    let private writeOutlineMismatchStderr (alignment: DocumentAlignment) =
+        match alignment with
+        | OutlineDiffers (detail, leftRaw, rightRaw) ->
             let dir = System.IO.Path.GetTempPath()
             let leftPath = System.IO.Path.Combine(dir, "gambol-outline-left.txt")
             let rightPath = System.IO.Path.Combine(dir, "gambol-outline-right.txt")
-            System.IO.File.WriteAllText(leftPath, l)
-            System.IO.File.WriteAllText(rightPath, r)
+            System.IO.File.WriteAllText(leftPath, leftRaw)
+            System.IO.File.WriteAllText(rightPath, rightRaw)
             eprintfn
                 "Gambol: outline mismatch detail:%s%s"
                 System.Environment.NewLine
-                (Snapshot.describeOutlineMismatch ln rn)
+                detail
             eprintfn "Gambol: wrote raw outlines to %s and %s" leftPath rightPath
-            false
-        elif left.eventId <> right.eventId then
-            false
-        else
-            true
+        | RevisionDiffers _
+        | Aligned -> ()
+
+    let private alignmentMatches (alignment: DocumentAlignment) =
+        match alignment with
+        | Aligned -> true
+        | OutlineDiffers _
+        | RevisionDiffers _ -> false
+
+    let private alignmentDetail (alignment: DocumentAlignment) =
+        match alignment with
+        | Aligned -> None
+        | OutlineDiffers (detail, _, _) -> Some detail
+        | RevisionDiffers detail -> Some detail
+
+    let private compareDocuments (left: GraphAtEvent) (right: GraphAtEvent) =
+        let alignment = alignDocuments left right
+        writeOutlineMismatchStderr alignment
+        alignment
+
+    /// Disk vs DB: same persisted outline (Snapshot.write + normalize), then same revision.
+    /// Structural `GraphProjection.graphEquals` is not used: file vs DB ids usually differ.
+    let documentStatesMatch (left: GraphAtEvent) (right: GraphAtEvent) : bool =
+        compareDocuments left right |> alignmentMatches
 
     let private bootstrapFromFileIfEmpty (connStr: string) (dataDir: string) : unit =
         let empty =
@@ -86,25 +119,12 @@ module DatabaseSetup =
         | DbStatus.Mismatch2 -> "Mismatch2"
         | DbStatus.Absent -> "Absent"
 
-    let private outlineMismatchDetail (left: GraphAtEvent) (right: GraphAtEvent) =
-        let _, leftOutline = writtenOutline left
-        let _, rightOutline = writtenOutline right
-        if leftOutline <> rightOutline then
-            Some (Snapshot.describeOutlineMismatch leftOutline rightOutline)
-        elif left.eventId <> right.eventId then
-            let leftId = EventId.toJson left.eventId
-            let rightId = EventId.toJson right.eventId
-            Some $"eventId file={leftId} db={rightId}"
-        else
-            None
-
     let private logOutlineMismatch
         (dataDir: string)
-        (fileState: GraphAtEvent)
-        (dbState: GraphAtEvent)
+        (alignment: DocumentAlignment)
         (status: DbStatus)
         =
-        match outlineMismatchDetail fileState dbState with
+        match alignmentDetail alignment with
         | None -> ()
         | Some detail ->
             let message =
@@ -118,7 +138,8 @@ module DatabaseSetup =
             | Microsoft.FSharp.Core.Error msg -> failwith msg
 
         let dbState = loadPersistedDbState connStr dataDir
-        let matchesBefore = documentStatesMatch fileState dbState
+        let before = compareDocuments fileState dbState
+        let matchesBefore = alignmentMatches before
 
         if not matchesBefore then
             Database.rebuildFromDocumentFiles connStr fileState
@@ -128,7 +149,7 @@ module DatabaseSetup =
         let dbAfter = loadPersistedDbState connStr dataDir
         let matchesAfter = documentStatesMatch fileState dbAfter
         let status = statusFromMatches matchesBefore matchesAfter
-        logOutlineMismatch dataDir fileState dbState status
+        logOutlineMismatch dataDir before status
         status
 
     /// Initialise schema. `file` mode may seed an empty DB from files.
