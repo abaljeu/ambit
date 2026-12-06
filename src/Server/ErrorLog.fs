@@ -43,7 +43,7 @@ module ErrorLog =
         tryAppendLine (logPath dataDir) (formatLine DateTime.UtcNow kind detail)
 
     /// Same as `append`; no-op when no data directory is known yet.
-    let private appendForDataDir
+    let internal appendForDataDir
         (dataDir: string option) (kind: string) (detail: string) : unit =
         dataDir |> Option.iter (fun dir -> append dir kind detail)
 
