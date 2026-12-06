@@ -3,7 +3,7 @@
 One job: A test reads `<dataDir>/SYSTEM/errors.log` and gets the text while a DbAgent still has that file open for append. That read is the Windows case of the log from [07 — Persistent server error log](07-persistent-error-log.md), where `DbAgent startup sweep repair logs a PROJECTION-REPAIR entry` calls `File.ReadAllText` while the agent is still running.
 
 Type: bug-fixing
-Blockers: none
+Blockers: the move of the startup log summaries into their own logger file
 
 ## Inputs
 
@@ -22,6 +22,16 @@ Blockers: none
 [x] `Database.logLoadFallback` in `src/Server/Database.fs` appends kind `LOAD-FALLBACK`.
 [x] `DatabaseSetup.resolveDbConnection` in `src/Server/DatabaseSetup.fs` appends kind `DB-CONNECTION-FALLBACK` when the DB connection fails.
 [x] The only server use of `ErrorLog.logPath` is the write inside `ErrorLog.append`.
+[x] `DbAgent` in `src/Server/Core/DbAgent.fs` calls `DbAgentHistory.reconcileStartup` and `DbAgentHistory.recoverLogging` for the startup summaries. The `EVENT-DECODE-DROP` and `RECOVER-INVALID` lines are written in `src/Server/Core/DbAgentHistory.fs`.
+[x] The move of those startup log summaries into their own logger file is not on staging. The same move places these tests in their own test file.
+  - `DbAgent logs an EventLogFile.decodeEvent drop`
+  - `DbAgent logs one summary for many EventLogFile.decodeEvent drops`
+  - `DbAgent logs an ApplyResult.Invalid skip from EventLog.recover`
+[x] On this tree those three tests are in `tests/Server.Tests/DbAgentTests.fs`.
+[x] The build of this ticket starts from a staging that includes that move.
+[x] The shared helper covers those three tests in their new file, and the reads that remain in `tests/Server.Tests/DbAgentTests.fs`.
+  - `DbAgent startup sweep repair logs a PROJECTION-REPAIR entry`
+  - `startup logs LOAD-FALLBACK and replays events after zero`
 
 #### Reads while the agent is running
 
@@ -53,7 +63,7 @@ Blockers: none
 
 ### Reference
 
-[x] [Size limit](plan/context/size-limit.md) allows 8 files and 4 tests. This ticket changes 5 tests in `tests/Server.Tests/DbAgentTests.fs`. Those five share one helper.
+[x] [Size limit](plan/context/size-limit.md) allows 8 files and 4 tests. This ticket changes 5 tests. Three of them read `errors.log` from the new summary test file. Two remain in `tests/Server.Tests/DbAgentTests.fs`. All five call one shared helper.
 
 ## Do not load
 
@@ -66,13 +76,19 @@ Blockers: none
 ## Process
 
 1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Expand `tests/Server.Tests/DbAgentTests.fs` with a private helper. The helper takes a data directory, opens `ErrorLog.logPath` with `FileMode.Open`, `FileAccess.Read`, and `FileShare.ReadWrite`, and returns the full text.
-3. [ ] Change the five reads under "Reads while the agent is running" so each calls that helper. Each test still reads while the agent is running. Each test keeps its current assertions.
+2. [ ] Start from a staging that includes the move of the startup log summaries into their own logger file, and the move of the three summary tests into their own test file.
+3. [ ] Expand `tests/Server.Tests/TestBackend.fs` with a shared helper. `DbAgentTests` already opens that module. The new summary test file opens it too. The helper takes a data directory, opens `ErrorLog.logPath` with `FileMode.Open`, `FileAccess.Read`, and `FileShare.ReadWrite`, and returns the full text.
+4. [ ] Change the three summary tests in their new file, and the two remaining reads in `tests/Server.Tests/DbAgentTests.fs`, so each calls that helper. Each test still reads while the agent is running. Each test keeps its current assertions.
 
 ## Outputs
 
-[ ] `tests/Server.Tests/DbAgentTests.fs` holds the helper and the five reads.
-[ ] Distinct files: 1. `tests/Server.Tests/DbAgentTests.fs`.
+[ ] `tests/Server.Tests/TestBackend.fs` holds the shared helper.
+[ ] The new summary test file calls the helper for these tests.
+  - `DbAgent logs an EventLogFile.decodeEvent drop`
+  - `DbAgent logs one summary for many EventLogFile.decodeEvent drops`
+  - `DbAgent logs an ApplyResult.Invalid skip from EventLog.recover`
+[ ] `tests/Server.Tests/DbAgentTests.fs` calls the helper for the two reads that remain there.
+[ ] Distinct files: 1. `tests/Server.Tests/TestBackend.fs`. 2. The new summary test file. 3. `tests/Server.Tests/DbAgentTests.fs`.
 [ ] The helper returns the log text when a writer holds the file with `FileAccess.Write` and `FileShare.Read`.
 [ ] `DbAgent startup sweep repair logs a PROJECTION-REPAIR entry` calls the helper while the agent is running and still asserts `PROJECTION-REPAIR`, `deleted=1`, and the orphan id.
 [ ] `DbAgent logs an EventLogFile.decodeEvent drop` calls the helper while the agent is running and still asserts one `EVENT-DECODE-DROP` summary.
@@ -86,6 +102,7 @@ Blockers: none
 [ ] Stop when the edit needs a file outside Inputs.
 [ ] Stop when the edit changes `ErrorLog.appendLine`.
 [ ] Stop when the edit disposes the agent so that `File.ReadAllText` can run.
+[ ] Stop when the three summary tests are still in `tests/Server.Tests/DbAgentTests.fs`. That is the sign the logger-file move is not on this staging.
 
 ## Check
 
