@@ -32,6 +32,8 @@
     <Compile Include="WorkspaceGit.fs" />
     <Compile Include="NodeLockPool.fs" />
     <Compile Include="WorkspaceFileMedia.fs" />
+    <Compile Include="WorkspaceDavPath.fs" />
+    <Compile Include="WorkspaceDavMethods.fs" />
     <Compile Include="WorkspaceWebDav.fs" />
     <Compile Include="LazyLoadReconciliationDiagnostics.fs" />
     <Compile Include="IgnoredDestination.fs" />
@@ -75,6 +77,7 @@
     <Compile Include="Core\FileAgent.fs" />
     <Compile Include="Database.fs" />
     <Compile Include="DatabaseProjection.fs" />
+    <Compile Include="Core\DbAgentStartupLog.fs" />
     <Compile Include="Core\DbAgentHistory.fs" />
     <Compile Include="Core\DbAgent.fs" />
     <Compile Include="Core\CoreMailbox.fs" />

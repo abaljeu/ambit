@@ -38,13 +38,13 @@ let private putBytes (client: HttpClient) (url: string) (bytes: byte[]) =
 [<Fact>]
 let ``resolve rejects path escape`` () =
     let dataDir = newTempDir ()
-    let r = WorkspaceWebDav.tryValidatePath dataDir "home" "../other"
+    let r = WorkspaceDavPath.tryValidatePath dataDir "home" "../other"
     Assert.Equal(Error "invalid_path", r)
 
 [<Fact>]
 let ``resolve rejects .git segment`` () =
     let dataDir = newTempDir ()
-    let r = WorkspaceWebDav.tryValidatePath dataDir "home" "src/.git/config"
+    let r = WorkspaceDavPath.tryValidatePath dataDir "home" "src/.git/config"
     Assert.Equal(Error "invalid_path", r)
 
 [<SkippableFact>]
