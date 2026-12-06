@@ -23,6 +23,8 @@ Read `Stage:` before you change it. Vocabulary and Who-writes-Stage: [[doc/agent
 
 Set `Stage:` and `Updated:` in `project.md` when the effort starts or advances. Done: `Stage:` and `Updated:` match the effort's current place.
 
+When that Stage changes, or a ticket's Status changes, refresh [Projects overview](../../../plan/index.md) in the same change.
+
 ## 3. Work
 
 Edit the project's files. Placement of files under `plan/` follows [[doc/agents/issue-tracker.md]] conventions.

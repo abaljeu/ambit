@@ -10,6 +10,8 @@ Don't use SageFs.
 ## Concept
 This repo builds Ambit.  The repo is called Ambit.
 
+The catalog of Projects is [Projects overview](plan/index.md). Refresh that catalog when a Project stage changes or a ticket status changes. Each Project's `project.md` stays the stage of record.
+
 
 ## Interpretable Context Methodology
 Rather than central skills, how to work on files is mostly located with those files.

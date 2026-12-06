@@ -49,6 +49,8 @@ Fill `Started` / `Finished` / `Actual` from conversation handoffs and commits wh
 
 Set `Stage:` and `Updated:` when a feature-set Project Stage changes. Create `project.md` if the effort lacks one.
 
+Refresh [Projects overview](../../plan/index.md) in the same change when that Stage changes, and when a ticket's Status changes. Stage and Summary in that catalog come from `project.md`. The next-ticket row comes from that ticket's Status line and its Blocked-by line.
+
 | Skill or act | Stage |
 | --- | --- |
 | `/wayfinder` on a bounded effort | `chart` |
