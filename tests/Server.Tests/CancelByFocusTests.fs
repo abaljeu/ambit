@@ -174,7 +174,7 @@ type CancelByFocusTests() =
                     | Ok value -> value
                     | Error err -> failwith err
                 let! history =
-                    CoreMailboxApi.eventHistory host
+                    CoreMailboxApi.eventsSince host EventId.zero
                     |> Async.StartAsTask
                 let stored = Assert.Single(cancelledStops history request.focusId)
                 Assert.Equal(stored.id, accepted.eventId)
@@ -196,7 +196,7 @@ type CancelByFocusTests() =
                 do! awaitHang hangStarted
                 do! cancelFocus host request.focusId
                 let! before =
-                    CoreMailboxApi.eventHistory host
+                    CoreMailboxApi.eventsSince host EventId.zero
                     |> Async.StartAsTask
                 let firstStops =
                     cancelledStops before request.focusId
@@ -214,7 +214,7 @@ type CancelByFocusTests() =
                 | Ok _ -> ()
                 | Error err -> Assert.Fail(err)
                 let! after =
-                    CoreMailboxApi.eventHistory host
+                    CoreMailboxApi.eventsSince host EventId.zero
                     |> Async.StartAsTask
                 Assert.Equal<Ev list>(
                     firstStops,
@@ -238,7 +238,7 @@ type CancelByFocusTests() =
                     |> Async.StartAsTask
                 let! first = place orderId request.focusId
                 let! before =
-                    CoreMailboxApi.eventHistory host
+                    CoreMailboxApi.eventsSince host EventId.zero
                     |> Async.StartAsTask
                 let stored =
                     Assert.Single(

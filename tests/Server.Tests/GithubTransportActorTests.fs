@@ -90,7 +90,7 @@ let private seedOperation host operationName =
 let rec private waitForStop host focusId remainingMs =
     task {
         let! history =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         let stopped =
             history.events

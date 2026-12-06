@@ -19,7 +19,7 @@ let private requireOk label result =
 
 let private eventPast host =
     async {
-        let! history = CoreMailboxApi.eventHistory host
+        let! history = CoreMailboxApi.eventsSince host EventId.zero
         return history.events
     }
 
@@ -344,7 +344,7 @@ let ``Graph-only post reads authority without repeated admission`` () =
             |> Async.StartAsTask
         requireOk "graph-only direct" result |> ignore
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.Equal(Authority "Direct", history.events.Head.authority)
     })
 
@@ -863,7 +863,7 @@ let ``A graph-only change pushes nothing`` () =
 
 let private storedChange host submissionId =
     async {
-        let! history = CoreMailboxApi.eventHistory host
+        let! history = CoreMailboxApi.eventsSince host EventId.zero
         return
             history.events
             |> List.find (fun event ->

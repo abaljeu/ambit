@@ -287,7 +287,7 @@ let ``postSearch records ActorStart at the root`` () = task {
                 (fun () ->
                     task {
                         let! history =
-                            CoreMailboxApi.eventHistory host
+                            CoreMailboxApi.eventsSince host EventId.zero
                             |> Async.StartAsTask
                         return history.events
                     })

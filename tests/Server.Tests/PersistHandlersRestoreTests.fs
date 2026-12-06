@@ -85,7 +85,7 @@ let ``EventLog.restore seeds mailbox across File restart`` () = task {
     let second = CoreMailbox.createFile dir admittedCredentials
     try
         let! history =
-            CoreMailboxApi.eventHistory second
+            CoreMailboxApi.eventsSince second EventId.zero
             |> Async.StartAsTask
         let stored = Assert.Single(changesOnly history.events)
         Assert.Equal(event.submissionId, stored.submissionId)
@@ -111,7 +111,7 @@ let ``EventLog.restore seeds mailbox across Db restart`` () = task {
     let second = admittedHostDb (DbAgent.create connStr)
     try
         let! history =
-            CoreMailboxApi.eventHistory second
+            CoreMailboxApi.eventsSince second EventId.zero
             |> Async.StartAsTask
         let stored = Assert.Single(changesOnly history.events)
         Assert.Equal(event.submissionId, stored.submissionId)
@@ -206,7 +206,7 @@ let ``StartActor persist Error does not keep Ev in mailbox log`` () =
         | Error error ->
             Assert.Contains("event persist failed", error)
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.False(
             List.exists bodyIsStartActor history.events,
             "StartActor kept after persist Error")

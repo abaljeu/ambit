@@ -20,7 +20,7 @@ let private xmlStream texts resultText =
 
 let private lastActorStop host focusId =
     task {
-        let! history = CoreMailboxApi.eventHistory host
+        let! history = CoreMailboxApi.eventsSince host EventId.zero
         return
             history.events
             |> List.tryFind (fun event ->

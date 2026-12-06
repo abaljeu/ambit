@@ -57,7 +57,7 @@ let private eventIsStop (event: Ev) =
 /// The pool posts Notice.ActorStopped when the actor's work returns.
 /// Wait so dispose cannot cut off that ActorStop.
 let rec private waitForActorStop host remaining = task {
-    let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+    let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
     if List.exists eventIsStop history.events then
         ()
     elif remaining <= 0 then
@@ -153,7 +153,7 @@ let private nameOnlyUndo target : Ev =
       body = EventBody.Undo(target, []) }
 
 let private assertRestartLog host = task {
-    let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+    let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
     let! since =
         CoreMailboxApi.getEventsSince host EventId.zero
         |> Async.StartAsTask
@@ -282,7 +282,7 @@ let ``Undo after restart refuses a target from before the restart`` () = task {
         CoreMailboxApi.dispose first
     let second = hostDb connStr
     try
-        let! history = CoreMailboxApi.eventHistory second |> Async.StartAsTask
+        let! history = CoreMailboxApi.eventsSince second EventId.zero |> Async.StartAsTask
         let _, _, changeId = mixedIds history
         let change =
             history.events
@@ -360,7 +360,7 @@ let ``File Graph greater than Log drops persist EventLog`` () =
     persist.dispose ()
     let host = CoreMailbox.createFile dir admittedCredentials
     try
-        let history = CoreMailboxApi.eventHistory host |> Async.RunSynchronously
+        let history = CoreMailboxApi.eventsSince host EventId.zero |> Async.RunSynchronously
         let eventId = CoreMailboxApi.getEventId host |> Async.RunSynchronously
         Assert.Empty(history.events)
         Assert.Equal(EventId.fromJson 5, eventId)
@@ -379,7 +379,7 @@ let ``File equal Log and Graph keeps EventLog`` () =
     persist.dispose ()
     let host = CoreMailbox.createFile dir admittedCredentials
     try
-        let history = CoreMailboxApi.eventHistory host |> Async.RunSynchronously
+        let history = CoreMailboxApi.eventsSince host EventId.zero |> Async.RunSynchronously
         let eventId = CoreMailboxApi.getEventId host |> Async.RunSynchronously
         Assert.Equal(2, history.events.Length)
         Assert.Equal(EventId.fromJson 2, eventId)
@@ -402,7 +402,7 @@ let ``Db checkpoint past the log returns both stored events`` () = task {
             { graph = Graph.create (); eventId = EventId.fromJson 5 }
     let host = admittedHostDb (DbAgent.create connStr)
     try
-        let history = CoreMailboxApi.eventHistory host |> Async.RunSynchronously
+        let history = CoreMailboxApi.eventsSince host EventId.zero |> Async.RunSynchronously
         let eventId = CoreMailboxApi.getEventId host |> Async.RunSynchronously
         let ids =
             history.events |> List.map (fun event -> EventId.toJson event.id)
@@ -423,7 +423,7 @@ let ``File empty Graph checkpoint live append continues past Graph`` () = task {
             startFromFunction host sampleActorStart
             |> Async.StartAsTask
         requireOk "startActor" started |> ignore
-        let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let! eventId = CoreMailboxApi.getEventId host |> Async.StartAsTask
         let startId =
             history.events
@@ -446,7 +446,7 @@ let ``getEventId is ActorStop after in-process hello`` () = task {
     let host = hostFile dir
     try
         let! _ = runMixedHello host "live-serial"
-        let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         do! assertTipEquals host history
     finally
         CoreMailboxApi.dispose host

@@ -259,7 +259,7 @@ let postCommand operation prePick harness = task {
 let rec waitForStopUntil host focusId (deadline: DateTime) (delayMs: int) =
     task {
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let stopped =
             history.events
             |> List.tryPick (fun event ->
@@ -283,7 +283,7 @@ let waitForStop host focusId =
 
 let actorStops host focusId = task {
     let! history =
-        CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
     return
         history.events
         |> List.filter (fun event ->
@@ -367,7 +367,7 @@ let actorLeft focusId event =
 /// that actor can still hold the Workspace lock, so wait until it stops.
 let rec waitUntilActorStops host focusId remainingMs = task {
     let! history =
-        CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
     if List.exists (actorLeft focusId) history.events then
         return true
     elif remainingMs <= 0 then
@@ -502,7 +502,7 @@ let postPlainLoad host dataDir seed focusId =
 
 let assertNoLoadActor host focusIds =
     let history =
-        CoreMailboxApi.eventHistory host |> Async.RunSynchronously
+        CoreMailboxApi.eventsSince host EventId.zero |> Async.RunSynchronously
     for focusId in focusIds do
         Assert.DoesNotContain(history.events, githubLoadStarted focusId)
 

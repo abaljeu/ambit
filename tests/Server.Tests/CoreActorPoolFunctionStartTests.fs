@@ -50,7 +50,7 @@ let private waitLog (host: MailboxHost) = task {
     while
         found.IsNone
         && (DateTime.UtcNow - start).TotalMilliseconds < 2000.0 do
-        let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         if stopped history.events then
             found <- Some history
         else

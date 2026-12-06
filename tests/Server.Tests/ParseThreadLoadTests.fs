@@ -240,7 +240,7 @@ let ``plain Load of a Directory does not leave a cancelable actor`` () =
             let! _, dirId = seedDocsFile host
             do! routePlainLoad host dataDir dirId
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             Assert.DoesNotContain(history.events, githubLoadStarted dirId)
             let live = ActorLive.applyEvents history.events Set.empty
             Assert.False(

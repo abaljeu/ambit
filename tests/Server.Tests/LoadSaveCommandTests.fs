@@ -74,13 +74,13 @@ let ``Desk Load of a Workspace places Order.Load and Desk Save places nothing`` 
             LoadSaveStart.startDesk door (desk LoadSaveOperation.Save)
             |> Async.StartAsTask
         Assert.Equal(Result.Ok (), saved)
-        let! afterSave = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! afterSave = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.Equal(0, loadedCount afterSave)
         let! loaded =
             LoadSaveStart.startDesk door (desk LoadSaveOperation.Load)
             |> Async.StartAsTask
         Assert.Equal(Result.Ok (), loaded)
-        let! afterLoad = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! afterLoad = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.Equal(1, loadedCount afterLoad)
         Assert.DoesNotContain(
             afterLoad.events,
@@ -167,7 +167,7 @@ let ``every Git choice starts the Server Peer Actor``
         Assert.Equal(LoadSavePath.Git, response.path)
         Assert.True(Option.isSome response.command)
         do! started.Task.WaitAsync(TimeSpan.FromSeconds 1.0)
-        let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.Contains(history.events, hasStartedActor focusId)
         let! stopped = waitUntilActorStops host focusId 2000
         Assert.True(stopped, "git actor still holds the workspace lock")
@@ -297,7 +297,7 @@ let ``git Load of a Workspace clears Cancel after the actor stops`` () = task {
             ActorLive.offersCancel wsId afterPoll.actorLiveFocusIds,
             "Cancel stays: poll did not clear the Workspace actor")
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let started =
             history.events |> List.exists (githubLoadStarted wsId)
         Assert.True(started, "github-load StartActor was not for the Workspace")
@@ -515,7 +515,7 @@ let ``failed git Load of a Workspace does not reconcile`` () = task {
         Assert.Equal(
             Unparsed,
             Node.documentStateEnum after.nodes.[seed.workspaceId])
-        let! history = CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        let! history = CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let loaded =
             history.events
             |> List.exists (fun event ->
@@ -557,7 +557,7 @@ let ``plain Workspace Load with no Git remote is Neither`` () = task {
         Assert.Empty(pulls)
         Assert.Empty(pushes)
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.True(
             history.events
             |> List.exists (githubLoadStarted seed.workspaceId),
@@ -598,7 +598,7 @@ let ``Load actor fails when git remote fails besides no repository`` () =
             Assert.Equal(Some (ActorFailed gitError), stopped)
             Assert.Empty(pulls)
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             Assert.True(
                 history.events |> List.exists (githubLoadStarted seed.workspaceId),
                 "failed Load posted no StartActor")
