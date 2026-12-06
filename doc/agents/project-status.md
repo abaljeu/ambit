@@ -63,7 +63,7 @@ Epic and Chapter never run `/to-tickets`. Stamp `build` when a pointed Project e
 
 ## Projects overview
 
-[Projects overview](../../plan/index.md) holds one table. Each row is one feature-set Project.
+[Projects overview](../../plan/index.md) is a title and one table. Each row is one feature-set Project.
 
 Columns:
 
@@ -75,20 +75,20 @@ Columns:
 
 Stage is the Stage line in that Project's `project.md`. Summary is the Summary line in that file.
 
-Next ticket is the ticket with Status `defined` that the Project names as next. When `project.md` names that ticket, the cell uses it. When `project.md` names none, the cell is the earliest coding or bug-fixing ticket in the issues list whose Status is `defined`.
+Next ticket is the Status `defined` ticket that `project.md` names as next. When `project.md` names none, Next ticket is the earliest coding or bug-fixing ticket in the issues list whose Status is `defined`.
 
 Can start? is yes when that ticket's Blocked-by line names nothing. When the line names a blocker, the cell states what the line records.
 
 When the Project has no defined next ticket, Next ticket and Can start? are empty.
 
-Update the row in the same commit when any of these happen:
+Update that Project's row in the same commit, and move that row to the top of the table, when any of these happen:
 
-- the Project Stage changes
-- a ticket Status changes
-- a ticket is added
-- a ticket lands
+- The Project Stage changes.
+- A ticket Status changes.
+- A ticket is added.
+- A ticket lands.
 
-Move the row to the top of the table. The table lists Projects most recently used first.
+The Project that changed most recently is the first row.
 
 ## Archive
 
