@@ -120,6 +120,17 @@ let newTempDir () =
     Directory.CreateDirectory(dir) |> ignore
     dir
 
+/// Read `<dataDir>/SYSTEM/errors.log` while a writer may hold the file.
+let readErrorsLog (dataDir: string) =
+    use stream =
+        new FileStream(
+            ErrorLog.logPath dataDir,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite)
+    use reader = new StreamReader(stream)
+    reader.ReadToEnd()
+
 /// `Order.StartActor` for the Load actor on one focus.
 let githubLoadStarted focusId (event: Ev) =
     match event.body with
