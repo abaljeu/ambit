@@ -721,9 +721,9 @@ let ``loadPersistedState logs the fallback reason`` () = task {
     Assert.Contains("graphFromPersistence: root id missing from nodes", text)
 }
 
-let private startupWindow = 1024
+let private fixtureRowCount = 1024
 let private keptFloorId = 1000
-let private keptTipId = keptFloorId + startupWindow - 1
+let private keptTipId = keptFloorId + fixtureRowCount - 1
 let private olderEventIds = [ 1; 2; 3 ]
 let private keptText = "window-kept"
 let private keptNodeId =
