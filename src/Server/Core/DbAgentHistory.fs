@@ -20,67 +20,21 @@ module internal DbAgentHistory =
             |> List.reduce EventId.max
             |> fun maxId -> EventLog.advancePast maxId log
 
-    let private appendError
-        (dataDir: string option)
-        (kind: string)
-        (detail: string) =
-        match dataDir with
-        | None -> ()
-        | Some dir -> ErrorLog.append dir kind detail
-
-    type private LogSpan = {
-        count: int
-        firstId: int
-        lastId: int
-        firstDetail: string
-    }
-
-    let private noteSpan (span: LogSpan option) (id: int) (detail: string) =
-        match span with
-        | None ->
-            Some {
-                count = 1
-                firstId = id
-                lastId = id
-                firstDetail = detail
-            }
-        | Some current ->
-            Some { current with count = current.count + 1; lastId = id }
-
-    let private spanDetail (span: LogSpan) =
-        $"count={span.count} firstEventId={span.firstId} "
-        + $"lastEventId={span.lastId} {span.firstDetail}"
-
-    let private writeSpan
-        (dataDir: string option)
-        (kind: string)
-        (span: LogSpan option) =
-        match span with
-        | None -> ()
-        | Some span -> appendError dataDir kind (spanDetail span)
-
     let private decodeRows
         (dataDir: string option)
         (rows: Database.EventRow list) =
         let step (decoded, span) (row: Database.EventRow) =
             match EventLogFile.decodeEvent row.payload with
             | Ok event -> (overlayRowId row event :: decoded, span)
-            | Error error -> decoded, noteSpan span row.event_id error
+            | Error error ->
+                decoded,
+                DbAgentStartupLog.noteStartupDrop
+                    span
+                    row.event_id
+                    error
         let decoded, span = List.fold step ([], None) rows
-        writeSpan dataDir "EVENT-DECODE-DROP" span
+        DbAgentStartupLog.writeDecodeDrops dataDir span
         List.rev decoded
-
-    let recoverLogging
-        (dataDir: string option)
-        (state: GraphAtEvent)
-        (log: EventLog) =
-        let span = ref None
-        let onInvalid eventId reason =
-            span.Value <-
-                noteSpan span.Value (EventId.toJson eventId) reason
-        let recovered = EventLog.recoverOnInvalid onInvalid state log
-        writeSpan dataDir "RECOVER-INVALID" span.Value
-        recovered
 
     let private runTask (work: Task<'a>) =
         work |> Async.AwaitTask |> Async.RunSynchronously
@@ -128,7 +82,7 @@ module internal DbAgentHistory =
         (state: GraphAtEvent) =
         let log = suffixLog connectionString dataDir state
         let recoveredState, recoveredLog =
-            recoverLogging dataDir state log
+            DbAgentStartupLog.recoverLogging dataDir state log
         let finalLog =
             { recoveredLog with
                 nextId = EventId.max recoveredLog.nextId log.nextId }
