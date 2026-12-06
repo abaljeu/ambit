@@ -5,7 +5,8 @@ open Gambol.Shared
 /// Database initialisation, schema setup, and agent caching at startup.
 [<RequireQualifiedAccess>]
 module DatabaseSetup =
-    /// Resolves the connection string, preferring TEST_DB_CONNECTION_STRING over DB_CONNECTION_STRING.
+    /// Resolves the connection string.
+    /// Prefer TEST_DB_CONNECTION_STRING over DB_CONNECTION_STRING.
     let resolveConnectionString () : string =
         let testConn = System.Environment.GetEnvironmentVariable("TEST_DB_CONNECTION_STRING")
         if not (System.String.IsNullOrWhiteSpace(testConn)) then testConn
