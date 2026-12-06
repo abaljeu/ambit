@@ -63,3 +63,7 @@ module ErrorLog =
     /// `DatabaseSetup.validateAmbNetworkAgainstDb` file and DB outline mismatch.
     let appendOutlineMismatch (dataDir: string option) (message: string) =
         appendForDataDir dataDir "OUTLINE-MISMATCH" message
+
+    /// `RouteRegistration.registerPersistenceAndRoutes` when composition throws.
+    let appendRouteRegistrationFailure (dataDir: string) (message: string) =
+        append dataDir "ROUTE-REGISTRATION-FAILURE" message

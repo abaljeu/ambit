@@ -2,19 +2,33 @@
 
 Ticket: [09 — Error log remaining uses](../09-error-log-remaining-uses.md)
 
-Slice: `DbAgent.startupPrelude` sweep failure and `DatabaseSetup.validateAmbNetworkAgainstDb` mismatch. [RouteRegistration.registerPersistenceAndRoutes](../09-error-log-remaining-uses.md) stays for a later round.
+Slice: an exception while `RouteRegistration.registerPersistenceAndRoutes` composes persistence and routes.
 
-## Entries
+## Entry
 
-- `ErrorLog.appendStartupSweepFailure` writes kind `STARTUP-SWEEP-FAILURE`. `DbAgent.recordStartupSweepFailure` calls it for a sweep exception, a sweep `Error`, and a failed post-sweep reload. The detail is the same string a rejected mutation sees. A missing data directory writes nothing.
-- `ErrorLog.appendOutlineMismatch` writes kind `OUTLINE-MISMATCH`. `DatabaseSetup.validateAmbNetworkAgainstDb` calls it once when the file and DB outlines or revisions differ. The detail names `Mismatch1` or `Mismatch2` and includes `Snapshot.describeOutlineMismatch`, or the two event ids when only the revision differs. The existing `eprintfn` lines in `documentStatesMatch` stay on stderr.
+`ErrorLog.appendRouteRegistrationFailure` writes kind `ROUTE-REGISTRATION-FAILURE`. `RouteRegistration.recordRouteRegistrationFailure` calls it with `ex.ToString()`, then `registerStartupError` with that same string, and returns the app. The `Ok` arm of `registerPersistenceAndRoutes` is the caller. A `DocumentLoader.tryLoadState` `Error` inside `FileAgent.create` still uses `failwith`. That exception is the one this entry records. `DataDirResult` `Error` still calls `registerStartupError` and writes no `errors.log` line.
+
+The earlier kinds stay: `LOAD-FALLBACK`, `EVENT-DECODE-DROP`, `RECOVER-INVALID`, `STARTUP-SWEEP-FAILURE`, `OUTLINE-MISMATCH`.
+
+## Stderr
+
+These `eprintfn` calls stay on stderr:
+
+- `DatabaseSetup.documentStatesMatch` outline detail
+- `DatabaseSetup.resolveDbConnection` file-store fallback
+- `DbAgent.liveStartupSweep` projection repair
+- `RouteRegistration.bindClientHint` client hint
 
 ## Tests
 
+- ``loadPersistedState logs the fallback reason`` in `tests/Server.Tests/DbAgentTests.fs`
+- ``DbAgent logs an EventLogFile.decodeEvent drop`` in `tests/Server.Tests/DbAgentStartupLogTests.fs`
+- ``DbAgent logs an ApplyResult.Invalid skip from EventLog.recover`` in `tests/Server.Tests/DbAgentStartupLogTests.fs`
 - ``DbAgent startup sweep failure appends the failure reason to errors.log`` in `tests/Server.Tests/DbAgentStartupLogTests.fs`
 - ``resolveDbConnection logs an outline mismatch`` in `tests/Server.Tests/DocumentLoaderTests.fs`
+- ``registerPersistenceAndRoutes logs file-agent load failure`` in `tests/Server.Tests/RouteRegistrationLogTests.fs`
 
-`scripts/agent-test.sh` with no arguments passed 48, failed 0, skipped 0. That run covered `DatabaseSetupTests`, `DbAgentStartupLogTests`, `DbAgentTests`, `DocumentLoaderTests`, and `ErrorLogTests`.
+`scripts/agent-test.sh --filter FullyQualifiedName~RouteRegistrationLogTests server` passed 1, failed 0, skipped 0. `python3 scripts/standards-scan.py` exited 0.
 
 ## Check
 
