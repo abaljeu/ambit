@@ -104,6 +104,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Sql\*.sql">
+      <LogicalName>%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Shared\Gambol.Shared.fsproj" />
     <ProjectReference Include="..\Shared\dotnet\Gambol.Shared.DotNet.fsproj" />
     <ProjectReference Include="..\CloudAgents\Gambol.CloudAgents.fsproj" />

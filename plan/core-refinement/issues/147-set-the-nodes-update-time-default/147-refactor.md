@@ -8,14 +8,13 @@ Review: [147 — Set the nodes update_time default](147-review.md)
 
 ## 1. Schema batch
 
-`Database.initSchema` joins five private strings and passes that one string to `executeWithDeadlockRetry`. The joined text equals the batch `initSchema` held before the split, and the statements stay in the same order.
+`Database.initSchema` passes one schema string to `executeWithDeadlockRetry`. That string is the embedded file `schema.sql`. The statements stay in this order.
 
-- `legacyDropsEventsAndGraph` is 21 lines. It drops `snapshots` and `changes`, then creates `events` and `graph`.
-- `nodesTableAndUpdateTime` is 24 lines. It creates `nodes` and sets the `update_time` default after `SET NOT NULL`.
-- `nodesAddedColumns` is 18 lines. It adds `kind`, `document_state`, `persist_state`, `persisted_version`, and `changed_version`.
-- `builtInNodeKinds` is 13 lines. It sets `kind` on the workspace row, the workspaces row, and the trash row.
-- `nodeChildrenTable` is 13 lines. It creates `node_children` and the child index.
-- `initSchema` is 9 lines.
+- The first part drops `snapshots` and `changes`, then creates `events` and `graph`.
+- The next part creates `nodes` and sets the `update_time` default after `SET NOT NULL`.
+- The next part adds `kind`, `document_state`, `persist_state`, `persisted_version`, and `changed_version`.
+- The next part sets `kind` on the workspace row, the workspaces row, and the trash row.
+- The last part creates `node_children` and the child index.
 
 ## 2. Project status
 
@@ -35,4 +34,15 @@ The 2026-12-06 note and the issue list in [Core refinement](../../project.md) bo
 
 ## 4. Size
 
-`python3 scripts/measure-fs-size.py` reports the six bindings in section 1. Each binding is within the 40 line limit.
+`loadSql`, `ensureSqlLoaded`, `initSchema`, and `DatabaseSetup.resolveDbConnection` are within the 40 line limit.
+
+## 5. SQL text files
+
+Multi-line SQL from `Database` is embedded from `src/Server/Sql`. `Gambol.Server.fsproj` marks those files as embedded resources. `dotnet run`, the test host, and the published build read them from the `Gambol.Server` assembly.
+
+- `schema.sql` is the schema batch in section 1.
+- Each other multi-line statement has its own file.
+- One-line SQL stays in `Database.fs`.
+- `Database.ensureSqlLoaded` runs in `DatabaseSetup.resolveDbConnection` before the connection try. A missing file throws, and that throw is outside the connection-failure handler.
+
+The check saved each SQL string from `Database` before this step. After the step, it loaded each string from the assembly. Each loaded string matched the saved string. That includes `schema.sql`.

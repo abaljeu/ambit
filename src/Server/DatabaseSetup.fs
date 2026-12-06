@@ -98,6 +98,7 @@ module DatabaseSetup =
         (connStr: string)
         (dataDir: string)
         : DbStatus =
+        Database.ensureSqlLoaded ()
         if connStr = "" then
             DbStatus.Absent
         else
