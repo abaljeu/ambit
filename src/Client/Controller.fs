@@ -100,7 +100,10 @@ let onPaste (ev: Event) (dispatch: Msg -> unit) : unit =
         | _ -> text
     ev.preventDefault()
     if pastedText <> "" then
+        // FocusView reads this while painting, then places the caret after the event.
+        document.documentElement.setAttribute("data-amb-paste", "1")
         dispatch (ApplyOp (withDiagnostic (Some "Paste") (pasteNodesOp pastedText nodeIds)))
+        document.documentElement.removeAttribute("data-amb-paste")
 
 let private onCopyOrCut
     (model: VM)

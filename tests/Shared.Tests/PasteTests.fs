@@ -253,6 +253,45 @@ let ``Copy does nothing when the selected row Header is absent`` () =
     Assert.Equal("", serializeSubtree graph siteMap [id])
 
 [<Fact>]
+let ``plain one-line paste leaves the caret at the end of the pasted text`` () =
+    let node = "hello world"
+    let caret = 6
+    let pasted = "there"
+    let merged = node.Substring(0, caret) + pasted + node.Substring(caret)
+    let place =
+        placeAfterPaste (
+            PasteAfterRequest.OneLine(caret, pasted.Length, merged.Length))
+    match place with
+    | PasteAfter.EditFocus (EditCaret.Utf16Index index) ->
+        Assert.Equal(caret + pasted.Length, index)
+        Assert.True(index < merged.Length, "suffix after the paste stays after the caret")
+    | _ -> failwith "expected a caret on the edited node"
+
+[<Fact>]
+let ``paste that creates several nodes leaves the caret at the end of the last node`` () =
+    let texts = [ "alpha"; "beta"; "gamma" ]
+    match placeAfterPaste (PasteAfterRequest.CreatedTexts texts) with
+    | PasteAfter.EditLastCreated (index, EditCaret.Utf16Index caret) ->
+        Assert.Equal(texts.Length - 1, index)
+        Assert.Equal("gamma".Length, caret)
+    | _ -> failwith "expected the caret on the last created node"
+
+[<Fact>]
+let ``select-mode paste focuses the node after the pasted nodes`` () =
+    match placeAfterPaste (PasteAfterRequest.Select(1, 2, 5)) with
+    | PasteAfter.SelectNode (start, endd, focus) ->
+        Assert.Equal(3, start)
+        Assert.Equal(4, endd)
+        Assert.Equal(3, focus)
+    | _ -> failwith "expected the node after the pasted nodes"
+    match placeAfterPaste (PasteAfterRequest.Select(1, 2, 3)) with
+    | PasteAfter.SelectNode (start, endd, focus) ->
+        Assert.Equal(2, start)
+        Assert.Equal(3, endd)
+        Assert.Equal(2, focus)
+    | _ -> failwith "expected the last pasted node when the paste ends the parent"
+
+[<Fact>]
 let ``Cut does nothing when the selected row Header is absent`` () =
     let id = NodeId.New()
     let graph =

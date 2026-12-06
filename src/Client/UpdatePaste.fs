@@ -44,6 +44,65 @@ let private tryPasteLinkIds
 let private spliceTextAtCaret (line: string) (caret: int) (insert: string) : string =
     line.[..caret - 1] + insert + line.[caret..]
 
+let private oneLineCaretUtf16 (caretUtf16: int) (pastedUtf16: int) (nodeUtf16: int) =
+    match placeAfterPaste (PasteAfterRequest.OneLine(caretUtf16, pastedUtf16, nodeUtf16)) with
+    | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+    | _ -> caretUtf16 + pastedUtf16
+
+let private nodeText (graph: Graph) (nodeId: NodeId) =
+    match Map.tryFind nodeId graph.nodes with
+    | Some node -> node.text
+    | None -> ""
+
+let private createdNodeIds (graph: Graph) (topIds: NodeId list) : NodeId list =
+    let rec walk acc id =
+        let childIds = Graph.children graph id |> List.map (fun child -> child.id)
+        List.fold walk (id :: acc) childIds
+    topIds |> List.fold walk [] |> List.rev
+
+let private ancestorIds (graph: Graph) (nodeId: NodeId) : NodeId list =
+    let rec loop acc id =
+        match Graph.tryFindParentAndIndex id graph with
+        | None -> acc
+        | Some (parentId, _) -> loop (parentId :: acc) parentId
+    loop [] nodeId
+
+let private expandCollapsed
+    (graph: Graph) (siteMap: SiteMap) (nextId: SiteId) (nodeId: NodeId)
+    : SiteMap * SiteId =
+    match
+        siteMap.entries
+        |> Map.tryPick (fun _ entry ->
+            if entry.nodeId = nodeId && not entry.expanded then Some entry
+            else None)
+    with
+    | None -> siteMap, nextId
+    | Some entry -> expandEntry entry.instanceId graph siteMap nextId
+
+/// New pasted nodes start collapsed. Open each ancestor so the last node has a row.
+let private revealCreatedNode (model: VM) (nodeId: NodeId) : VM =
+    let siteMap0, next0 =
+        reconcileSiteMapFrom
+            model.graph model.zoomRoot model.siteMap model.nextSiteId
+    let siteMap, nextId =
+        ancestorIds model.graph nodeId
+        |> List.fold
+            (fun (siteMap, nextId) ancestorId ->
+                expandCollapsed model.graph siteMap nextId ancestorId)
+            (siteMap0, next0)
+    { model with siteMap = siteMap; nextSiteId = nextId }
+
+let private selectionAtNode (model: VM) (nodeId: NodeId) : Selection option =
+    match model.selectedNodes, Graph.tryFindParentAndIndex nodeId model.graph with
+    | Some sel, Some (parentId, index) when parentId = sel.range.parent.nodeId ->
+        match Map.tryFind sel.range.parent.instanceId model.siteMap.entries with
+        | Some parent ->
+            Some
+                { range = { parent = parent; start = index; endd = index + 1 }
+                  focus = index }
+        | None -> singleSelection model.graph model.siteMap nodeId
+    | _ -> singleSelection model.graph model.siteMap nodeId
+
 /// Keep `Editing` after paste: baseline text from graph; caret clamped to that text.
 let private editingModeAfterPaste (m: VM) (focusId: NodeId) (caretUtf16: int) : VM =
     let t = m.graph.nodes.[focusId].text
@@ -51,6 +110,47 @@ let private editingModeAfterPaste (m: VM) (focusId: NodeId) (caretUtf16: int) : 
 
 let private editingUnchangedAtCaret (model: VM) (line: string) (caret: int) : VM =
     { model with mode = Editing (line, EditCaret.utf16ClampedToLength caret line.Length) }
+
+/// Edit the last node this paste created, caret at the end of its text.
+let private placeOnCreated
+    (model: VM) (topIds: NodeId list) (fallbackFocus: NodeId) (fallbackCaret: int)
+    : VM =
+    let ids = createdNodeIds model.graph topIds
+    let texts = ids |> List.map (nodeText model.graph)
+    match ids, placeAfterPaste (PasteAfterRequest.CreatedTexts texts) with
+    | _, PasteAfter.EditLastCreated (index, caret)
+        when index >= 0 && index < ids.Length ->
+        let nodeId = ids.[index]
+        let shown = revealCreatedNode model nodeId
+        match selectionAtNode shown nodeId with
+        | Some sel ->
+            { shown with
+                mode = Editing (texts.[index], caret)
+                selectedNodes = Some sel }
+        | None -> editingModeAfterPaste shown fallbackFocus fallbackCaret
+    | _ -> editingModeAfterPaste model fallbackFocus fallbackCaret
+
+/// Link paste keeps the pasted span focused on its first node.
+/// External paste focuses the node after that span.
+let private selectionAfterSelectPaste
+    (model: VM) (selRange: SiteNodeRange) (pastedCount: int) (isLink: bool)
+    : Selection =
+    if isLink then
+        let newEnd = selRange.start + pastedCount
+        { range = { parent = selRange.parent; start = selRange.start; endd = newEnd }
+          focus = selRange.start }
+    else
+        let childCount = (Graph.children model.graph selRange.parent.nodeId).Length
+        let request =
+            PasteAfterRequest.Select(selRange.start, pastedCount, childCount)
+        match placeAfterPaste request with
+        | PasteAfter.SelectNode (start, endd, focus) ->
+            { range = { parent = selRange.parent; start = start; endd = endd }
+              focus = focus }
+        | _ ->
+            let endd = selRange.start + pastedCount
+            { range = { parent = selRange.parent; start = selRange.start; endd = endd }
+              focus = selRange.start }
 
 let private normalizePasteLines (pastedText: string) : string list =
     pastedText.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n')
@@ -65,13 +165,13 @@ let private pasteNodesSelecting
     (model: VM) (sel: Selection) (entries: (string * int) list)
     (preferredNodeIds: string option) (pastedText: string)
     : VM * Effect list =
-    let topLevelIds, pasteOps =
+    let isLink, topLevelIds, pasteOps =
         match tryPasteLinkIds model.graph preferredNodeIds entries with
-        | Some existingIds -> existingIds, []
+        | Some existingIds -> true, existingIds, []
         | None ->
             match planColdPaste pastedText with
-            | Some result -> result
-            | None -> [], []
+            | Some (ids, ops) -> false, ids, ops
+            | None -> false, [], []
 
     if topLevelIds.IsEmpty then
         model, []
@@ -89,10 +189,7 @@ let private pasteNodesSelecting
                 (childrenForPaste model.graph topLevelIds)
         match applyAndPost "Paste" (pasteOps @ [replaceOp]) model with
         | Ok (m, effects) ->
-            let newEnd = selRange.start + topLevelIds.Length
-            let newSel =
-                { range = { parent = selRange.parent; start = selRange.start; endd = newEnd }
-                  focus = selRange.start }
+            let newSel = selectionAfterSelectPaste m selRange topLevelIds.Length isLink
             { m with selectedNodes = Some newSel }, effects
         | Error _ -> model, []
 
@@ -119,11 +216,11 @@ let private pasteEditingSingleLine
     (firstText: string)
     : VM * Effect list =
     let newText = spliceTextAtCaret currentText cursorPos firstText
+    let afterCaret = oneLineCaretUtf16 cursorPos firstText.Length newText.Length
     if newText = originalText then
-        editingUnchangedAtCaret model originalText cursorPos, []
+        editingUnchangedAtCaret model originalText afterCaret, []
     else
         let ops = [ Op.SetText(focusId, originalText, newText) ]
-        let afterCaret = cursorPos + firstText.Length
         match applyAndPost "Paste" ops model with
         | Ok (m, effects) -> editingModeAfterPaste m focusId afterCaret, effects
         | Error _ -> model, []
@@ -150,12 +247,15 @@ let private pasteEditingMultiline
                   (focusIdx + 1)
                   (childrenForPaste model.graph remainingTopIds) ]
     let allOps = setTextOps @ remainingOps @ insertOps
-    let afterCaret = cursorPos + firstText.Length
+    let afterCaret = oneLineCaretUtf16 cursorPos firstText.Length newText.Length
     if allOps.IsEmpty then
-        editingUnchangedAtCaret model originalText cursorPos, []
+        editingUnchangedAtCaret model originalText afterCaret, []
     else
         match applyAndPost "Paste" allOps model with
-        | Ok (m, effects) -> editingModeAfterPaste m focusId afterCaret, effects
+        | Ok (m, effects) when remainingTopIds.IsEmpty ->
+            editingModeAfterPaste m focusId afterCaret, effects
+        | Ok (m, effects) ->
+            placeOnCreated m remainingTopIds focusId afterCaret, effects
         | Error _ -> model, []
 
 let private selectPasted
@@ -168,6 +268,33 @@ let private selectPasted
     { model with
         mode = Selecting
         selectedNodes = Some { range = range; focus = start } }
+
+let private createdOpCount (ops: Op list) =
+    ops
+    |> List.filter (function
+        | Op.NewNode _ | Op.NewSpecialNode _ -> true
+        | _ -> false)
+    |> List.length
+
+/// Several created nodes take the last-node caret. One node keeps today's place.
+let private finishMarkdownPaste
+    (model: VM)
+    (currentText: string)
+    (cursorPos: int)
+    (focusId: NodeId)
+    (parentEntry: SiteEntry)
+    (focusIdx: int)
+    (topLevelIds: NodeId list)
+    (pasteOps: Op list)
+    (effects: Effect list)
+    : VM * Effect list =
+    let created = max (createdOpCount pasteOps) topLevelIds.Length
+    if created > 1 then
+        placeOnCreated model topLevelIds focusId cursorPos, effects
+    elif System.String.IsNullOrEmpty currentText then
+        selectPasted model parentEntry focusIdx topLevelIds.Length, effects
+    else
+        editingModeAfterPaste model focusId cursorPos, effects
 
 /// Whole markdown paste. An empty focus node is replaced by the tree.
 /// A node that already has text keeps that text; the tree is the next sibling.
@@ -201,10 +328,9 @@ let private pasteEditingMarkdown
                     parentId parentChildren (focusIdx + 1) inserted
         match applyAndPost "Paste" (setTextOps @ pasteOps @ [ placeOp ]) model with
         | Error _ -> model, []
-        | Ok (m, effects) when empty ->
-            selectPasted m parentEntry focusIdx topLevelIds.Length, effects
         | Ok (m, effects) ->
-            editingModeAfterPaste m focusId cursorPos, effects
+            finishMarkdownPaste
+                m currentText cursorPos focusId parentEntry focusIdx topLevelIds pasteOps effects
 
 let private pasteEditingPlainText
     (model: VM) (originalText: string) (currentText: string) (cursorPos: int) (focusId: NodeId)
