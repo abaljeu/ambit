@@ -518,6 +518,11 @@ module DbAgent =
         | None ->
             $"Internal server error in DbAgent {operation}."
 
+    let private recordStartupSweepFailure loaded (error: string) =
+        ErrorLog.appendStartupSweepFailure loaded.liveSaveDataDir error
+        loaded.startupError.Value <- Some error
+        Error error
+
     let private startupPrelude loaded runStartupSweep = async {
         let result =
             try
@@ -531,11 +536,9 @@ module DbAgent =
                 loaded.ready.TrySetResult() |> ignore
                 return Ok ()
             | Error error ->
-                loaded.startupError.Value <- Some error
-                return Error error
+                return recordStartupSweepFailure loaded error
         | Error error ->
-            loaded.startupError.Value <- Some error
-            return Error error
+            return recordStartupSweepFailure loaded error
     }
 
     /// No data directory: there is no file. Keep the node's current time.

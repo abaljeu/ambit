@@ -94,3 +94,29 @@ let ``resolveDbConnection file mode divergent amb rebuild returns Mismatch1`` ()
     let status = DatabaseSetup.resolveDbConnection DatabaseSetup.PersistenceMode.File connStr dataDir
     Assert.Equal(DatabaseSetup.DbStatus.Mismatch1, status)
 }
+
+[<Fact>]
+let ``resolveDbConnection logs an outline mismatch`` () = task {
+    let connStr = requireDbConnStr ()
+    let dataDir = newTempDir ()
+    do! resetTestDatabase connStr
+    DatabaseSetup.resetAgentCacheForTest ()
+    let dbState = stateWithRootChild "db-only"
+    do! Database.rebuildFromDocumentFiles connStr dbState |> Async.AwaitTask
+    let fileState = stateWithRootChild "disk-only"
+    writeAmbFiles dataDir fileState
+    let status =
+        DatabaseSetup.resolveDbConnection
+            DatabaseSetup.PersistenceMode.File
+            connStr
+            dataDir
+    Assert.Equal(DatabaseSetup.DbStatus.Mismatch1, status)
+    let text = readErrorsLog dataDir
+    let lines =
+        text.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+        |> Array.filter (fun line -> line.Contains("OUTLINE-MISMATCH"))
+    let line = Assert.Single(lines)
+    Assert.Contains("file/DB outline mismatch", line)
+    Assert.Contains("Mismatch1", line)
+    Assert.Contains("length left=", line)
+}
