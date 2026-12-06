@@ -61,7 +61,7 @@ let ``two posted lists do not interleave`` () = task {
             |> Async.StartAsTask
         pair |> Array.iter (requireOk "post" >> ignore)
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let ordered = commandNames history.events
         let forward = [ "A1"; "A2"; "A3"; "B1"; "B2"; "B3" ]
         let reverse = [ "B1"; "B2"; "B3"; "A1"; "A2"; "A3" ]
@@ -78,7 +78,7 @@ let ``direct core list does not repeat entry admission`` () = task {
     try
         let stranger = { testCaller with secret = Credential "nope" }
         let! before =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let events =
             [ 1; 2; 3 ] |> List.map (fun n -> newNode $"C{n}" $"C{n}")
         let! result =
@@ -86,7 +86,7 @@ let ``direct core list does not repeat entry admission`` () = task {
             |> Async.StartAsTask
         requireOk "direct list" result |> ignore
         let! after =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.Equal(before.events.Length + 3, after.events.Length)
     finally
         CoreMailboxApi.dispose host
@@ -103,7 +103,7 @@ let ``ActorStop in a posted list applies nothing`` () = task {
                   "stop"
                   (EventBody.ActorStop(focusId, ActorSucceeded)) ]
         let! before =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let! result =
             CoreMailboxApi.postEvents host testCaller events
             |> Async.StartAsTask
@@ -112,7 +112,7 @@ let ``ActorStop in a posted list applies nothing`` () = task {
             Assert.Contains("not a client event type", err)
         | Ok _ -> failwith "expected ActorStop to be refused"
         let! after =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         Assert.Equal(before.events.Length, after.events.Length)
     finally
         CoreMailboxApi.dispose host

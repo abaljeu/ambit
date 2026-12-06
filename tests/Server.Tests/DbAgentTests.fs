@@ -949,7 +949,7 @@ let ``startup recover applies events after a checkpoint below the suffix`` () = 
         Assert.Equal(Some keptText, keptNodeText state.graph)
         Assert.Equal(EventId.fromJson keptTipId, state.eventId)
         let! history =
-            CoreMailboxApi.eventHistory mailbox |> Async.StartAsTask
+            CoreMailboxApi.eventsSince mailbox EventId.zero |> Async.StartAsTask
         Assert.Equal(EventId.fromJson (keptTipId + 1), history.nextId)
     })
 }

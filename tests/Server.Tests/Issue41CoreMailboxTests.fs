@@ -48,7 +48,7 @@ let ``CoreMailboxApi.postEvents appends Change Events to EventLog`` () =
             |> Async.StartAsTask
         let accepted = requireOk "postEvents" accepted
         let! history =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         let stored = Assert.Single(changesOnly history.events)
         let! state =
@@ -75,7 +75,7 @@ let ``postGraphOnly updates Graph and EventLog without file write`` () =
             |> Async.StartAsTask
         let accepted = requireOk "graph-only" accepted
         let! history =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         let! state =
             CoreMailboxApi.graphAtEvent host
@@ -100,7 +100,7 @@ let ``CoreChangesDoor builds Ev at postEvent and persists its Graph Ops`` () =
             |> Async.StartAsTask
         let state = requireOk "get state" state
         let! history =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         let stored = Assert.Single(changesOnly history.events)
         Assert.Equal("through-event", state.graph.nodes.[childId].text)
@@ -219,7 +219,7 @@ let ``eventHistory returns full EventLog and eventsSince returns its tail`` () =
                             0
                     persisted >= 2)
         let! full =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         let! tail =
             CoreMailboxApi.eventsSince host storedFirst.id
@@ -239,7 +239,7 @@ let private eventIsStop (event: Ev) =
 /// The pool posts Notice.ActorStopped when the actor's work returns.
 let rec private waitForActorStop host remaining = task {
     let! history =
-        CoreMailboxApi.eventHistory host |> Async.StartAsTask
+        CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
     if List.exists eventIsStop history.events then
         ()
     elif remaining <= 0 then
@@ -275,7 +275,7 @@ let ``mailbox appends StartActor and ActorStop in lifecycle order`` () =
         requireOk "start actor" started |> ignore
         do! waitForActorStop host 50
         let! history =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         let ordered = history.events |> List.sortBy (_.id)
         Assert.Equal(2, ordered.Length)
@@ -394,7 +394,7 @@ let ``a graphOnly post stores the Change without a document file write`` () =
             | Error err -> Assert.Fail(err)
             | Ok path -> Assert.False(File.Exists path)
             let! history =
-                CoreMailboxApi.eventHistory host
+                CoreMailboxApi.eventsSince host EventId.zero
                 |> Async.StartAsTask
             let stored =
                 history.events
@@ -508,7 +508,7 @@ let ``a placed Parse Change is stored without a document file write`` () =
             | Error err -> Assert.Fail(err)
             | Ok path -> Assert.False(File.Exists path)
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             let stored =
                 history.events
                 |> List.find (fun item ->
@@ -543,7 +543,7 @@ let ``a graph-only post of a Notice is refused and stores nothing`` () =
         | Error _ -> ()
         | Ok _ -> Assert.Fail("expected Error")
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let stored =
             history.events
             |> List.filter (fun item ->
@@ -583,7 +583,7 @@ let ``postEvents refuses a Change of origin Parse`` () =
         | Error _ -> ()
         | Ok _ -> Assert.Fail("expected Error")
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let stored =
             history.events
             |> List.filter (fun item ->

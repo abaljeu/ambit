@@ -40,11 +40,6 @@ module CoreMailboxApi =
             return unwrap result
         }
 
-    let eventHistory
-        (host: MailboxHost)
-        : Async<Gambol.Shared.EventLog> =
-        eventsSince host EventId.zero
-
     let getEventId (host: MailboxHost) : Async<Gambol.Shared.EventId> =
         async {
             let! result = ask host Query.LastEventId

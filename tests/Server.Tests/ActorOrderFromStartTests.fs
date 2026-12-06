@@ -83,7 +83,7 @@ let ``coreMailboxStartActorFromFunction places StartActor from the selector`` ()
                 | Ok id -> id
                 | Error err -> failwith err
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             let starts =
                 history.events
                 |> List.choose (fun event ->

@@ -43,7 +43,7 @@ let private bobGraph () =
     lineId, bobId, graph
 
 let private queryStop (host: MailboxHost) =
-    CoreMailboxApi.eventHistory host
+    CoreMailboxApi.eventsSince host EventId.zero
     |> Async.RunSynchronously
     |> fun log ->
         log.events
@@ -157,7 +157,7 @@ let private waitStopEvent (host: MailboxHost) (lineId: NodeId) = task {
         found.IsNone
         && (DateTime.UtcNow - start).TotalMilliseconds < 2000.0 do
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         found <-
             history.events
             |> List.tryFind (fun event ->
@@ -250,7 +250,7 @@ let ``equals-line ActorStart does not run the query function`` () =
             | _ ->
                 failwith "ActorQuery missing"
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             Assert.True(
                 hasStartActor "query" lineId history.events,
                 "StartActor missing")
@@ -281,7 +281,7 @@ let ``posted gate start replies unknown actor`` () =
             | other ->
                 Assert.Fail($"expected unknown actor, got {other}")
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             let lifecycle =
                 history.events
                 |> List.exists (fun event ->

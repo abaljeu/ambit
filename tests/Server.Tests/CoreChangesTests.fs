@@ -151,7 +151,7 @@ let ``HTTP Adapter passes typed Changes only after valid decode`` () = task {
         Api.postEvents handle 10 20 """{"events":[]}"""
         |> Async.StartAsTask
 
-    let! history = CoreMailboxApi.eventHistory agent |> Async.StartAsTask
+    let! history = CoreMailboxApi.eventsSince agent EventId.zero |> Async.StartAsTask
     let posted = Assert.Single(changesOnly history.events)
     Assert.Equal(event.submissionId, posted.submissionId)
     match missingWant with

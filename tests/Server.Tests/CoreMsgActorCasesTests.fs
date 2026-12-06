@@ -86,7 +86,7 @@ let private postActorStop host focusId result = async {
     CoreMailboxApi.postNotice
         host
         (Notice.ActorStopped(focusId, result))
-    let! history = CoreMailboxApi.eventHistory host
+    let! history = CoreMailboxApi.eventsSince host EventId.zero
     return history.events
 }
 
@@ -373,7 +373,7 @@ let ``ActorOrder places the actor on the thread pool`` () = task {
             Assert.True(pool.isLive secret)
             Assert.Contains(focusId, pool.liveActorNodeIds ())
             let! history =
-                CoreMailboxApi.eventHistory host |> Async.StartAsTask
+                CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
             let stored =
                 history.events
                 |> List.filter (fun event ->

@@ -170,7 +170,7 @@ let ``explicit Desk Save with a GitHub remote takes the Desk path`` () = task {
                 harness
         assertDeskResponse result
         let! history =
-            CoreMailboxApi.eventHistory harness.host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince harness.host EventId.zero |> Async.StartAsTask
         Assert.DoesNotContain(
             history.events,
             hasActorStart harness.seed.focusId)
@@ -213,7 +213,7 @@ let ``Desk load-save runs no Actor and posts no StartActor`` () = task {
         Assert.Equal(None, response.command)
         Assert.Empty(pool.liveActorNodeIds ())
         let! history =
-            CoreMailboxApi.eventHistory host |> Async.StartAsTask
+            CoreMailboxApi.eventsSince host EventId.zero |> Async.StartAsTask
         let live = ActorLive.applyEvents history.events Set.empty
         Assert.False(Set.contains nodeId live)
         let started =

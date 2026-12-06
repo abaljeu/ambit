@@ -23,7 +23,7 @@ let private requireOk label result =
 
 let private eventPast host =
     async {
-        let! history = CoreMailboxApi.eventHistory host
+        let! history = CoreMailboxApi.eventsSince host EventId.zero
         return history.events
     }
 

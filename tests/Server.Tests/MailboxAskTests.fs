@@ -55,7 +55,7 @@ let ``EventsSince Ask reads the seeded mailbox EventLog`` () = task {
             CoreMailboxApi.getEventsSince host first.id
             |> Async.StartAsTask
         let! full =
-            CoreMailboxApi.eventHistory host
+            CoreMailboxApi.eventsSince host EventId.zero
             |> Async.StartAsTask
         Assert.Single(tail) |> ignore
         Assert.Equal("second", tail.Head.commandName)
