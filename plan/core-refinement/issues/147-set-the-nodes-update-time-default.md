@@ -1,6 +1,6 @@
 # 147 — Set the nodes update_time default
 
-**Status**: `defined`
+**Status**: `coded`
 
 One job: The Server stores `0001-01-01T00:00:00Z` when an insert into `nodes` omits `update_time`, on a new table and on a table that already exists. `Database.initSchema` applies that same default to the existing column, matching the default `CREATE TABLE IF NOT EXISTS nodes` already declares in [Database.fs](../../../src/Server/Database.fs).
 
@@ -46,19 +46,19 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Expand the DDL batch in `Database.initSchema`. After `ALTER COLUMN update_time SET NOT NULL`, add `ALTER TABLE nodes ALTER COLUMN update_time SET DEFAULT '0001-01-01T00:00:00Z'`.
-3. [ ] Expand `DbAgentTests.fs` with the test `schema setup sets the nodes update_time default`. The test calls `resetTestDatabase`, runs `ALTER TABLE nodes ALTER COLUMN update_time DROP DEFAULT`, then calls `Database.initSchema`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input.
+2. [x] Expand the DDL batch in `Database.initSchema`. After `ALTER COLUMN update_time SET NOT NULL`, add `ALTER TABLE nodes ALTER COLUMN update_time SET DEFAULT '0001-01-01T00:00:00Z'`.
+3. [x] Expand `DbAgentTests.fs` with the test `schema setup sets the nodes update_time default`. The test calls `resetTestDatabase`, runs `ALTER TABLE nodes ALTER COLUMN update_time DROP DEFAULT`, then calls `Database.initSchema`.
 
 ## Outputs
 
-[ ] `src/Server/Database.fs` — `Database.initSchema` sets the `update_time` default on a table that already has the column.
-[ ] `tests/Server.Tests/DbAgentTests.fs` — `schema setup sets the nodes update_time default`.
-[ ] After `initSchema`, `information_schema.columns.column_default` for `nodes.update_time` names the instant `0001-01-01` at `00:00:00`.
-[ ] An insert into `nodes` that lists `id`, `text`, and `css_classes` only succeeds.
-[ ] The stored `update_time` on that row is the instant `0001-01-01T00:00:00Z`.
-[ ] `loadPersistedState logs the fallback reason` and `startup logs LOAD-FALLBACK and replays events after zero` pass with their SQL unchanged.
-[ ] Filter for the new test: `scripts/agent-test.sh --filter "FullyQualifiedName~schema setup sets the nodes update_time default" server`.
+[x] `src/Server/Database.fs` — `Database.initSchema` sets the `update_time` default on a table that already has the column.
+[x] `tests/Server.Tests/DbAgentTests.fs` — `schema setup sets the nodes update_time default`.
+[x] After `initSchema`, `information_schema.columns.column_default` for `nodes.update_time` names the instant `0001-01-01` at `00:00:00`.
+[x] An insert into `nodes` that lists `id`, `text`, and `css_classes` only succeeds.
+[x] The stored `update_time` on that row is the instant `0001-01-01T00:00:00Z`.
+[x] `loadPersistedState logs the fallback reason` and `startup logs LOAD-FALLBACK and replays events after zero` pass with their SQL unchanged.
+[x] Filter for the new test: `scripts/agent-test.sh --filter "FullyQualifiedName~schema setup sets the nodes update_time default" server`.
 
 ## Stop when
 
@@ -71,11 +71,11 @@ Blockers: none
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``schema setup sets the nodes update_time default``
   - `tests/Server.Tests`: ``loadPersistedState logs the fallback reason``
   - `tests/Server.Tests`: ``startup logs LOAD-FALLBACK and replays events after zero``
-[ ] All executed tests pass.
-[ ] Rewrite `147-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `147-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

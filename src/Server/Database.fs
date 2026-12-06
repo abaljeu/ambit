@@ -85,6 +85,10 @@ module Database =
                     ALTER COLUMN update_time SET NOT NULL;
 
                 ALTER TABLE nodes
+                    ALTER COLUMN update_time
+                    SET DEFAULT '0001-01-01T00:00:00Z';
+
+                ALTER TABLE nodes
                     ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'normal';
 
                 ALTER TABLE nodes
