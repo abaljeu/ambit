@@ -7,6 +7,7 @@ See Also:
 - [Multi-client sync](sync-mvp.md)
 - [Db agent](db-agents.md)
 - [Parse and persist](parse-persist.md) — persist thread and Core file access
+- [Error log](error-log.md)
 
 The database is the permanent store of graph and event info.
 

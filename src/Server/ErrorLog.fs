@@ -55,3 +55,15 @@ module ErrorLog =
     /// `DatabaseSetup.resolveDbConnection` falling back to the file store.
     let appendDbConnectionFallback (dataDir: string option) (message: string) =
         appendForDataDir dataDir "DB-CONNECTION-FALLBACK" message
+
+    /// `DbAgent.startupPrelude` sweep exception, sweep Error, or failed reload.
+    let appendStartupSweepFailure (dataDir: string option) (message: string) =
+        appendForDataDir dataDir "STARTUP-SWEEP-FAILURE" message
+
+    /// `DatabaseSetup.validateAmbNetworkAgainstDb` file and DB outline mismatch.
+    let appendOutlineMismatch (dataDir: string option) (message: string) =
+        appendForDataDir dataDir "OUTLINE-MISMATCH" message
+
+    /// `RouteRegistration.registerPersistenceAndRoutes` when composition throws.
+    let appendRouteRegistrationFailure (dataDir: string) (message: string) =
+        append dataDir "ROUTE-REGISTRATION-FAILURE" message

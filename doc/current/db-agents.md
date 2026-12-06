@@ -8,6 +8,7 @@ See Also:
 - [Mailbox](mailbox.md)
 - [File agent](file-agents.md)
 - [Persistence model](persistence-model.md)
+- [Error log](error-log.md)
 
 `DbAgent` keeps graph and event info in the database.
 
