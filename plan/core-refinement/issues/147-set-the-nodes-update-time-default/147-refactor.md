@@ -46,3 +46,8 @@ Multi-line SQL from `Database` is embedded from `src/Server/Sql`. `Gambol.Server
 - `Database.ensureSqlLoaded` runs in `DatabaseSetup.resolveDbConnection` before the connection try. A missing file throws, and that throw is outside the connection-failure handler.
 
 The check saved each SQL string from `Database` before this step. After the step, it loaded each string from the assembly. Each loaded string matched the saved string. That includes `schema.sql`.
+
+`scripts/agent-test.sh --full` sets `AMBIT_FULL_SUITE=1` and writes `/tmp/ambit-full-suite-20261206-130701.log`. That run is after `origin/staging` is merged into this branch. `bash scripts/check-test.sh` for that run prints `DONE`. The log ends `full suite finished`.
+
+- `tests/Server.Tests` passed 804, failed 0, skipped 1, total 805, duration 3 m 33 s. The skip is the same name as in section 3.
+- `tests/Shared.Tests` passed 1948, failed 0, skipped 4, total 1952, duration 29 s. The skips are the same four names as in section 3.
