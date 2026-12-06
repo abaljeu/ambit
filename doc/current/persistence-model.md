@@ -42,22 +42,23 @@ The database is the permanent store of graph and event info.
 
 ### PostgreSQL schema
 
-[x] changes row: one row records one persisted client change. `payload` is the full `Change` JSON, including `ops`. This is the same JSON string concept as a historical `.log` line.
+[x] Event row: one row in `events` is one stored Event. `event_id` is the event id. `submission_id` is unique. `payload` is the Event JSON. [Database](src/Server/Database.fs) `appendEvent`.
 
 ```sql
-CREATE TABLE changes (
-    seq_id                 BIGSERIAL PRIMARY KEY,
-    change_id              INT            NOT NULL,
-    server_revision_after  INT            NOT NULL,
-    payload                TEXT           NOT NULL,
-    recorded_at            TIMESTAMPTZ    NOT NULL DEFAULT now()
+CREATE TABLE events (
+    event_id        INT          PRIMARY KEY,
+    submission_id   UUID         NOT NULL,
+    payload         TEXT         NOT NULL,
+    recorded_at     TIMESTAMPTZ  DEFAULT NOW()
 );
 
-CREATE INDEX idx_changes_server_revision_after
-    ON changes (server_revision_after);
+CREATE UNIQUE INDEX idx_events_submission_id
+    ON events (submission_id);
 ```
 
-[x] `server_revision_after`: the server revision after that row is applied. Replay uses rows whose value is greater than the stored checkpoint revision, `graph.revision`. [Database](src/Server/Database.fs).
+[x] `Database.getEventsAfter` returns every `events` row with `event_id` greater than the argument, in ascending `event_id` order.
+[x] Checkpoint: a loaded projection uses `graph.revision` as its event id. `DbAgentHistory.reconcileStartup` in [Db agent history](src/Server/Core/DbAgentHistory.fs) reads rows after that id. `Database.getMaxEventId` supplies `nextId`.
+[x] `Database.clearEvents` runs when `DbAgentHistory.reconcileStartup` recovers a non-empty suffix into an empty EventLog.
 
 [x] graph row: the server holds one graph. Store `Graph.root` as `root_id`. `revision` matches `Revision` and is the log replay boundary beside the node projection. `revision` is not a field of `Graph`. The model has no `document_name`.
 
@@ -123,13 +124,13 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Derived parent maps: `Graph.parentByChild` and `Graph.ownerParentByChild` are not stored as separate tables when the node and child-edge data are complete.
 
-[x] Append-only log: each row in `changes` records one persisted `Change` per accepted batch. The log is one row per `Change`, not one row per low-level `Op`.
+[x] Append-only log: each row in `events` records one Event. The log is one row per Event, not one row per `Op`.
 
 [x] No merge markers: the server does not apply server-authoritative merge or conflict markers. [Future merge sync](doc/roadmap/future-merge-sync.md).
 
 ## Store
 
-[x] Projection tables: [Database](src/Server/Database.fs) maintains append-only `changes` and a normalized projection: singleton `graph`, `nodes`, and `node_children`. Outline blob checkpoints are not used in PostgreSQL.
+[x] Projection tables: [Database](src/Server/Database.fs) maintains append-only `events` and a normalized projection: singleton `graph`, `nodes`, and `node_children`. Outline blob checkpoints are not used in PostgreSQL.
 
 [x] Incremental projection: ordinary accepted batches update the normalized projection incrementally through typed `ProjectionPatch` commands in [Database projection](src/Server/DatabaseProjection.fs).
 
@@ -185,9 +186,9 @@ Startup reads: the mailbox stays available while startup maintenance runs. In th
 
 [x] Server files: schema init, startup wiring, and the agent are [Database setup](src/Server/DatabaseSetup.fs), [Server](src/Server/Server.fs), and [Db agent](src/Server/Core/DbAgent.fs).
 
-[x] `initSchema`: `Database.initSchema` creates `changes`, `graph`, `nodes`, and `node_children` on startup. It drops legacy `snapshots` when that table is present. There is no external migration tool.
+[x] `initSchema`: `Database.initSchema` creates `events`, `graph`, `nodes`, and `node_children` on startup. It drops legacy `snapshots` and `changes` when those tables are present. There is no external migration tool.
 
-[x] Change apply: `DbAgent` loads the projection and replays the `changes` tail. Each accepted change appends a row and applies a typed incremental projection patch in one transaction.
+[x] Startup apply: `DbAgent.loadReconciled` calls `DbAgentHistory.reconcileStartup`.
 
 [x] Test database: automated database tests set `TEST_DB_CONNECTION_STRING`. [DbAgent tests](tests/Server.Tests/DbAgentTests.fs). [PostgreSQL environments](doc/reference/postgres-environments.md).
 
