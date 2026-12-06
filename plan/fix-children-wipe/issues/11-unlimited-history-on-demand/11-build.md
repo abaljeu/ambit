@@ -27,7 +27,7 @@ A Poll at zero returns event 2, then event 1. `nextId` is 6. The graph event id 
 
 The oldest in-memory id is the checkpoint plus one. `nextId` is past the undecodable tip row.
 
-A newest-1024 read of this fixture keeps id 1001, so the oldest-id assert fails.
+A newest-`WindowSize` read of this fixture keeps id 1001, so the oldest-id assert fails.
 
 ## Kept
 

@@ -9,7 +9,7 @@ Marks: [x] exists today. [ ] required. [o] obsolescent.
 - The `events` table holds every event. Nothing truncates it. [x]
 - The server's in-memory `EventLog` is a hot window: the events appended since start, plus any it has read on demand. It is not a copy of the table. [ ]
 - Any request for events older than the hot window reads the database. History length is unlimited. [ ]
-- The fixed startup window `DbAgent.startupEventWindow` (1024) and its floor (`floorOfRows`, `olderThanWindow`) are obsolescent. [o]
+- The fixed startup window `DbAgent.startupEventWindow` (`WindowSize`, project Decision 9) and its floor (`floorOfRows`, `olderThanWindow`) are obsolescent. [o]
 - Stale (`SyncState.DataOutdated`) no longer means "behind the window". A client is never Stale for being far behind. [o]
 
 ## 2. Types
