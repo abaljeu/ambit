@@ -2,6 +2,9 @@ namespace Gambol.Server
 
 open System
 open System.Data
+open System.IO
+open System.Reflection
+open System.Text
 open System.Threading.Tasks
 open Dapper
 open Gambol.Shared
@@ -44,86 +47,50 @@ module Database =
 
         attempt 4
 
+    /// Embedded `Sql/*.sql`. A missing file throws here.
+    let private loadSql (name: string) : string =
+        let stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
+        if isNull stream then
+            failwith $"Missing embedded SQL resource {name}"
+        else
+            use reader = new StreamReader(stream, Encoding.UTF8)
+            reader.ReadToEnd()
+
+    let private schemaSql = loadSql "schema.sql"
+    let private appendEventSql = loadSql "append-event.sql"
+    let private eventsAfterSql = loadSql "events-after.sql"
+    let private eventsAllSql = loadSql "events-all.sql"
+    let private eventBySubmissionSql = loadSql "event-by-submission.sql"
+    let private readNodesSql = loadSql "read-nodes.sql"
+    let private upsertGraphSql = loadSql "upsert-graph.sql"
+    let private insertNodeSql = loadSql "insert-node.sql"
+    let private insertNodeChildSql = loadSql "insert-node-child.sql"
+    let private updateDocumentStateSql = loadSql "update-document-state.sql"
+    let private updatePersistStateSql = loadSql "update-persist-state.sql"
+    let private updatePersistedSql = loadSql "update-persisted-node.sql"
+    let private updateReceivedNodeSql = loadSql "update-received-node.sql"
+
+    /// Read every embedded SQL file. Call this at startup, outside the
+    /// connection-failure handler, so a missing file stops the process.
+    let ensureSqlLoaded () : unit =
+        ignore
+            [ schemaSql
+              appendEventSql
+              eventsAfterSql
+              eventsAllSql
+              eventBySubmissionSql
+              readNodesSql
+              upsertGraphSql
+              insertNodeSql
+              insertNodeChildSql
+              updateDocumentStateSql
+              updatePersistStateSql
+              updatePersistedSql
+              updateReceivedNodeSql ]
+
     let initSchema (connectionString: string) : Task =
-        executeWithDeadlockRetry connectionString """
-                DROP TABLE IF EXISTS snapshots;
-                DROP TABLE IF EXISTS changes;
-
-                CREATE TABLE IF NOT EXISTS events (
-                    event_id        INT          PRIMARY KEY,
-                    submission_id   UUID         NOT NULL,
-                    payload         TEXT         NOT NULL,
-                    recorded_at     TIMESTAMPTZ  DEFAULT NOW()
-                );
-
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_events_submission_id
-                    ON events (submission_id);
-
-                CREATE TABLE IF NOT EXISTS graph (
-                    singleton   SMALLINT PRIMARY KEY DEFAULT 1 CHECK (singleton = 1),
-                    root_id     UUID         NOT NULL,
-                    revision    INT          NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS nodes (
-                    id            UUID         PRIMARY KEY,
-                    text          TEXT         NOT NULL,
-                    name          TEXT         NULL,
-                    css_classes   JSONB        NOT NULL,
-                    update_time   TIMESTAMPTZ  NOT NULL
-                        DEFAULT '0001-01-01T00:00:00Z'
-                );
-
-                ALTER TABLE nodes
-                    ADD COLUMN IF NOT EXISTS update_time TIMESTAMPTZ;
-
-                UPDATE nodes
-                SET update_time = '0001-01-01T00:00:00Z'::timestamptz
-                WHERE update_time IS NULL;
-
-                ALTER TABLE nodes
-                    ALTER COLUMN update_time SET NOT NULL;
-
-                ALTER TABLE nodes
-                    ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'normal';
-
-                ALTER TABLE nodes
-                    ADD COLUMN IF NOT EXISTS document_state TEXT NOT NULL DEFAULT 'current';
-
-                ALTER TABLE nodes
-                    ADD COLUMN IF NOT EXISTS persist_state TEXT NOT NULL DEFAULT 'persisted';
-
-                ALTER TABLE nodes
-                    ADD COLUMN IF NOT EXISTS persisted_version
-                    INTEGER NOT NULL DEFAULT 0;
-
-                ALTER TABLE nodes
-                    ADD COLUMN IF NOT EXISTS changed_version
-                    INTEGER NOT NULL DEFAULT 0;
-
-                UPDATE nodes
-                SET kind = 'workspace'
-                WHERE id = '00000000-0000-0000-0000-000000000000';
-
-                UPDATE nodes
-                SET kind = 'workspaces'
-                WHERE id = '00000000-0000-0000-0000-000000000002';
-
-                UPDATE nodes
-                SET kind = 'trash'
-                WHERE id = '00000000-0000-0000-0000-000000000001';
-
-                CREATE TABLE IF NOT EXISTS node_children (
-                    parent_id   UUID         NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
-                    ordinal     INT          NOT NULL,
-                    child_id    UUID         NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
-                    ownership   TEXT         NOT NULL CHECK (ownership IN ('owner','ref')),
-                    PRIMARY KEY (parent_id, ordinal)
-                );
-
-                CREATE INDEX IF NOT EXISTS idx_node_children_child
-                    ON node_children (child_id);
-            """
+        executeWithDeadlockRetry connectionString schemaSql
 
     type EventRow =
         { event_id: int
@@ -175,10 +142,7 @@ module Database =
             do! conn.OpenAsync()
             let! _ =
                 conn.ExecuteAsync(
-                    """
-                    INSERT INTO events (event_id, submission_id, payload)
-                    VALUES (@event_id, @submission_id, @payload)
-                    """,
+                    appendEventSql,
                     {| event_id = eventId
                        submission_id = submissionId
                        payload = json |})
@@ -213,11 +177,7 @@ module Database =
             do! conn.OpenAsync()
             let! rows =
                 conn.QueryAsync<EventRow>(
-                    """
-                    SELECT event_id, payload FROM events
-                    WHERE event_id > @after
-                    ORDER BY event_id ASC
-                    """,
+                    eventsAfterSql,
                     {| after = afterEventId |})
             return rows |> Seq.toList
         }
@@ -227,11 +187,7 @@ module Database =
             use conn = getConnection connectionString
             do! conn.OpenAsync()
             let! rows =
-                conn.QueryAsync<EventRow>(
-                    """
-                    SELECT event_id, payload FROM events
-                    ORDER BY event_id ASC
-                    """)
+                conn.QueryAsync<EventRow>(eventsAllSql)
             return rows |> Seq.toList
         }
 
@@ -245,10 +201,7 @@ module Database =
             do! conn.OpenAsync()
             let! row =
                 conn.QueryFirstOrDefaultAsync<EventRow>(
-                    """
-                    SELECT event_id, payload FROM events
-                    WHERE submission_id = @id
-                    """,
+                    eventBySubmissionSql,
                     {| id = submissionId |})
             if obj.ReferenceEquals(row, null) then
                 return None
@@ -297,13 +250,7 @@ module Database =
     let private readNodeRows (conn: NpgsqlConnection) : Task<NodeDbRow list> =
         task {
             let! rows =
-                conn.QueryAsync<NodeDbRow>(
-                    """
-                    SELECT id, text, name, css_classes::text, update_time, kind,
-                           document_state, persist_state,
-                           persisted_version, changed_version
-                    FROM nodes
-                    """)
+                conn.QueryAsync<NodeDbRow>(readNodesSql)
             return rows |> Seq.toList
         }
 
@@ -393,10 +340,7 @@ module Database =
 
             do!
                 conn.ExecuteAsync(
-                    """
-                    INSERT INTO graph (singleton, root_id, revision) VALUES (1, @root, @rev)
-                    ON CONFLICT (singleton) DO UPDATE SET root_id = @root, revision = @rev
-                    """,
+                    upsertGraphSql,
                     {| root = graph.root.Value; rev = revision |},
                     tx)
                 :> Task
@@ -408,18 +352,7 @@ module Database =
 
                 do!
                     conn.ExecuteAsync(
-                        """
-                        INSERT INTO nodes (
-                            id, text, name, css_classes, update_time, kind,
-                            document_state, persist_state,
-                            persisted_version, changed_version
-                        )
-                        VALUES (
-                            @id, @text, @name, CAST(@css AS jsonb), @update_time, @kind,
-                            @document_state, @persist_state,
-                            @persisted_version, @changed_version
-                        )
-                        """,
+                        insertNodeSql,
                         {| id = r.id
                            text = r.text
                            name = nameParam
@@ -443,10 +376,7 @@ module Database =
 
                 do!
                     conn.ExecuteAsync(
-                        """
-                        INSERT INTO node_children (parent_id, ordinal, child_id, ownership)
-                        VALUES (@p, @o, @c, @own)
-                        """,
+                        insertNodeChildSql,
                         {| p = c.parentId
                            o = c.ordinal
                            c = c.childId
@@ -508,47 +438,6 @@ module Database =
                 |> Async.AwaitTask
             tx.Commit()
         }
-
-    let private updateDocumentStateSql =
-        """
-        UPDATE nodes
-        SET document_state = @document_state
-        WHERE id = @id
-        """
-
-    let private updatePersistStateSql =
-        """
-        UPDATE nodes
-        SET persist_state = @persist_state,
-            persisted_version = @persisted_version,
-            changed_version = @changed_version
-        WHERE id = @id
-        """
-
-    let private updatePersistedSql =
-        """
-        UPDATE nodes
-        SET persist_state = @persist_state,
-            persisted_version = @persisted_version,
-            changed_version = @changed_version,
-            update_time = @update_time
-        WHERE id = @id
-        """
-
-    let private updateReceivedNodeSql =
-        """
-        UPDATE nodes
-        SET text = @text,
-            name = @name,
-            css_classes = CAST(@css AS jsonb),
-            update_time = @update_time,
-            kind = @kind,
-            document_state = @document_state,
-            persist_state = @persist_state,
-            persisted_version = @persisted_version,
-            changed_version = @changed_version
-        WHERE id = @id
-        """
 
     let private executeSql
         (connectionString: string)
