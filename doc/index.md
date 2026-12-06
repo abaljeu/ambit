@@ -61,6 +61,10 @@ Summary: Last-write-wins server authority. Event post, poll, and state live on t
 Details: [[doc/current/persistence-model.md]].
 Summary: The database keeps graph and event info. A start with the database offline reads file data into a partial graph. That partial graph is not used for editing.
 
+### **Error log**
+Details: [[doc/current/error-log.md]].
+Summary: The Server appends timestamped lines to `<dataDir>/SYSTEM/errors.log`.
+
 ### **Workspace graph**
 Details: [[doc/current/graph.md]].
 Summary: Workspace, directory, and file special nodes, placement invariants, DocumentState plus ParseState/PersistState axes, and ref context.
