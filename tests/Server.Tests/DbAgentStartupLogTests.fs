@@ -118,3 +118,39 @@ let ``DbAgent logs an ApplyResult.Invalid skip from EventLog.recover`` () = task
     finally
         (DbAgent.persist agent).dispose ()
 }
+
+let private sweepFailureReason = "Startup projection sweep failed: blocked"
+
+let private emptyChange () =
+    [ { id = EventId.zero
+        submissionId = Guid.NewGuid()
+        authority = Authority "Browser"
+        commandName = ""
+        body = EventBody.Change [] } ]
+
+[<Fact>]
+let ``DbAgent startup sweep failure appends the failure reason to errors.log`` () = task {
+    let dataDir = newTempDir ()
+    let initial = { graph = Graph.create (); eventId = EventId.zero }
+    let agent =
+        DbAgent.createForTestWithDependencies
+            initial
+            (Some dataDir)
+            (fun _ _ _ -> Error "unused")
+            (fun _ -> Error sweepFailureReason)
+    let mailbox = admittedHostDb agent
+    try
+        let! postResult =
+            CoreDoor.postEvents (admittedChanges mailbox) (emptyChange ())
+            |> Async.StartAsTask
+        match postResult with
+        | Error error -> Assert.Contains(sweepFailureReason, error)
+        | Ok _ ->
+            Assert.Fail(
+                "Expected mutation rejection after startup sweep failure.")
+        let text = readErrorsLog dataDir
+        let line = Assert.Single(logLines "STARTUP-SWEEP-FAILURE" text)
+        Assert.Contains(sweepFailureReason, line)
+    finally
+        (DbAgent.persist agent).dispose ()
+}

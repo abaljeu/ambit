@@ -32,13 +32,15 @@ module DatabaseSetup =
         else
             DbStatus.Mismatch2
 
+    let private writtenOutline (state: GraphAtEvent) =
+        let raw = Snapshot.write state.graph
+        raw, Snapshot.normalizeOutlineForCompare raw
+
     /// Disk vs DB: same persisted outline (Snapshot.write + normalize), then same revision.
     /// Structural `GraphProjection.graphEquals` is not used: file vs DB ids usually differ.
     let documentStatesMatch (left: GraphAtEvent) (right: GraphAtEvent) : bool =
-        let l = Snapshot.write left.graph
-        let r = Snapshot.write right.graph
-        let ln = Snapshot.normalizeOutlineForCompare l
-        let rn = Snapshot.normalizeOutlineForCompare r
+        let l, ln = writtenOutline left
+        let r, rn = writtenOutline right
 
         if ln <> rn then
             let dir = System.IO.Path.GetTempPath()
@@ -46,7 +48,10 @@ module DatabaseSetup =
             let rightPath = System.IO.Path.Combine(dir, "gambol-outline-right.txt")
             System.IO.File.WriteAllText(leftPath, l)
             System.IO.File.WriteAllText(rightPath, r)
-            eprintfn "Gambol: outline mismatch detail:%s%s" System.Environment.NewLine (Snapshot.describeOutlineMismatch ln rn)
+            eprintfn
+                "Gambol: outline mismatch detail:%s%s"
+                System.Environment.NewLine
+                (Snapshot.describeOutlineMismatch ln rn)
             eprintfn "Gambol: wrote raw outlines to %s and %s" leftPath rightPath
             false
         elif left.eventId <> right.eventId then
@@ -74,6 +79,38 @@ module DatabaseSetup =
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
+    let private mismatchStatusWord (status: DbStatus) =
+        match status with
+        | DbStatus.Ok -> "Ok"
+        | DbStatus.Mismatch1 -> "Mismatch1"
+        | DbStatus.Mismatch2 -> "Mismatch2"
+        | DbStatus.Absent -> "Absent"
+
+    let private outlineMismatchDetail (left: GraphAtEvent) (right: GraphAtEvent) =
+        let _, leftOutline = writtenOutline left
+        let _, rightOutline = writtenOutline right
+        if leftOutline <> rightOutline then
+            Some (Snapshot.describeOutlineMismatch leftOutline rightOutline)
+        elif left.eventId <> right.eventId then
+            let leftId = EventId.toJson left.eventId
+            let rightId = EventId.toJson right.eventId
+            Some $"eventId file={leftId} db={rightId}"
+        else
+            None
+
+    let private logOutlineMismatch
+        (dataDir: string)
+        (fileState: GraphAtEvent)
+        (dbState: GraphAtEvent)
+        (status: DbStatus)
+        =
+        match outlineMismatchDetail fileState dbState with
+        | None -> ()
+        | Some detail ->
+            let message =
+                $"file/DB outline mismatch {mismatchStatusWord status}; {detail}"
+            ErrorLog.appendOutlineMismatch (Some dataDir) message
+
     let private validateAmbNetworkAgainstDb (connStr: string) (dataDir: string) : DbStatus =
         let fileState =
             match DocumentLoader.tryLoadState dataDir with
@@ -90,7 +127,9 @@ module DatabaseSetup =
 
         let dbAfter = loadPersistedDbState connStr dataDir
         let matchesAfter = documentStatesMatch fileState dbAfter
-        statusFromMatches matchesBefore matchesAfter
+        let status = statusFromMatches matchesBefore matchesAfter
+        logOutlineMismatch dataDir fileState dbState status
+        status
 
     /// Initialise schema. `file` mode may seed an empty DB from files.
     let resolveDbConnection
