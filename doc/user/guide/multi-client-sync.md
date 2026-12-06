@@ -3,3 +3,5 @@
 Edits in the browser automatically get sent to the server.
 Multiple browsers can operate simultaneously.
 The server has a merge protocol so no edits get lost, although some conflicts will be highlighted and need resolution.
+
+[x] A browser shows every server edit made since its last visit.

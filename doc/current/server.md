@@ -24,7 +24,6 @@ The Server is the spoken name for Gambol.Server.
 [x] Sync baseline: last-write-wins by arrival order on the server. Detail: [Multi-client sync](sync-mvp.md).
 [ ] Sync: merge-based, with 409 conflicts and `remoteChanges`. Contract: [HTTP contract](http-contract.md).
 [x] Workspace Upload and Download use WebDAV under `/ambit/dav/{label}/…`. Server surface: [Workspace WebDAV](../roadmap/workspace-webdav.md).
-[x] Keeps an append-only change log. File: [ChangeLog.fs](../../src/Server/ChangeLog.fs).
 
 ## Core
 

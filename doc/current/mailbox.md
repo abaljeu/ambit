@@ -40,7 +40,15 @@ A browser route takes a Session admission for the caller before the core order d
 [ ] `Mailbox` is the public mailbox and is server-only. A client or an Actor places an `Order` through `Mailbox.PlaceOrder`. The reply is `Result<EventId, string>`. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 6 PlaceOrder reply and decision 10 Order, not Command.
 [o] `CoreMailbox` on a `MailboxHost`. Each public order builds a `CoreMsg`.
 
-Each public read posts `Mailbox.Ask`. `Query.State` replies with the live Graph and lock-present Focus ids. `Query.LastEventId` replies with the current event id. `Query.EventsSince` replies with the mailbox EventLog after the requested id; event id 0 returns the full log.
+Each public read posts `Mailbox.Ask`. `Query.State` replies with the live Graph and lock-present Focus ids. `Query.LastEventId` replies with the current event id.
+
+[x] `Query.EventsSince`: [Core mailbox loop](../../src/Server/Core/CoreMailboxLoop.fs) `replyEventsSince` returns `EventLog.since` when [Event log](../../src/Shared/EventLog.fs) `coversCursor` holds.
+[x] An older cursor calls `CoreMailboxAccess.getEventsSince`.
+[x] `DbAgent` serves that call with [Db agent history](../../src/Server/Core/DbAgentHistory.fs) `eventsSince`.
+[x] `DbAgentHistory.eventsSince` returns `EventLog.since` when `EventLog.coversCursor` holds on the agent EventLog, and reads [Database](../../src/Server/Database.fs) `getEventsAfter` for every other cursor.
+[x] `DbAgentHistory.rememberFetched` keeps those Events in the in-memory EventLog.
+[x] `FileAgent` serves that call with `EventLog.since` on its in-memory EventLog.
+[x] Event id 0 returns every decoded stored Event.
 
 `MailboxHost` holds `Session` beside the core mailbox. Login registers the caller's authority and opens admission. Admit checks that the caller may start a route. Logout stops admitting that caller and queues `CoreQueue.DropAuthority` behind orders already on the queue. The route returns at that post. The core removes the authority when it processes `DropAuthority`. At Receive, [Core mailbox load](../../src/Server/Core/CoreMailboxLoad.fs) rejects an order whose current generation `DropAuthority` closed. `PlaceOrder` replies `Error` with a reason. Nothing is applied or logged. A caller with an open generation still runs. Login returns `Ok`. A login while admission is closed opens a new generation, and the queued drop closes only the generation logout queued. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 8 Session leaves.
 
