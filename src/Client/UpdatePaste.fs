@@ -130,15 +130,20 @@ let private placeOnCreated
         | None -> editingModeAfterPaste shown fallbackFocus fallbackCaret
     | _ -> editingModeAfterPaste model fallbackFocus fallbackCaret
 
+/// The pasted span, with the focus on its first node.
+let private selectionOnPastedSpan
+    (parent: SiteEntry) (start: int) (pastedCount: int)
+    : Selection =
+    { range = { parent = parent; start = start; endd = start + pastedCount }
+      focus = start }
+
 /// Link paste keeps the pasted span focused on its first node.
 /// External paste focuses the node after that span.
 let private selectionAfterSelectPaste
     (model: VM) (selRange: SiteNodeRange) (pastedCount: int) (isLink: bool)
     : Selection =
     if isLink then
-        let newEnd = selRange.start + pastedCount
-        { range = { parent = selRange.parent; start = selRange.start; endd = newEnd }
-          focus = selRange.start }
+        selectionOnPastedSpan selRange.parent selRange.start pastedCount
     else
         let childCount = (Graph.children model.graph selRange.parent.nodeId).Length
         let request =
@@ -147,33 +152,54 @@ let private selectionAfterSelectPaste
         | PasteAfter.SelectNode (start, endd, focus) ->
             { range = { parent = selRange.parent; start = start; endd = endd }
               focus = focus }
-        | _ ->
-            let endd = selRange.start + pastedCount
-            { range = { parent = selRange.parent; start = selRange.start; endd = endd }
-              focus = selRange.start }
+        | _ -> selectionOnPastedSpan selRange.parent selRange.start pastedCount
+
+/// Live edit text, caret, and focused node at the moment of paste.
+type private PasteEdit = {
+    currentText: string
+    cursorPos: int
+    focusId: NodeId
+}
+
+/// Parent row and child index where the paste is applied.
+type private PasteSlot = {
+    parentId: NodeId
+    parentEntry: SiteEntry
+    focusIdx: int
+}
+
+/// Top-level nodes and ops from one cold-parse paste plan.
+type private ColdPastePlan = {
+    topLevelIds: NodeId list
+    ops: Op list
+}
+
+module private ColdPastePlan =
+    let empty = { topLevelIds = []; ops = [] }
 
 let private normalizePasteLines (pastedText: string) : string list =
     pastedText.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n')
     |> Array.toList
 
-let private planColdPaste (text: string) : (NodeId list * Op list) option =
+let private planColdPaste (text: string) : ColdPastePlan option =
     match DocumentColdParse.planPasteOps text with
-    | Ok result -> Some result
+    | Ok (topLevelIds, ops) -> Some { topLevelIds = topLevelIds; ops = ops }
     | Error _ -> None
 
 let private pasteNodesSelecting
     (model: VM) (sel: Selection) (entries: (string * int) list)
     (preferredNodeIds: string option) (pastedText: string)
     : VM * Effect list =
-    let isLink, topLevelIds, pasteOps =
+    let isLink, plan =
         match tryPasteLinkIds model.graph preferredNodeIds entries with
-        | Some existingIds -> true, existingIds, []
+        | Some existingIds ->
+            true, { topLevelIds = existingIds; ops = [] }
         | None ->
             match planColdPaste pastedText with
-            | Some (ids, ops) -> false, ids, ops
-            | None -> false, [], []
+            | Some plan -> false, plan
+            | None -> false, ColdPastePlan.empty
 
-    if topLevelIds.IsEmpty then
+    if plan.topLevelIds.IsEmpty then
         model, []
     else
         let selRange = sel.range
@@ -186,10 +212,11 @@ let private pasteNodesSelecting
                 selRange.start
                 (selRange.endd - selRange.start)
                 selRange.start
-                (childrenForPaste model.graph topLevelIds)
-        match applyAndPost "Paste" (pasteOps @ [replaceOp]) model with
+                (childrenForPaste model.graph plan.topLevelIds)
+        match applyAndPost "Paste" (plan.ops @ [replaceOp]) model with
         | Ok (m, effects) ->
-            let newSel = selectionAfterSelectPaste m selRange topLevelIds.Length isLink
+            let newSel =
+                selectionAfterSelectPaste m selRange plan.topLevelIds.Length isLink
             { m with selectedNodes = Some newSel }, effects
         | Error _ -> model, []
 
@@ -233,29 +260,29 @@ let private pasteEditingMultiline
     let setTextOps =
         if newText <> originalText then [ Op.SetText(focusId, originalText, newText) ]
         else []
-    let remainingTopIds, remainingOps =
+    let remaining =
         match planColdPaste restText with
-        | Some result -> result
-        | None -> [], []
+        | Some plan -> plan
+        | None -> ColdPastePlan.empty
     let parentChildren = Graph.children model.graph parentId
     let insertOps =
-        if remainingTopIds.IsEmpty then []
+        if remaining.topLevelIds.IsEmpty then []
         else
             [ ChildListWire.insertAt
                   parentId
                   parentChildren
                   (focusIdx + 1)
-                  (childrenForPaste model.graph remainingTopIds) ]
-    let allOps = setTextOps @ remainingOps @ insertOps
+                  (childrenForPaste model.graph remaining.topLevelIds) ]
+    let allOps = setTextOps @ remaining.ops @ insertOps
     let afterCaret = oneLineCaretUtf16 cursorPos firstText.Length newText.Length
     if allOps.IsEmpty then
         editingUnchangedAtCaret model originalText afterCaret, []
     else
         match applyAndPost "Paste" allOps model with
-        | Ok (m, effects) when remainingTopIds.IsEmpty ->
+        | Ok (m, effects) when remaining.topLevelIds.IsEmpty ->
             editingModeAfterPaste m focusId afterCaret, effects
         | Ok (m, effects) ->
-            placeOnCreated m remainingTopIds focusId afterCaret, effects
+            placeOnCreated m remaining.topLevelIds focusId afterCaret, effects
         | Error _ -> model, []
 
 let private selectPasted
@@ -279,58 +306,56 @@ let private createdOpCount (ops: Op list) =
 /// Several created nodes take the last-node caret. One node keeps today's place.
 let private finishMarkdownPaste
     (model: VM)
-    (currentText: string)
-    (cursorPos: int)
-    (focusId: NodeId)
-    (parentEntry: SiteEntry)
-    (focusIdx: int)
-    (topLevelIds: NodeId list)
-    (pasteOps: Op list)
+    (edit: PasteEdit)
+    (slot: PasteSlot)
+    (plan: ColdPastePlan)
     (effects: Effect list)
     : VM * Effect list =
-    let created = max (createdOpCount pasteOps) topLevelIds.Length
+    let created = max (createdOpCount plan.ops) plan.topLevelIds.Length
     if created > 1 then
-        placeOnCreated model topLevelIds focusId cursorPos, effects
-    elif System.String.IsNullOrEmpty currentText then
-        selectPasted model parentEntry focusIdx topLevelIds.Length, effects
+        placeOnCreated model plan.topLevelIds edit.focusId edit.cursorPos, effects
+    elif System.String.IsNullOrEmpty edit.currentText then
+        selectPasted model slot.parentEntry slot.focusIdx plan.topLevelIds.Length, effects
     else
-        editingModeAfterPaste model focusId cursorPos, effects
+        editingModeAfterPaste model edit.focusId edit.cursorPos, effects
 
 /// Whole markdown paste. An empty focus node is replaced by the tree.
 /// A node that already has text keeps that text; the tree is the next sibling.
 let private pasteEditingMarkdown
     (model: VM)
     (originalText: string)
-    (currentText: string)
-    (cursorPos: int)
-    (focusId: NodeId)
-    (parentId: NodeId)
-    (parentEntry: SiteEntry)
-    (focusIdx: int)
+    (edit: PasteEdit)
+    (slot: PasteSlot)
     (pastedText: string)
     : VM * Effect list =
     match planColdPaste pastedText with
     | None -> model, []
-    | Some (ids, _) when List.isEmpty ids -> model, []
-    | Some (topLevelIds, pasteOps) ->
-        let empty = System.String.IsNullOrEmpty currentText
-        let parentChildren = Graph.children model.graph parentId
-        let inserted = childrenForPaste model.graph topLevelIds
+    | Some plan when List.isEmpty plan.topLevelIds -> model, []
+    | Some plan ->
+        let empty = System.String.IsNullOrEmpty edit.currentText
+        let parentChildren = Graph.children model.graph slot.parentId
+        let inserted = childrenForPaste model.graph plan.topLevelIds
         let setTextOps =
-            if empty || currentText = originalText then []
-            else [ Op.SetText(focusId, originalText, currentText) ]
+            if empty || edit.currentText = originalText then []
+            else [ Op.SetText(edit.focusId, originalText, edit.currentText) ]
         let placeOp =
             if empty then
                 ChildListWire.edit
-                    parentId parentChildren focusIdx 1 focusIdx inserted
+                    slot.parentId
+                    parentChildren
+                    slot.focusIdx
+                    1
+                    slot.focusIdx
+                    inserted
             else
                 ChildListWire.insertAt
-                    parentId parentChildren (focusIdx + 1) inserted
-        match applyAndPost "Paste" (setTextOps @ pasteOps @ [ placeOp ]) model with
+                    slot.parentId
+                    parentChildren
+                    (slot.focusIdx + 1)
+                    inserted
+        match applyAndPost "Paste" (setTextOps @ plan.ops @ [ placeOp ]) model with
         | Error _ -> model, []
-        | Ok (m, effects) ->
-            finishMarkdownPaste
-                m currentText cursorPos focusId parentEntry focusIdx topLevelIds pasteOps effects
+        | Ok (m, effects) -> finishMarkdownPaste m edit slot plan effects
 
 let private pasteEditingPlainText
     (model: VM) (originalText: string) (currentText: string) (cursorPos: int) (focusId: NodeId)
@@ -365,16 +390,15 @@ let private pasteNodesEditing
     | None ->
         if DocumentColdParse.pasteRelativePath pastedText
            = DocumentColdParse.PasteMarkdownRelativePath then
-            pasteEditingMarkdown
-                model
-                originalText
-                currentText
-                cursorPos
-                focusId
-                parentId
-                sel.range.parent
-                focusIdx
-                pastedText
+            let edit =
+                { currentText = currentText
+                  cursorPos = cursorPos
+                  focusId = focusId }
+            let slot =
+                { parentId = parentId
+                  parentEntry = sel.range.parent
+                  focusIdx = focusIdx }
+            pasteEditingMarkdown model originalText edit slot pastedText
         else
             pasteEditingPlainText
                 model originalText currentText cursorPos focusId parentId focusIdx pastedText
