@@ -1,7 +1,6 @@
 module Gambol.Server.Tests.DbAgentStartupLogTests
 
 open System
-open System.IO
 open System.Threading.Tasks
 open Xunit
 open Gambol.Server
@@ -38,7 +37,7 @@ let ``DbAgent logs an EventLogFile.decodeEvent drop`` () = task {
 
     let agent = DbAgent.createWithDataDir connStr dataDir
     try
-        let text = File.ReadAllText(ErrorLog.logPath dataDir)
+        let text = readErrorsLog dataDir
         assertOneSummary
             "EVENT-DECODE-DROP"
             text
@@ -67,7 +66,7 @@ let ``DbAgent logs one summary for many EventLogFile.decodeEvent drops`` () = ta
 
     let agent = DbAgent.createWithDataDir connStr dataDir
     try
-        let text = File.ReadAllText(ErrorLog.logPath dataDir)
+        let text = readErrorsLog dataDir
         assertOneSummary
             "EVENT-DECODE-DROP"
             text
@@ -105,7 +104,7 @@ let ``DbAgent logs an ApplyResult.Invalid skip from EventLog.recover`` () = task
 
     let agent = DbAgent.createWithDataDir connStr dataDir
     try
-        let text = File.ReadAllText(ErrorLog.logPath dataDir)
+        let text = readErrorsLog dataDir
         assertOneSummary
             "RECOVER-INVALID"
             text

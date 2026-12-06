@@ -687,7 +687,7 @@ let ``DbAgent startup sweep repair logs a PROJECTION-REPAIR entry`` () = task {
     let! ready = waitUntil 2000 (fun () -> CoreMailboxApi.isReady (host agent))
     Assert.True(ready, "Expected startup sweep to enable normal queue processing.")
 
-    let text = File.ReadAllText(ErrorLog.logPath tempRoot)
+    let text = readErrorsLog tempRoot
     Assert.Contains("PROJECTION-REPAIR", text)
     Assert.Contains("deleted=1", text)
     Assert.Contains(string orphanId.Value, text)
@@ -976,7 +976,7 @@ let ``startup logs LOAD-FALLBACK and replays events after zero`` () = task {
         let! state = getStateFrom mailbox |> Async.StartAsTask
         Assert.Equal(EventId.fromJson keptTipId, state.eventId)
         Assert.Equal(Some keptText, keptNodeText state.graph)
-        let text = File.ReadAllText(ErrorLog.logPath dataDir)
+        let text = readErrorsLog dataDir
         Assert.Contains("LOAD-FALLBACK", text)
     })
 }
