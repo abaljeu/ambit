@@ -2,9 +2,13 @@
 
 This file lists every feature-set Project under `plan/`.
 
-Stage and Summary are copied from that Project's `project.md`. That file stays the record. This index is derived from it.
+## How this is kept current
 
-Refresh this index when a Project's stage changes, and when a ticket's status changes.
+Update this file in the same commit as any Project Stage change, any ticket Status change, a new ticket, or a landed ticket.
+
+Stage and Summary are copied from that Project's `project.md`. That file stays the record. This index is derived from `project.md` and from ticket Status lines and Blocked-by lines.
+
+The Next ticket row uses those Status and Blocked-by lines. Which ticket is next, and whether it can start, follows the section Ready to build.
 
 Left out of this catalog:
 

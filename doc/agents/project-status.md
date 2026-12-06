@@ -47,9 +47,7 @@ Fill `Started` / `Finished` / `Actual` from conversation handoffs and commits wh
 
 ## Who writes Stage
 
-Set `Stage:` and `Updated:` when a feature-set Project Stage changes. Create `project.md` if the effort lacks one.
-
-Refresh [Projects overview](../../plan/index.md) in the same change when that Stage changes, and when a ticket's Status changes. Stage and Summary in that catalog come from `project.md`. The next-ticket row comes from that ticket's Status line and its Blocked-by line.
+Set `Stage:` and `Updated:` when a feature-set Project Stage changes. Create `project.md` if the effort lacks one. In that same commit, update [Projects overview](../../plan/index.md): that Project's Stage and Summary cells, and its Next ticket row (which ticket is next, and whether it can start). How that catalog stays current is the section How this is kept current at the top of that file.
 
 | Skill or act | Stage |
 | --- | --- |
