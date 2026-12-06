@@ -23,10 +23,10 @@ The 2026-12-06 note and the issue list in [Core refinement](../../project.md) bo
 
 ## 3. Suite
 
-`scripts/agent-test.sh --full` sets `AMBIT_FULL_SUITE=1` and writes `/tmp/ambit-full-suite-20261206-123704.log`. `bash scripts/check-test.sh` for that run prints `DONE`. The log ends `full suite finished`.
+`scripts/agent-test.sh --full` sets `AMBIT_FULL_SUITE=1` and writes `/tmp/ambit-full-suite-20261206-124435.log`. That run is after `origin/staging` is merged into this branch. `bash scripts/check-test.sh` for that run prints `DONE`. The log ends `full suite finished`.
 
-- `tests/Server.Tests` passed 804, failed 0, skipped 1, total 805, duration 3 m 26 s. The skip is ``Change.upload structure persistence preserves existing file mtime``.
-- `tests/Shared.Tests` passed 1948, failed 0, skipped 4, total 1952, duration 31 s. The skips are
+- `tests/Server.Tests` passed 804, failed 0, skipped 1, total 805, duration 3 m 27 s. The skip is ``Change.upload structure persistence preserves existing file mtime``.
+- `tests/Shared.Tests` passed 1948, failed 0, skipped 4, total 1952, duration 28 s. The skips are
 
   - ``listForPush without git still returns walk``
   - ``reuses existing owned path without duplicating``
