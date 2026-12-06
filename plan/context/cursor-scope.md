@@ -60,7 +60,16 @@ The report obeys numbers get names in [Refer by name](.agents/rules/refer-by-nam
 
 `implement`: Grok fills [build-work.md](build-work.md) from the ticket and the report.
 
-Grok's Fill context is that report, the slice or the ticket, and the files those name for the edit.
+### Existing scope report
+
+When a scope report for the ticket already exists, the build trusts that report. The build reads that report's code again only for these lines:
+
+- a Working line the report marks as open
+- a line where the code has visibly changed since the report
+
+The ticket's first Process step applies only to those lines. That step stops when an input is missing or does not match the code.
+
+Grok's Fill context is that report and the slice or the ticket. For write-ticket, that context also includes the files the report names for the edit.
 
 ## 5. Done
 

@@ -36,7 +36,7 @@ Blockers: <none, or each earlier ticket by number and name>
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input.
+1. [ ] If an input is missing or does not match this ticket, stop and name that input. When a scope report for the ticket already exists, apply this step only to the lines that Existing scope report in Cursor scope names.
 
 ## Outputs
 
@@ -100,4 +100,4 @@ The ticket has
 - Stop when
 - Check
 
-The implementer reads the ticket and the files Inputs names.
+The implementer reads the ticket and the files Inputs names, except where the Existing scope report section in Cursor scope limits that read.

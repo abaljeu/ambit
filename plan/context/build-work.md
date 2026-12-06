@@ -20,7 +20,7 @@ When the build would go over the [Size limit](size-limit.md), stop before commit
 
 ## 3. Build template
 
-The ticket is the template. Read the ticket and the files Inputs names.
+The ticket is the template. Read the ticket and the files Inputs names, except where the Existing scope report section in Cursor scope limits that read.
 
 ## 4. Fill
 

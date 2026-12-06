@@ -13,5 +13,14 @@ Never push to staging, ready, or master without an explicit instruction naming t
 ## Cheap Scope
 A scope pass follows [Cursor scope](plan/context/cursor-scope.md). The parent prompt names that file, the mode, and the report path.
 
+## Pull request
+
+To read a pull request, fetch only what the step needs. These commands are examples:
+
+- `gh pr view <number> --json title,body,headRefName,state`
+- `gh pr diff <number> --name-only`
+
+Do not use a tool call that returns the whole pull request object with repository records.
+
 ## Things you should know anyway
 The worker uses the earlier read of a path. A new read follows a write of that path, or a new human turn. Do not re-read a file the same transcript already holds unless that path was written or the human sent a new turn.
