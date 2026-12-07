@@ -10,7 +10,7 @@ Don't use SageFs.
 ## Concept
 This repo builds Ambit.  The repo is called Ambit.
 
-Projects are listed in [Projects overview](plan/index.md). When a Project Stage changes, a ticket Status changes, a ticket is added, or a ticket lands, update that file following [Stage](doc/agents/project-status.md).
+Projects are listed in [Projects overview](plan/index.md). When a Project Stage changes, a ticket Status changes, a ticket is added, or a ticket lands, update that file following [Project work](plan/context/project-work.md).
 
 ## Interpretable Context Methodology
 Rather than central skills, how to work on files is mostly located with those files.

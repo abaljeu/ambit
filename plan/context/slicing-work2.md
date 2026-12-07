@@ -8,7 +8,7 @@ Follow [[plan/context/slicing-work.md]], with three changes:
 
 [[plan/context/slicing-work.md]] defines the `slices.md` work file.
 
-The handback is the ticket folder that agent made. When that ticket is created, update [Projects overview](../index.md) following [Stage](../../doc/agents/project-status.md).
+The handback is the ticket folder that agent made. When that ticket is created, update [Projects overview](../index.md) following [Project work](project-work.md).
 
 ## Stop before it gets big
 
