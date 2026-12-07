@@ -2959,7 +2959,7 @@ let ``searchPickSetRoot seeds owner ingress for shared zoom-out`` () =
 
 // ---------------------------------------------------------------------------
 // EditingCaretPreserve — same Editing mode ref: the field caret stays through poll and sync.
-// A one-line paste on that path still ends after the inserted text.
+// A one-line paste stores a new Editing value at the end of the pasted text.
 // ---------------------------------------------------------------------------
 
 [<Fact>]
@@ -3010,10 +3010,18 @@ let ``empty draft one-line paste keeps the caret at the end of the pasted text``
     let nextGraph =
         Graph.setText focusId "" pasted graph
         |> ModelBuilder.requireOk "paste set text"
+    let endIndex =
+        match
+            placeAfterPaste (
+                PasteAfterRequest.OneLine(0, pasted.Length, pasted.Length))
+        with
+        | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+        | _ -> -1
     let next =
         { prev with
             graph = nextGraph
-            mode = Editing (pasted, EditCaret.Utf16Index pasted.Length) }
+            mode = Editing (pasted, EditCaret.Utf16Index endIndex) }
+    Assert.Equal(pasted.Length, endIndex)
     Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
     Assert.True(ManageFocus.shouldInvoke (Some prev) next)
     match next.mode with
@@ -3023,61 +3031,38 @@ let ``empty draft one-line paste keeps the caret at the end of the pasted text``
     | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
 
 [<Fact>]
-let ``kept-caret paste leaves the caret at the end of the pasted text`` () =
-    let pasted = "hello"
-    let graph, cont, _ = buildFlat [ "" ]
+let ``one-line paste of a repeated span leaves the caret at the end of that span`` () =
+    let pasted = "ab"
+    let at = 2
+    let before = "abcd"
+    let after = before.Substring(0, at) + pasted + before.Substring(at)
+    let graph, cont, ids = buildFlat [ before ]
+    let focusId = ids.[0]
     let prev =
         { modelWithSel graph cont 0 1 0 with
-            mode = Editing ("", EditCaret.Utf16Index 0) }
-    let focusId =
-        match prev.selectedNodes with
-        | Some sel -> ViewModelSelection.focusedNodeId prev.graph sel
-        | None -> Graph.rootId
-    let before = prev.graph.nodes.[focusId].text
-    let after = before + pasted
+            mode = Editing (before, EditCaret.Utf16Index at) }
     let nextGraph =
-        Graph.setText focusId before after prev.graph
+        Graph.setText focusId before after graph
         |> ModelBuilder.requireOk "paste set text"
-    let staleEmpty =
+    let endIndex =
+        match
+            placeAfterPaste (
+                PasteAfterRequest.OneLine(at, pasted.Length, after.Length))
+        with
+        | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+        | _ -> -1
+    let next =
         { prev with
             graph = nextGraph
-            mode = Editing (after, EditCaret.Utf16Index 0) }
-    Assert.True(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) staleEmpty)
-    match staleEmpty.mode with
-    | Editing (_, EditCaret.Utf16Index index) -> Assert.Equal(0, index)
-    | _ -> Assert.True(false, "expected the stale-empty caret")
-    match Paste.keptOneLineRequest prev staleEmpty with
-    | Some request ->
-        let endUtf16 = Paste.caretUtf16AfterKeptPaste staleEmpty request
-        Assert.Equal(before.Length + pasted.Length, endUtf16)
-    | None -> Assert.True(false, "expected the paste end")
-
-    let inserted = "XY"
-    let at = 1
-    let graph2, cont2, _ = buildFlat [ "ab" ]
-    let prevSame =
-        { modelWithSel graph2 cont2 0 1 0 with
-            mode = Editing ("ab", EditCaret.Utf16Index 0) }
-    let focus2 =
-        match prevSame.selectedNodes with
-        | Some sel -> ViewModelSelection.focusedNodeId prevSame.graph sel
-        | None -> Graph.rootId
-    let nodeBefore = prevSame.graph.nodes.[focus2].text
-    let nodeAfter =
-        nodeBefore.Substring(0, at) + inserted + nodeBefore.Substring(at)
-    let graphSame =
-        Graph.setText focus2 nodeBefore nodeAfter prevSame.graph
-        |> ModelBuilder.requireOk "paste set text"
-    let nextSame = { prevSame with graph = graphSame }
-    Assert.True(EditingCaretPreserve.shouldPreserveDomCaret (Some prevSame) nextSame)
-    match nextSame.mode with
-    | Editing (_, EditCaret.Utf16Index index) -> Assert.Equal(0, index)
-    | _ -> Assert.True(false, "expected the pre-paste caret")
-    match Paste.keptOneLineRequest prevSame nextSame with
-    | Some request ->
-        let endUtf16 = Paste.caretUtf16AfterKeptPaste nextSame request
-        Assert.Equal(at + inserted.Length, endUtf16)
-    | None -> Assert.True(false, "expected the paste end")
+            mode = Editing (after, EditCaret.Utf16Index endIndex) }
+    Assert.Equal("ababcd", after)
+    Assert.Equal(4, endIndex)
+    Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
+    match next.mode with
+    | Editing (text, EditCaret.Utf16Index index) ->
+        Assert.Equal(after, text)
+        Assert.Equal(4, index)
+    | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
 
 [<Fact>]
 let ``EditingCaretPreserve false when EditCaret in model changes`` () =

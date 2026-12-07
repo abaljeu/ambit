@@ -3,10 +3,8 @@ module Gambol.Client.FocusView
 open Browser.Dom
 open Browser.Types
 open Gambol.Shared
-open Gambol.Shared.Paste
 open Gambol.Shared.ViewModel
 open Gambol.Client.JsInterop
-open Gambol.Client.UpdateHelpers
 open Gambol.Client.RowView.Behavior
 
 // Focus/caret/scroll behavior after paint. Depends on RowView.Behavior for
@@ -43,22 +41,7 @@ let private scheduleStoredPasteEnd (root: HTMLElement) (model: VM) : unit =
         scheduleCaretAfterPaste (storedCaretUtf16 root caret)
     | _ -> ()
 
-/// Kept caret: the mode caret is the pre-paste caret. Schedule the paste end.
-let private scheduleKeptPasteEnd (previous: VM option) (model: VM) : unit =
-    let request =
-        match OneLinePasteMetrics.tryOneLineRequest () with
-        | Some request -> Some request
-        | None ->
-            match previous with
-            | Some prev -> keptOneLineRequest prev model
-            | None -> None
-    match request with
-    | Some request ->
-        scheduleCaretAfterPaste (caretUtf16AfterKeptPaste model request)
-    | None -> ()
-
 let private placeEditingCaret
-        (previous: VM option)
         (preserveEditCaret: bool)
         (model: VM)
         (root: HTMLElement)
@@ -87,13 +70,10 @@ let private placeEditingCaret
             if pasteReset then
                 scheduleStoredPasteEnd root model
         | _ -> ()
-    elif pasteReset then
-        scheduleKeptPasteEnd previous model
 
 /// Edit Up/Down recreates `#edit-input`. Put scroll back, then nudge `#amb-document`
 /// only when the field is outside the padded view. Do not use `scrollIntoView`.
 let private focusEditingField
-        (previous: VM option)
         (preserveEditCaret: bool)
         (model: VM)
         (scrollBefore: Scrollports)
@@ -105,7 +85,7 @@ let private focusEditingField
     else
         let root = editEl
         restoreScrollports scrollBefore
-        placeEditingCaret previous preserveEditCaret model root
+        placeEditingCaret preserveEditCaret model root
         restoreScrollports scrollBefore
         scrollEditingFieldIntoView root
 
@@ -123,7 +103,7 @@ let manageFocus
     | CommandPalette _ | SearchDialog _ | FileSearchDialog _ | CssClassPrompt _ | RenamePrompt _ ->
         () // focus is handled by overlay renderers after the element becomes visible
     | Editing _ ->
-        focusEditingField previousModel preserveEditCaret model scrollBefore
+        focusEditingField preserveEditCaret model scrollBefore
     | Selecting ->
         let hiddenInput = document.getElementById "hidden-input"
         if not (isNull hiddenInput) then
