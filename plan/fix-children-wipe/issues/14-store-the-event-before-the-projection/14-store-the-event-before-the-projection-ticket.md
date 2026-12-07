@@ -1,5 +1,5 @@
 # 14 — Store the event before the projection
-**Status**: coded
+**Status**: defined
 One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 13 in [Fix children wipe](../../project.md), is the reason.
 
 Type: bug-fixing
@@ -48,6 +48,9 @@ Blockers: none
 2. [x] Change `CoreEventDispatch.persistNew` so `store` appends the confirmed event before `DbAgent.persistGraphProjection` commits.
 3. [x] Change `DbAgent.commitPostChange` so `persistGraphProjection` runs only after that append succeeds. On append Error, `loaded.state` stays at the value from before this post, and the projection transaction does not commit.
 4. [x] Expand `tests/Server.Tests/PersistApplyTests.fs` with the two facts in Outputs. The event is appended once.
+5. [ ] Change `DbAgent.commitPostChange` so that after the append succeeds, `loaded.state` takes the post-edit graph even when `persistGraphProjection` returns Error. The event is in the log, so the live graph and `graph.revision` follow it.
+6. [ ] On a projection Error after a successful append, keep the stashed `PendingProjection` instead of clearing it. The next edit writes that pending projection before its own. If that write fails again, the next edit fails too; nothing retries on its own.
+7. [ ] Change `DbAgent.stashPendingProjection` to take the `PendingProjection` record instead of six positional arguments.
 
 ## Outputs
 
@@ -56,6 +59,7 @@ Blockers: none
 [x] `tests/Server.Tests/PersistApplyTests.fs` — add these tests:
   - ``a failed append leaves the projection and the graph unchanged``
   - ``a posted Change keeps the projection revision on the stored event id``
+  - ``a failed projection after a stored event advances the graph and the next edit writes both projections``
 
 ## Stop when
 
@@ -69,6 +73,7 @@ Blockers: none
 [x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``a failed append leaves the projection and the graph unchanged``
   - `tests/Server.Tests`: ``a posted Change keeps the projection revision on the stored event id``
+  - `tests/Server.Tests`: ``a failed projection after a stored event advances the graph and the next edit writes both projections``
 [x] All executed tests pass.
 [x] Rewrite `14-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
 [x] A reader who reads only the One job line can say what the ticket builds.
