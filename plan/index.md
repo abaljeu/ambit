@@ -2,7 +2,6 @@
 
 | Project | Stage | Summary | Next ticket | Can start? |
 | --- | --- | --- | --- | --- |
-| [Split View by concern](split-view-by-concern/project.md) | review | Split the client `View` into `RowView` (row layout) and `FocusView` (focus behavior) with `View` as a thin orchestrator; appears done in code, verifying it is complete and clean. |  |  |
 | [RowView / FocusView layout vs behavior](rowview-layout-behavior/project.md) | build | Separate layout from behavior inside RowView/FocusView; plan complete, waits on the split-view-by-concern refactor landing. |  |  |
 | [Fix children wipe](fix-children-wipe/project.md) | build | In the live store, Nodes lost their owned child lists in three kinds of Workspace (graph-only, git-backed, desktop-mapped). Only some Nodes were hit. The UI showed each one as a filled circle: Parsed with an empty child list. The investigation report ranks the candidate causes. The event-log queries confirm which cause fired. |  |  |
 | [github-transport](github-transport/project.md) | build | Server Actor pulls from and pushes to a Workspace GitHub remote (round-trip v1: remote-wins pull, fast-forward push). After core-refinement is done, this Project only locks the workspace, receives the files, and informs the revised Core of changes; Core works through the updates. The App stays thin. Skip on that remote is whatever `.gitignore` already says. | [34 — Pace the daily save walk and AI extract pack write](github-transport/issues/34-pace-daily-save-and-ai-extract-pack.md) | yes |
