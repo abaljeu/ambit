@@ -44,7 +44,7 @@ let private accessors
       getEventLog = fun () -> Ok EventLog.empty
       findSubmissionEvent = fun _ -> Ok None
       appendEvent = fun _ -> Ok ()
-      applyEvent = fun _ _ -> Error "unused"
+      applyEvent = fun _ _ _ -> Error "unused"
       replaceGraph =
         fun _ graph ->
             graphAtEvent.Value <- { graphAtEvent.Value with graph = graph }

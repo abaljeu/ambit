@@ -108,6 +108,7 @@ module FileAgent =
         loaded
         (events: Ev list)
         graphOnly
+        store
         : Result<CoreChangesAccepted, string> =
         if events.IsEmpty then
             Error "changes must not be empty"
@@ -116,11 +117,22 @@ module FileAgent =
             | Error err -> Error err
             | Ok (newState, confirmations, externalChanges) ->
                 let preGraph = loaded.state.Value.graph
-                match validatePostChange loaded graphOnly preGraph newState.graph with
+                match
+                    validatePostChange
+                        loaded
+                        graphOnly
+                        preGraph
+                        newState.graph
+                with
                 | Error err -> Error err
                 | Ok () ->
-                    loaded.state.Value <- newState
-                    Ok(accepted loaded confirmations externalChanges)
+                    let result =
+                        accepted loaded confirmations externalChanges
+                    match store result with
+                    | Error err -> Error err
+                    | Ok _ ->
+                        loaded.state.Value <- newState
+                        Ok result
 
     let private coreMailboxAccess loaded : CoreMailboxAccess = {
         graphAtEvent = fun () -> Ok loaded.state.Value
@@ -146,11 +158,14 @@ module FileAgent =
             | Ok () ->
                 loaded.persistedEventLog.Value <-
                     EventLog.restore [ event ] loaded.persistedEventLog.Value
-                loaded.state.Value <-
-                    { loaded.state.Value with eventId = event.id }
+                match Ev.ops event with
+                | None ->
+                    loaded.state.Value <-
+                        { loaded.state.Value with eventId = event.id }
+                | Some _ -> ()
                 Ok ()
-        applyEvent = fun event graphOnly ->
-            processPostEvents loaded [ event ] graphOnly
+        applyEvent = fun event graphOnly store ->
+            processPostEvents loaded [ event ] graphOnly store
         replaceGraph = fun _notice graph ->
             loaded.state.Value <-
                 { loaded.state.Value with graph = graph }

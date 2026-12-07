@@ -204,7 +204,13 @@ let cannedHandlers
               |> Ok
       findSubmissionEvent = fun _ -> Ok None
       appendEvent = fun _ -> Ok ()
-      applyEvent = apply
+      applyEvent = fun event graphOnly store ->
+          match apply event graphOnly with
+          | Error error -> Error error
+          | Ok accepted ->
+              match store accepted with
+              | Error error -> Error error
+              | Ok _ -> Ok accepted
       replaceGraph = fun _ _ -> ()
       noteDiffDone = ignore
       noteParsed = ignore

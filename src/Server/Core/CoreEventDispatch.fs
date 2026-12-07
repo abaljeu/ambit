@@ -265,13 +265,6 @@ module internal CoreEventDispatch =
                     List.iter context.persist.pushPersist ids)
         | _ -> Ok ()
 
-    let private persist (context: Context) (completed: Ev) (skipFile: bool) =
-        match Ev.ops completed with
-        | None -> Ok None
-        | Some _ ->
-            context.persist.applyEvent completed skipFile
-            |> Result.map Some
-
     let private store context accepted completed =
         let confirmed =
             match accepted with
@@ -302,8 +295,43 @@ module internal CoreEventDispatch =
             true
         | _ -> false
 
-    /// persist confirms the ops in memory.
-    /// store appends that event, and the projection commits after the append.
+    let private captureStored
+        (context: Context)
+        (completed: Ev)
+        (stored: Ev option ref)
+        (accepted: CoreChangesAccepted)
+        =
+        match store context (Some accepted) completed with
+        | Error error -> Error error
+        | Ok event ->
+            stored.Value <- Some event
+            Ok event
+
+    /// applyEvent calls store. The stored event is the one commit returned.
+    let private persist
+        (context: Context)
+        (completed: Ev)
+        (skipFile: bool)
+        =
+        let stored = ref None
+        match
+            context.persist.applyEvent
+                completed
+                skipFile
+                (captureStored context completed stored)
+        with
+        | Error error -> Error error
+        | Ok accepted ->
+            match stored.Value with
+            | Some event -> Ok(event, accepted)
+            | None -> Error "apply stored no event"
+
+    let private afterPersist context skip completed accepted stored =
+        markAcceptedSpecials context skip completed accepted
+        |> Result.map (fun () -> stored, accepted)
+
+    /// An event with ops stores inside applyEvent.
+    /// An event without ops stores here. The projection commits after the append.
     let private persistNew
         (context: Context)
         (caller: Caller)
@@ -317,15 +345,23 @@ module internal CoreEventDispatch =
             | Error error -> Error error
             | Ok completed ->
                 let skip = skipsFileWrite completed
-                match persist context completed skip with
-                | Error error -> Error error
-                | Ok accepted ->
-                    match store context accepted completed with
+                match Ev.ops completed with
+                | None ->
+                    match store context None completed with
                     | Error error -> Error error
                     | Ok stored ->
-                        markAcceptedSpecials
-                            context skip completed accepted
-                        |> Result.map (fun () -> stored, accepted)
+                        afterPersist
+                            context skip completed None stored
+                | Some _ ->
+                    match persist context completed skip with
+                    | Error error -> Error error
+                    | Ok(stored, accepted) ->
+                        afterPersist
+                            context
+                            skip
+                            completed
+                            (Some accepted)
+                            stored
 
     let postEvent
         (context: Context)

@@ -31,10 +31,29 @@ let private wireEvent submissionId ops : Ev =
 let private eventsSince (handlers: CoreMailboxAccess) after =
     requireOk "getEventsSince" (handlers.getEventsSince after)
 
+let private keepStore (event: Ev) (_accepted: CoreChangesAccepted) =
+    Ok event
+
+let private appendStore
+    (handlers: CoreMailboxAccess)
+    (event: Ev)
+    (accepted: CoreChangesAccepted)
+    =
+    let confirmed =
+        accepted.events
+        |> List.tryFind (fun stored ->
+            stored.submissionId = event.submissionId)
+        |> Option.defaultValue event
+    handlers.appendEvent confirmed |> Result.map (fun () -> confirmed)
+
 let private applyThenAppend (handlers: CoreMailboxAccess) event =
-    let accepted = requireOk "applyEvent" (handlers.applyEvent event false)
-    Assert.Empty(eventsSince handlers (EventId.zero))
-    requireOk "appendEvent" (handlers.appendEvent event)
+    let accepted =
+        requireOk
+            "applyEvent"
+            (handlers.applyEvent
+                event
+                false
+                (appendStore handlers event))
     let stored = Assert.Single(eventsSince handlers (EventId.zero))
     Assert.Equal(event.submissionId, stored.submissionId)
     accepted
@@ -69,13 +88,15 @@ let ``FileAgent applyEvent marks a File Node at the later Edit id`` () =
         | Ok state ->
             Graph.addDetachedNode node state.graph
     handlers.replaceGraph (Notice.NodePersisting fileId) seeded
+    let first = editFileText 4 fileId "hello" "first"
+    let second = editFileText 5 fileId "first" "second"
     requireOk
         "first edit"
-        (handlers.applyEvent (editFileText 4 fileId "hello" "first") false)
+        (handlers.applyEvent first false (keepStore first))
     |> ignore
     requireOk
         "second edit"
-        (handlers.applyEvent (editFileText 5 fileId "first" "second") false)
+        (handlers.applyEvent second false (keepStore second))
     |> ignore
     let state = requireOk "graphAtEvent" (handlers.graphAtEvent ())
     let live = state.graph.nodes.[fileId]
@@ -178,7 +199,10 @@ let private fileHandlers () =
     (FileAgent.persist agent).handlers
 
 let private applyAction (handlers: CoreMailboxAccess) event =
-    requireOk "applyEvent" (handlers.applyEvent event false) |> ignore
+    requireOk
+        "applyEvent"
+        (handlers.applyEvent event false (keepStore event))
+    |> ignore
     requireOk "graphAtEvent" (handlers.graphAtEvent ())
 
 let private assertVersions state fileId text changed persisted =
@@ -537,6 +561,32 @@ let private hostWithAppend connStr appendEvent =
         filling
         admittedCredentials
 
+/// The first post's guard lookup succeeds. The store lookup, before append, fails.
+let private hostWithFirstStoreLookup connStr =
+    let persist = DbAgent.persist (DbAgent.create connStr)
+    let original = persist.handlers.findSubmissionEvent
+    let firstId = ref None
+    let failed = ref false
+    let filling = {
+        persist with
+            handlers = {
+                persist.handlers with
+                    findSubmissionEvent = fun submissionId ->
+                        match firstId.Value, failed.Value with
+                        | None, _ ->
+                            firstId.Value <- Some submissionId
+                            original submissionId
+                        | Some id, false when id = submissionId ->
+                            failed.Value <- true
+                            Error "lookup failed"
+                        | _ -> original submissionId
+            }
+    }
+    CoreMailbox.host
+        (CoreActorPool.create ())
+        filling
+        admittedCredentials
+
 [<Fact>]
 let ``a failed append leaves the projection and the graph unchanged`` () =
     task {
@@ -673,4 +723,50 @@ let ``a failed projection after a stored event advances the graph and the next e
         finally
             execSql connStr projectionFailDrop
             |> fun drop -> drop.GetAwaiter().GetResult()
+    }
+
+[<Fact>]
+let ``a store Error before the append leaves nothing for the next edit to write`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        let host = hostWithFirstStoreLookup connStr
+        try
+            let childA, opsA = addRootChild "lookup-one"
+            let! before = stateOf host
+            let! posted =
+                postBody host "Create" (EventBody.Change opsA)
+            match posted with
+            | Ok _ -> Assert.Fail("expected lookup Error")
+            | Error error -> Assert.Contains("lookup failed", error)
+            let! afterFail = stateOf host
+            Assert.Equal(before.eventId, afterFail.eventId)
+            Assert.False(afterFail.graph.nodes.ContainsKey childA)
+            let childB = NodeId.New()
+            let oldChildren =
+                GraphChildren.get afterFail.graph Graph.rootId
+            let opsB = [
+                Op.NewNode(childB, "lookup-two")
+                Op.Replace(
+                    Graph.rootId,
+                    oldChildren,
+                    oldChildren @ [ ChildNode.owner childB ])
+            ]
+            let! second =
+                postBody host "Create" (EventBody.Change opsB)
+            let storedSecond = requireOk "second post" second
+            let! afterSecond = stateOf host
+            let! revision = projectionRevision connStr
+            let! nodeA = nodeStored connStr childA
+            let! nodeB = nodeStored connStr childB
+            let secondId = EventId.value storedSecond.id
+            Assert.False(afterSecond.graph.nodes.ContainsKey childA)
+            Assert.Equal(
+                "lookup-two",
+                afterSecond.graph.nodes.[childB].text)
+            Assert.Equal(Some secondId, revision)
+            Assert.Equal(0, nodeA)
+            Assert.Equal(1, nodeB)
+        finally
+            CoreMailboxApi.dispose host
     }

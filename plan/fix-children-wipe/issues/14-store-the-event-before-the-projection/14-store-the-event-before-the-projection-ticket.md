@@ -49,23 +49,23 @@ Blockers: none
 5. [x] Change `DbAgent.commitPostChange` so that after the append succeeds, `loaded.state` takes the post-edit graph even when `persistGraphProjection` returns Error. The event is in the log, so the live graph and `graph.revision` follow it.
 6. [x] On a projection Error after a successful append, keep the stashed `PendingProjection` instead of clearing it. The next edit writes that pending projection before its own. If that write fails again, the next edit fails too; nothing retries on its own.
 7. [x] Change `DbAgent.stashPendingProjection` to take the `PendingProjection` record instead of six positional arguments.
-8. [ ] One post runs in this order inside one `applyEvent` call: run the effect, apply to the graph, store the event, store the graph.
+8. [x] One post runs in this order inside one `applyEvent` call: run the effect, apply to the graph, store the event, store the graph.
   - `CoreMailboxAccess.applyEvent` in `src/Server/Core/CoreMsg.fs` takes the store step as an argument. `CoreEventDispatch.persist` passes `store` (`withConfirmedOps`, then `commit`).
   - `DbAgent` computes the new graph in a local value, calls the store step with the confirmed ops, and only on Ok sets `loaded.state` and writes the projection.
   - On a store Error the computed graph is dropped. `loaded.state` and the projection stay at the pre-post values.
   - `CoreEventDispatch.persistNew` no longer calls `store` after `persist` for an event with ops.
-9. [ ] Remove the stash that carries a graph from `persist` to `appendEvent`. The only `PendingProjection` kept between posts is the one from step 6: its event is stored and its projection write failed.
-10. [ ] `FileAgent`'s `applyEvent` calls the store step after its apply, in the same order. `CoreMailboxLoop.failedPersist` and the test handlers in `TestBackend.fs`, `PersistThreadTests.fs` and `CoreLoopNoticeTests.fs` take the new argument.
-11. [ ] Add ``a store Error before the append leaves nothing for the next edit to write`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes `findSubmissionEvent` return Error on the first post, then posts a second Change and checks that the projection holds only the second Change.
+9. [x] Remove the stash that carries a graph from `persist` to `appendEvent`. The only `PendingProjection` kept between posts is the one from step 6: its event is stored and its projection write failed.
+10. [x] `FileAgent`'s `applyEvent` calls the store step after its apply, in the same order. `CoreMailboxLoop.failedPersist` and the test handlers in `TestBackend.fs`, `PersistThreadTests.fs` and `CoreLoopNoticeTests.fs` take the new argument.
+11. [x] Add ``a store Error before the append leaves nothing for the next edit to write`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes `findSubmissionEvent` return Error on the first post, then posts a second Change and checks that the projection holds only the second Change.
 
 ## Outputs
 
 [x] `src/Server/Core/CoreEventDispatch.fs`
 [x] `src/Server/Core/DbAgent.fs`
-[ ] `src/Server/Core/CoreMsg.fs`
-[ ] `src/Server/Core/FileAgent.fs`
-[ ] `src/Server/Core/CoreMailboxLoop.fs`
-[ ] `tests/Server.Tests/TestBackend.fs`, `tests/Server.Tests/PersistThreadTests.fs`, `tests/Server.Tests/CoreLoopNoticeTests.fs`: the new `applyEvent` argument
+[x] `src/Server/Core/CoreMsg.fs`
+[x] `src/Server/Core/FileAgent.fs`
+[x] `src/Server/Core/CoreMailboxLoop.fs`
+[x] `tests/Server.Tests/TestBackend.fs`, `tests/Server.Tests/PersistThreadTests.fs`, `tests/Server.Tests/CoreLoopNoticeTests.fs`: the new `applyEvent` argument
 [x] `tests/Server.Tests/PersistApplyTests.fs` — add these tests:
   - ``a failed append leaves the projection and the graph unchanged``
   - ``a posted Change keeps the projection revision on the stored event id``

@@ -51,8 +51,12 @@ type CoreMailboxAccess = {
         System.Guid -> Result<Ev option, string>
     appendEvent:
         Ev -> Result<unit, string>
+    /// Store step runs after the effect and the in-memory apply, before the graph is published.
     applyEvent:
-        Ev -> bool -> Result<CoreChangesAccepted, string>
+        Ev
+            -> bool
+            -> (CoreChangesAccepted -> Result<Ev, string>)
+            -> Result<CoreChangesAccepted, string>
     replaceGraph: Notice -> Graph -> unit
     noteDiffDone: NodeId -> unit
     noteParsed: NodeId -> unit
