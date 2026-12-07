@@ -6,7 +6,7 @@ Follow [[plan/context/slicing-work.md]], with three changes:
 2. For each slice, the ticket-creator agent follows [[plan/context/ticket-work2.md]] instead of [[plan/context/ticket-work.md]], inside `issues/`.
 3. In each new ticket folder, make an empty `reports/` folder with a `.gitkeep` file, so extra reports have a place to go.
 
-The work file is still `plan/<slug>/slices.md`, as in [[plan/context/slicing-work.md]]; older Projects may call it `sequence.md`.
+[[plan/context/slicing-work.md]] defines the `slices.md` work file.
 
 The handback is the ticket folder that agent made. When that ticket is created, update [Projects overview](../index.md) following [Stage](../../doc/agents/project-status.md).
 
