@@ -1,6 +1,6 @@
 # Stage
 
-This file is the single source of truth for the **Stage** list. Glossary names: [[GLOSSARY.md]]. Ticket **Status** is [[triage-labels.md]].
+This file is the single source of truth for the **Stage** list. Glossary names: [[GLOSSARY.md]]. Ticket **Status** is in [[../../plan/context/ticket-rules.md]].
 
 ## Who carries Stage
 
@@ -75,11 +75,11 @@ Columns:
 
 Stage is the Stage line in that Project's `project.md`. Summary is the Summary line in that file.
 
-Next ticket is the Status `defined` ticket that `project.md` names as next. When `project.md` names none, Next ticket is the earliest coding or bug-fixing ticket in the issues list whose Status is `defined`.
+Next ticket is the ticket that `project.md` names as next. When `project.md` names none, Next ticket is the earliest ticket in the slices list whose Status is neither `done` nor `cancelled`.
 
 Can start? is yes when that ticket's Blocked-by line names nothing. When the line names a blocker, the cell states what the line records.
 
-When the Project has no defined next ticket, Next ticket and Can start? are empty.
+When the Project has no next ticket, Next ticket and Can start? are empty.
 
 Update that Project's row in the same commit, and move that row to the top of the table, when any of these happen:
 

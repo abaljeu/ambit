@@ -71,8 +71,8 @@ Published drop for finished cloud-agent work. Not a workplace. Procedure: [[.age
 _Avoid_: PR (as the drop), cloud branch (as the drop)
 
 **Status**:
-The next-action field (`**Status:**`) on a ticket. The value list is [[doc/agents/triage-labels.md]]. A Project, Epic, Chapter, and the Roadmap do not carry Status.
-_Avoid_: Stage (for this field), needs-triage, wontfix, open, resolved, claimed, closed, agent-done, in-progress, ready-for-agent, ready-for-human, ready-to-implement (as ticket Status on new work)
+The field (`**Status:**`) on a ticket: `done`, `cancelled`, or the ticket's next step. The rule is in [[plan/context/ticket-rules.md]]. A Project, Epic, Chapter, and the Roadmap do not carry Status.
+_Avoid_: Stage (for this field), defined, coded, needs-info, needs-triage, wontfix, open, resolved, claimed, closed, agent-done, in-progress, ready-for-agent, ready-for-human, ready-to-implement (as ticket Status on new work)
 
 **Steering**:
 The Roadmap’s work of sequencing Epics. Not a Stage value.
