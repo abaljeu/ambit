@@ -1,5 +1,5 @@
 # 14 — Store the event before the projection
-**Status**: review
+**Status**: build
 One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 13 in [Fix children wipe](../../project.md), is the reason.
 
 Type: bug-fixing
@@ -32,13 +32,11 @@ Blockers: none
 
 ### Reference
 
-[x] [Size limit](plan/context/size-limit.md) allows 8 source files and 4 tests. This ticket changes 2 source files and adds 2 tests.
+[x] [Size limit](plan/context/size-limit.md) allows 8 source files and 4 tests. This ticket changes 5 source files and 4 test files.
 [x] Code trace: [14 — Store the event before the projection, write-ticket scope](../../reports/14-store-the-event-before-the-projection-scope.md).
 
 ## Do not load
 
-[x] `FileAgent.processPostEvents` in `src/Server/Core/FileAgent.fs` stays as it is. It writes no SQL projection.
-[x] `src/Server/Core/CoreMsg.fs` stays as it is.
 [x] The startup sweep, `ProjectionOwnershipRepair`, and the production orphan query stay out of this ticket.
 [x] [Unlimited event history](../../spec.md) stays as it is.
 
@@ -51,20 +49,33 @@ Blockers: none
 5. [x] Change `DbAgent.commitPostChange` so that after the append succeeds, `loaded.state` takes the post-edit graph even when `persistGraphProjection` returns Error. The event is in the log, so the live graph and `graph.revision` follow it.
 6. [x] On a projection Error after a successful append, keep the stashed `PendingProjection` instead of clearing it. The next edit writes that pending projection before its own. If that write fails again, the next edit fails too; nothing retries on its own.
 7. [x] Change `DbAgent.stashPendingProjection` to take the `PendingProjection` record instead of six positional arguments.
+8. [ ] One post runs in this order inside one `applyEvent` call: run the effect, apply to the graph, store the event, store the graph.
+  - `CoreMailboxAccess.applyEvent` in `src/Server/Core/CoreMsg.fs` takes the store step as an argument. `CoreEventDispatch.persist` passes `store` (`withConfirmedOps`, then `commit`).
+  - `DbAgent` computes the new graph in a local value, calls the store step with the confirmed ops, and only on Ok sets `loaded.state` and writes the projection.
+  - On a store Error the computed graph is dropped. `loaded.state` and the projection stay at the pre-post values.
+  - `CoreEventDispatch.persistNew` no longer calls `store` after `persist` for an event with ops.
+9. [ ] Remove the stash that carries a graph from `persist` to `appendEvent`. The only `PendingProjection` kept between posts is the one from step 6: its event is stored and its projection write failed.
+10. [ ] `FileAgent`'s `applyEvent` calls the store step after its apply, in the same order. `CoreMailboxLoop.failedPersist` and the test handlers in `TestBackend.fs`, `PersistThreadTests.fs` and `CoreLoopNoticeTests.fs` take the new argument.
+11. [ ] Add ``a store Error before the append leaves nothing for the next edit to write`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes `findSubmissionEvent` return Error on the first post, then posts a second Change and checks that the projection holds only the second Change.
 
 ## Outputs
 
 [x] `src/Server/Core/CoreEventDispatch.fs`
 [x] `src/Server/Core/DbAgent.fs`
+[ ] `src/Server/Core/CoreMsg.fs`
+[ ] `src/Server/Core/FileAgent.fs`
+[ ] `src/Server/Core/CoreMailboxLoop.fs`
+[ ] `tests/Server.Tests/TestBackend.fs`, `tests/Server.Tests/PersistThreadTests.fs`, `tests/Server.Tests/CoreLoopNoticeTests.fs`: the new `applyEvent` argument
 [x] `tests/Server.Tests/PersistApplyTests.fs` — add these tests:
   - ``a failed append leaves the projection and the graph unchanged``
   - ``a posted Change keeps the projection revision on the stored event id``
   - ``a failed projection after a stored event advances the graph and the next edit writes both projections``
+  - ``a store Error before the append leaves nothing for the next edit to write``
 
 ## Stop when
 
 [x] Rewrite `14-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
-[ ] Stop when the edit needs a file outside Inputs. A new member on `CoreMailboxAccess` is that stop.
+[ ] Stop when the edit needs a file outside Inputs and Outputs.
 [ ] Stop when the edit contradicts Decision 13 in the project file.
 
 ## Check
@@ -74,6 +85,7 @@ Blockers: none
   - `tests/Server.Tests`: ``a failed append leaves the projection and the graph unchanged``
   - `tests/Server.Tests`: ``a posted Change keeps the projection revision on the stored event id``
   - `tests/Server.Tests`: ``a failed projection after a stored event advances the graph and the next edit writes both projections``
+  - `tests/Server.Tests`: ``a store Error before the append leaves nothing for the next edit to write``
 [x] All executed tests pass.
 [x] Rewrite `14-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
 [x] A reader who reads only the One job line can say what the ticket builds.
