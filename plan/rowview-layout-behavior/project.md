@@ -9,3 +9,4 @@ Started: 2026-12-06
 
 - 2026-12-06 — [01 — Caret after paste](plan/rowview-layout-behavior/issues/01-caret-after-paste/01-caret-after-paste-ticket.md) is `coded`. The layout steps stay in [RowView plan](plan/rowview-layout-behavior/plan.md). This ticket places the caret and the focus after a paste. The paste listener and the caret after paint are the behavior that plan names.
 - 2026-12-07 — [02 — Verify the View split](plan/rowview-layout-behavior/issues/02-verify-view-split/02-verify-view-split-ticket.md) checks that the split of `View` into `RowView` and `FocusView` is complete, with `View` as a thin orchestrator. The plan waits on that split, and it appears done in code.
+- 2026-12-07 — [03 — Restore the edit caret after a patch](plan/rowview-layout-behavior/issues/03-restore-edit-caret/03-restore-edit-caret-ticket.md) turns the caret restore in `View.patchDOM` back on, without snapping the caret to the start when the selection was outside the edit box.
