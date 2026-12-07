@@ -2957,7 +2957,7 @@ let ``searchPickSetRoot seeds owner ingress for shared zoom-out`` () =
         Assert.Equal(ownerIndex, index)
 
 // ---------------------------------------------------------------------------
-// EditingCaretPreserve — same Editing mode ref: restore live caret after patches
+// EditingCaretPreserve — same Editing mode ref: the field caret stays through poll and sync
 // ---------------------------------------------------------------------------
 
 [<Fact>]

@@ -401,11 +401,12 @@ type Msg =
     | FileSearchQuery of string
     | ApplyOp of Updater
 
-/// After row patches (and if `ManageFocus` still runs without a mode change): keep the live
-/// `#edit-input` caret. Keystrokes update only the contenteditable; `Editing` text/caret stay
-/// stale until commit. True when still `Editing` with the same mode ref, and when a stale-empty
-/// draft on the same focus becomes that Node's text with caret index 0. A paste that stores
-/// the end index uses that index. Do not jump the live caret to index 0.
+/// True when the field caret stays through the paint.
+/// Same `Editing` mode ref: keystrokes live in the field, and the model
+/// caret stays stale until commit.
+/// Stale-empty draft on the same focus becomes that Node's text with caret index 0.
+/// A paste stores the end of the pasted text on a new `Editing` value, so this
+/// returns false and the field uses that end.
 [<RequireQualifiedAccess>]
 module EditingCaretPreserve =
     let private focusNodeText (model: VM) : string option =
