@@ -6,6 +6,7 @@ open Gambol.Client.JsInterop
 open Gambol.Shared
 open Gambol.Shared.CommandEntry
 open Gambol.Shared
+open Gambol.Shared.Paste
 open Gambol.Shared.ViewModel
 open Gambol.Shared.ViewModelMoveOps
 open Gambol.Shared.ViewModelSplitOps
@@ -184,6 +185,43 @@ let readEditInputCursor () : int =
     let el = document.getElementById "edit-input"
     if isNull el then 0
     else getContentEditableSelectionStart el
+
+/// Metrics for a one-line paste, read while the paste paint is running.
+/// The kept-caret path uses these instead of the pre-paste caret on `mode`.
+[<RequireQualifiedAccess>]
+module OneLinePasteMetrics =
+    let private caretName = "data-amb-paste-caret"
+    let private lenName = "data-amb-paste-len"
+    let private nodeName = "data-amb-paste-node"
+
+    let private setInt (name: string) (value: int) =
+        document.documentElement.setAttribute(name, string value)
+
+    let private tryInt (name: string) : int option =
+        let raw = document.documentElement.getAttribute name
+        if isNull raw then
+            None
+        else
+            match System.Int32.TryParse raw with
+            | true, value -> Some value
+            | _ -> None
+
+    let publishOneLine (caretUtf16: int) (pastedUtf16: int) (nodeUtf16: int) =
+        setInt caretName caretUtf16
+        setInt lenName pastedUtf16
+        setInt nodeName nodeUtf16
+
+    let clearOneLine () =
+        let el = document.documentElement
+        el.removeAttribute caretName
+        el.removeAttribute lenName
+        el.removeAttribute nodeName
+
+    let tryOneLineRequest () : PasteAfterRequest option =
+        match tryInt caretName, tryInt lenName, tryInt nodeName with
+        | Some caretUtf16, Some pastedUtf16, Some nodeUtf16 ->
+            Some (PasteAfterRequest.OneLine(caretUtf16, pastedUtf16, nodeUtf16))
+        | _ -> None
 
 /// Read selection end offset within `#edit-input`.
 let readEditInputSelectionEnd () : int =

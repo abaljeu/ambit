@@ -208,3 +208,60 @@ let placeAfterPaste (request: PasteAfterRequest) : PasteAfter =
         else
             let last = max start (start + pastedCount - 1)
             PasteAfter.SelectNode (last, last + 1, last)
+
+let private focusedNodeText (model: VM) : string =
+    match model.selectedNodes with
+    | None -> ""
+    | Some sel ->
+        match ViewModelSelection.tryFocusedNodeId model.graph sel with
+        | None -> ""
+        | Some nodeId ->
+            match Map.tryFind nodeId model.graph.nodes with
+            | Some node -> node.text
+            | None -> ""
+
+/// End index of one insert that grows `beforeText` into `afterText`.
+let private insertionEnd (beforeText: string) (afterText: string) : int option =
+    let pasted = afterText.Length - beforeText.Length
+    if pasted <= 0 then
+        None
+    else
+        let rec find (index: int) : int option =
+            if index > beforeText.Length then
+                None
+            elif beforeText.[index..] = afterText.[index + pasted ..] then
+                Some (index + pasted)
+            elif index < beforeText.Length
+                && beforeText.[index] = afterText.[index] then
+                find (index + 1)
+            else
+                None
+        find 0
+
+/// One-line paste while the field caret is kept. `model.mode` still has the
+/// pre-paste caret (index 0 on the stale-empty path). None when the focused
+/// node text did not grow by one insertion, as on poll and sync.
+let keptOneLineRequest (previous: VM) (model: VM) : PasteAfterRequest option =
+    if not (EditingCaretPreserve.shouldPreserveDomCaret (Some previous) model) then
+        None
+    else
+        let beforeText = focusedNodeText previous
+        let afterText = focusedNodeText model
+        match insertionEnd beforeText afterText with
+        | None -> None
+        | Some endUtf16 ->
+            let pastedUtf16 = afterText.Length - beforeText.Length
+            let caretUtf16 = endUtf16 - pastedUtf16
+            Some (PasteAfterRequest.OneLine(caretUtf16, pastedUtf16, afterText.Length))
+
+/// UTF-16 index at the end of a one-line paste. The caret on `model.mode`
+/// is not the answer: that index is the pre-paste caret on the kept path.
+let caretUtf16AfterKeptPaste (model: VM) (request: PasteAfterRequest) : int =
+    match model.mode, placeAfterPaste request with
+    | Editing _, PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+    | _, PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+    | _, PasteAfter.EditFocus EditCaret.EndOfText ->
+        match request with
+        | PasteAfterRequest.OneLine (_, _, nodeUtf16) -> nodeUtf16
+        | _ -> 0
+    | _ -> 0

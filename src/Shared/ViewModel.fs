@@ -405,8 +405,8 @@ type Msg =
 /// Same `Editing` mode ref: keystrokes live in the field, and the model
 /// caret stays stale until commit.
 /// Stale-empty draft on the same focus becomes that Node's text with caret index 0.
-/// A paste stores the end of the pasted text on a new `Editing` value, so this
-/// returns false and the field uses that end.
+/// A paste that stores a new `Editing` value returns false and the field uses
+/// that end. A kept caret still schedules the end of the inserted text.
 [<RequireQualifiedAccess>]
 module EditingCaretPreserve =
     let private focusNodeText (model: VM) : string option =

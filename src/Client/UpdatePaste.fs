@@ -44,10 +44,13 @@ let private tryPasteLinkIds
 let private spliceTextAtCaret (line: string) (caret: int) (insert: string) : string =
     line.[..caret - 1] + insert + line.[caret..]
 
-let private oneLineCaretUtf16 (caretUtf16: int) (pastedUtf16: int) (nodeUtf16: int) =
-    match placeAfterPaste (PasteAfterRequest.OneLine(caretUtf16, pastedUtf16, nodeUtf16)) with
-    | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
-    | _ -> caretUtf16 + pastedUtf16
+let private oneLineCaretUtf16
+    (model: VM) (caretUtf16: int) (pastedUtf16: int) (nodeUtf16: int) =
+    let request = PasteAfterRequest.OneLine(caretUtf16, pastedUtf16, nodeUtf16)
+    caretUtf16AfterKeptPaste model request
+
+let private rememberOneLine (caretUtf16: int) (pastedUtf16: int) (nodeUtf16: int) =
+    OneLinePasteMetrics.publishOneLine caretUtf16 pastedUtf16 nodeUtf16
 
 let private nodeText (graph: Graph) (nodeId: NodeId) =
     match Map.tryFind nodeId graph.nodes with
@@ -243,13 +246,16 @@ let private pasteEditingSingleLine
     (firstText: string)
     : VM * Effect list =
     let newText = spliceTextAtCaret currentText cursorPos firstText
-    let afterCaret = oneLineCaretUtf16 cursorPos firstText.Length newText.Length
+    let afterCaret = oneLineCaretUtf16 model cursorPos firstText.Length newText.Length
     if newText = originalText then
+        rememberOneLine cursorPos firstText.Length newText.Length
         editingUnchangedAtCaret model originalText afterCaret, []
     else
         let ops = [ Op.SetText(focusId, originalText, newText) ]
         match applyAndPost "Paste" ops model with
-        | Ok (m, effects) -> editingModeAfterPaste m focusId afterCaret, effects
+        | Ok (m, effects) ->
+            rememberOneLine cursorPos firstText.Length newText.Length
+            editingModeAfterPaste m focusId afterCaret, effects
         | Error _ -> model, []
 
 let private pasteEditingMultiline
@@ -274,12 +280,14 @@ let private pasteEditingMultiline
                   (focusIdx + 1)
                   (childrenForPaste model.graph remaining.topLevelIds) ]
     let allOps = setTextOps @ remaining.ops @ insertOps
-    let afterCaret = oneLineCaretUtf16 cursorPos firstText.Length newText.Length
+    let afterCaret = oneLineCaretUtf16 model cursorPos firstText.Length newText.Length
     if allOps.IsEmpty then
+        rememberOneLine cursorPos firstText.Length newText.Length
         editingUnchangedAtCaret model originalText afterCaret, []
     else
         match applyAndPost "Paste" allOps model with
         | Ok (m, effects) when remaining.topLevelIds.IsEmpty ->
+            rememberOneLine cursorPos firstText.Length newText.Length
             editingModeAfterPaste m focusId afterCaret, effects
         | Ok (m, effects) ->
             placeOnCreated m remaining.topLevelIds focusId afterCaret, effects
@@ -414,6 +422,7 @@ let private pasteNodesEditing
 /// Edit mode, markdown: plans the whole paste as one tree.
 let pasteNodes (pastedText: string) (preferredNodeIds: string option) (model: VM)
     : VM * Effect list =
+    OneLinePasteMetrics.clearOneLine ()
     match model.selectedNodes with
     | None -> model, []
     | Some sel ->

@@ -3,8 +3,10 @@ module Gambol.Client.FocusView
 open Browser.Dom
 open Browser.Types
 open Gambol.Shared
+open Gambol.Shared.Paste
 open Gambol.Shared.ViewModel
 open Gambol.Client.JsInterop
+open Gambol.Client.UpdateHelpers
 open Gambol.Client.RowView.Behavior
 
 // Focus/caret/scroll behavior after paint. Depends on RowView.Behavior for
@@ -34,15 +36,33 @@ let private scheduleCaretAfterPaste (pos: int) : unit =
         0
     |> ignore
 
-/// Paste schedules the stored end of the pasted text on every path.
+/// Paste schedules the stored end of the pasted text when the edit value changed.
 let private scheduleStoredPasteEnd (root: HTMLElement) (model: VM) : unit =
     match model.mode with
     | Editing (_, caret) ->
         scheduleCaretAfterPaste (storedCaretUtf16 root caret)
     | _ -> ()
 
+/// Kept caret: the mode caret is the pre-paste caret. Schedule the paste end.
+let private scheduleKeptPasteEnd (previous: VM option) (model: VM) : unit =
+    let request =
+        match OneLinePasteMetrics.tryOneLineRequest () with
+        | Some request -> Some request
+        | None ->
+            match previous with
+            | Some prev -> keptOneLineRequest prev model
+            | None -> None
+    match request with
+    | Some request ->
+        scheduleCaretAfterPaste (caretUtf16AfterKeptPaste model request)
+    | None -> ()
+
 let private placeEditingCaret
-        (preserveEditCaret: bool) (model: VM) (root: HTMLElement) : unit =
+        (previous: VM option)
+        (preserveEditCaret: bool)
+        (model: VM)
+        (root: HTMLElement)
+        : unit =
     let alreadyFocused =
         not (isNull document.activeElement)
         && System.Object.ReferenceEquals(document.activeElement, root)
@@ -68,12 +88,16 @@ let private placeEditingCaret
                 scheduleStoredPasteEnd root model
         | _ -> ()
     elif pasteReset then
-        scheduleStoredPasteEnd root model
+        scheduleKeptPasteEnd previous model
 
 /// Edit Up/Down recreates `#edit-input`. Put scroll back, then nudge `#amb-document`
 /// only when the field is outside the padded view. Do not use `scrollIntoView`.
 let private focusEditingField
-        (preserveEditCaret: bool) (model: VM) (scrollBefore: Scrollports) : unit =
+        (previous: VM option)
+        (preserveEditCaret: bool)
+        (model: VM)
+        (scrollBefore: Scrollports)
+        : unit =
     cancelPendingSelectionScroll ()
     deferSelectionScroll <- false
     let editEl = document.getElementById "edit-input"
@@ -81,7 +105,7 @@ let private focusEditingField
     else
         let root = editEl
         restoreScrollports scrollBefore
-        placeEditingCaret preserveEditCaret model root
+        placeEditingCaret previous preserveEditCaret model root
         restoreScrollports scrollBefore
         scrollEditingFieldIntoView root
 
@@ -99,7 +123,7 @@ let manageFocus
     | CommandPalette _ | SearchDialog _ | FileSearchDialog _ | CssClassPrompt _ | RenamePrompt _ ->
         () // focus is handled by overlay renderers after the element becomes visible
     | Editing _ ->
-        focusEditingField preserveEditCaret model scrollBefore
+        focusEditingField previousModel preserveEditCaret model scrollBefore
     | Selecting ->
         let hiddenInput = document.getElementById "hidden-input"
         if not (isNull hiddenInput) then
