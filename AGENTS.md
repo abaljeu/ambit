@@ -41,7 +41,7 @@ F#: follow [[.agents/rules/fsharp-source.md]] and [[.agents/rules/core-api.md]].
 
 
 ## Multitasking
-Delegate to Anthropic or OpenAI or Gemini family models.
+Delegate to Grok.
 
 Main agent must always read [[.agents/rules/main-agent-behavior.md]].
 Sub agents must always read [[.agents/subagents.md]].  MAIN AGENTS PASS THIS IN!  It may instruct the agent to write a report file.
