@@ -19,6 +19,7 @@ The Server appends timestamped lines to `<dataDir>/SYSTEM/errors.log`.
 [x] `PROJECTION-REPAIR` and `STARTUP-SWEEP-FAILURE`: [Db agent](src/Server/Core/DbAgent.fs).
 [x] `DB-CONNECTION-FALLBACK` and `OUTLINE-MISMATCH`: [Database setup](src/Server/DatabaseSetup.fs).
 [x] `ROUTE-REGISTRATION-FAILURE`: [Route registration](src/Server/RouteRegistration.fs).
+[x] `START`: [Server](src/Server/Server.fs) `Main.configureApplication` and [Build info](src/Server/BuildInfo.fs) `programVersion`.
 
 ## File
 
@@ -51,6 +52,7 @@ The Server appends timestamped lines to `<dataDir>/SYSTEM/errors.log`.
 [x] `ROUTE-REGISTRATION-FAILURE`: `RouteRegistration.recordRouteRegistrationFailure` writes `ex.ToString()`.
 [x] The `Ok` arm of `RouteRegistration.registerPersistenceAndRoutes` calls that function when composition throws.
 [x] `registerStartupError` receives that same string.
+[x] `START`: one line when the data directory resolves, and the detail is `BuildInfo.programVersion`.
 
 ## Stderr
 

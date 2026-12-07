@@ -2,6 +2,8 @@ module Gambol.Server.Tests.ErrorLogTests
 
 open System
 open System.IO
+open Microsoft.AspNetCore.Mvc.Testing
+open Microsoft.Extensions.Configuration
 open Xunit
 open Gambol.Server
 open Gambol.Server.Tests.TestBackend
@@ -67,3 +69,52 @@ let ``logPath sits at SYSTEM errors.log under the data directory`` () =
     let dataDir = newTempDir ()
     let expected = Path.Combine(dataDir, "SYSTEM", "errors.log")
     Assert.Equal(expected, ErrorLog.logPath dataDir)
+
+[<Fact>]
+let ``appendProcessStart writes START with the program version`` () =
+    let dataDir = newTempDir ()
+    ErrorLog.appendProcessStart dataDir "abc1234"
+    let fields = File.ReadAllText(ErrorLog.logPath dataDir).Trim().Split(' ')
+    Assert.Equal("START", fields.[1])
+    Assert.Equal("abc1234", fields.[2])
+
+[<Fact>]
+let ``appendProcessStart keeps a prior errors.log line`` () =
+    let dataDir = newTempDir ()
+    let logPath = ErrorLog.logPath dataDir
+    Directory.CreateDirectory(Path.GetDirectoryName logPath) |> ignore
+    File.WriteAllText(logPath, "2026-01-01T00:00:00.0000000Z PRIOR-RUN before restart\n")
+
+    ErrorLog.appendProcessStart dataDir "abc1234"
+
+    let lines = File.ReadAllLines(logPath)
+    Assert.Contains("PRIOR-RUN before restart", lines.[0])
+    Assert.Equal("START", lines.[1].Split(' ').[1])
+
+[<Fact>]
+let ``a server process start appends one START line`` () =
+    let dataDir = newTempDir ()
+    use factory =
+        (new WebApplicationFactory<Program>())
+            .WithWebHostBuilder(fun builder ->
+                builder.ConfigureAppConfiguration(fun _ config ->
+                    config.AddInMemoryCollection(
+                        dict [
+                            "DataDir", dataDir
+                            "Persistence:Mode", "file"
+                            "DB_CONNECTION_STRING", ""
+                        ]
+                    )
+                    |> ignore
+                )
+                |> ignore
+            )
+    use _ = factory.CreateClient()
+    let lines =
+        (readErrorsLog dataDir).Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+    let first = lines.[0].Split(' ')
+    Assert.Equal("START", first.[1])
+    Assert.Equal(BuildInfo.programVersion, first.[2])
+    let startLines =
+        lines |> Array.filter (fun line -> line.Split(' ').[1] = "START")
+    Assert.Equal(1, startLines.Length)

@@ -41,22 +41,9 @@ Ranking and evidence are the investigation report section 9. Confirming or revis
 | 4 | Desktop Upload stubs created Parsed | `WorkspaceUploadStructure.planStubOps` | Not seen in the event log (Findings above); ticket 05 is hardening, not a proven cause |
 | 5 | Run hitting a Node other than its focus | — | No code path found; see the investigation report section 8 |
 
-## Issues
+## Slices
 
-| # | Name | Status |
-|---|---|---|
-| 01 | [Run the event-log queries](issues/01-run-event-log-queries.md) | ready-for-human |
-| 02 | [Recover the lost children](issues/02-recover-children.md) | not needed |
-| 03 | [Guard DirectoryReconcile against a missing folder](issues/03-reconcile-missing-folder-guard.md) | pending confirmation from 01 |
-| 04 | [Guard Save on an Unparsed Node](issues/04-save-unparsed-guard.md) | coded |
-| 05 | [Desktop Upload Directory stubs start Unparsed](issues/05-upload-stubs-unparsed.md) | pending confirmation from 01 |
-| 06 | [Children missing on the first connect after idle](issues/06-children-missing-on-connect.md) | pending |
-| 07 | [Persistent server error log](issues/07-persistent-error-log.md) | ready-for-human |
-| 08 | [Startup error hides children on first connect](issues/08-startup-error-hides-children-on-first-connect.md) | waiting on 07 — Persistent server error log and a repeated, logged occurrence |
-| 09 | [Error log remaining uses](issues/09-error-log-remaining-uses.md) | coded |
-| 10 | [Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) | cancelled |
-| 11 | [Unlimited history on demand](issues/11-unlimited-history-on-demand.md) | coded |
-| 12 | [Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md) | coded |
+The tickets, in order, are in [[slices.md]].
 
 ## Decisions
 
@@ -71,6 +58,7 @@ Ranking and evidence are the investigation report section 9. Confirming or revis
 9. **Startup keeps only a fixed window of events** — Alan, 2026-11-26: skip the old part of the event log at startup and keep only the last `WindowSize` events. `WindowSize` is 1024, an arbitrary value stated only here; every other mention uses the name `WindowSize`. Alan does not care about old event bodies. The bound is applied in SQL. A LOAD-FALLBACK empty graph is not rebuilt from the window. The kept events are for Undo and for poll catch-up of clients still inside the window; a client older than the window is Stale. That bound is [10 — Fixed history window at startup](issues/10-fixed-history-window-at-startup.md). Follow-on, Alan, 2026-11-29: the fixed `WindowSize` length is replaced by unlimited history (Decision 10).
 10. **History is unlimited and loads on demand** — Alan, 2026-11-29, revising Decision 9: the fixed `WindowSize` history length is replaced by unlimited history length. The database holds all events. They are not loaded at startup. Events load on demand when the client or the server needs history. A client on an old version polls saying "pull from 576", and the response includes all changes since 576. When the requested events are not already in the server's in-memory hot window, the server queries the database for them. This needs a new dynamic server database read path. A client behind the window is therefore no longer Stale for that reason alone. Ticket [10 — Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) is revised to match.
 11. **Read errors.log beside a live writer** — Alan, 2026-12-06: the fix for reading `errors.log` while a writer holds it belongs in this Project, which added the log. Ticket [12 — Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md), Status `defined`.
+12. **Program version in the error log** — Alan, 2026-12-06: errors.log lines carry no program version, so a log cannot be matched to the build that wrote it. Each time the server process starts, it appends one `START` line to `<dataDir>/SYSTEM/errors.log` holding the program version. The version is the git commit the server was published from, stamped at publish. No other errors.log line changes. Ticket [13 — Program version in the error log](issues/13-program-version-in-error-log/13-program-version-in-error-log-ticket.md), Status `defined`.
 
 ## See also
 
