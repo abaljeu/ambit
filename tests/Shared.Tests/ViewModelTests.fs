@@ -2998,6 +2998,29 @@ let ``EditingCaretPreserve true when stale-empty draft becomes node text`` () =
     Assert.True(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
 
 [<Fact>]
+let ``empty draft one-line paste keeps the caret at the end of the pasted text`` () =
+    let pasted = "hello"
+    let graph, cont, ids = buildFlat [ "" ]
+    let focusId = ids.[0]
+    let prev =
+        { modelWithSel graph cont 0 1 0 with
+            mode = Editing ("", EditCaret.Utf16Index 0) }
+    let nextGraph =
+        Graph.setText focusId "" pasted graph
+        |> ModelBuilder.requireOk "paste set text"
+    let next =
+        { prev with
+            graph = nextGraph
+            mode = Editing (pasted, EditCaret.Utf16Index pasted.Length) }
+    Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
+    Assert.True(ManageFocus.shouldInvoke (Some prev) next)
+    match next.mode with
+    | Editing (text, EditCaret.Utf16Index index) ->
+        Assert.Equal(pasted, text)
+        Assert.Equal(pasted.Length, index)
+    | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
+
+[<Fact>]
 let ``EditingCaretPreserve false when EditCaret in model changes`` () =
     let graph, _, _ = buildFlat [ "hi" ]
     let prev =

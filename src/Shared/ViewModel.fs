@@ -404,7 +404,8 @@ type Msg =
 /// After row patches (and if `ManageFocus` still runs without a mode change): keep the live
 /// `#edit-input` caret. Keystrokes update only the contenteditable; `Editing` text/caret stay
 /// stale until commit. True when still `Editing` with the same mode ref, and when a stale-empty
-/// draft on the same focus becomes that Node's text — do not jump the live caret to index 0.
+/// draft on the same focus becomes that Node's text with caret index 0. A paste that stores
+/// the end index uses that index. Do not jump the live caret to index 0.
 [<RequireQualifiedAccess>]
 module EditingCaretPreserve =
     let private focusNodeText (model: VM) : string option =
@@ -425,9 +426,11 @@ module EditingCaretPreserve =
             && a.range.parent.instanceId = b.range.parent.instanceId
         | _ -> false
 
-    let private staleEmptySameFocus (prev: VM) (model: VM) (text: string) =
-        match prev.mode with
-        | Editing ("", _) when text <> "" && sameFocus prev model ->
+    let private staleEmptySameFocus
+        (prev: VM) (model: VM) (text: string) (caret: EditCaret) =
+        match prev.mode, caret with
+        | Editing ("", _), EditCaret.Utf16Index 0
+            when text <> "" && sameFocus prev model ->
             match focusNodeText model with
             | Some nodeText when nodeText = text -> true
             | _ -> false
@@ -438,6 +441,7 @@ module EditingCaretPreserve =
         | Some prev, Editing (text, _) when
             LanguagePrimitives.PhysicalEquality prev.mode model.mode ->
             true
-        | Some prev, Editing (text, _) when staleEmptySameFocus prev model text ->
+        | Some prev, Editing (text, caret) when
+            staleEmptySameFocus prev model text caret ->
             true
         | _ -> false
