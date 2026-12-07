@@ -1,6 +1,6 @@
 # 14 — Store the event before the projection
 **Status**: coded
-One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 12 in [Fix children wipe](../../project.md), is the reason.
+One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 13 in [Fix children wipe](../../project.md), is the reason.
 
 Type: bug-fixing
 Blockers: none
@@ -61,7 +61,7 @@ Blockers: none
 
 [x] Rewrite `14-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the edit needs a file outside Inputs. A new member on `CoreMailboxAccess` is that stop.
-[ ] Stop when the edit contradicts Decision 12 in the project file.
+[ ] Stop when the edit contradicts Decision 13 in the project file.
 
 ## Check
 
