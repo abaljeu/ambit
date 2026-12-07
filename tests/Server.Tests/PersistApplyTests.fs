@@ -435,6 +435,28 @@ let private projectionRevision connStr = task {
         return Some(Convert.ToInt32 result)
 }
 
+let private nodeStored connStr (nodeId: NodeId) = task {
+    let! result =
+        scalar
+            connStr
+            ("SELECT COUNT(*)::int FROM nodes WHERE id = '"
+             + nodeId.Value.ToString()
+             + "'")
+    return Convert.ToInt32 result
+}
+
+let private projectionWrites connStr = task {
+    let! result =
+        scalar
+            connStr
+            ("SELECT COALESCE(string_agg(revision::text, ',' ORDER BY id), '') "
+             + "FROM ambit_test_projection_writes")
+    match string result with
+    | "" -> return []
+    | text ->
+        return text.Split(',') |> Array.map int |> Array.toList
+}
+
 let private eventRowCount connStr = task {
     let! result = scalar connStr "SELECT COUNT(*)::int FROM events"
     return Convert.ToInt32 result
@@ -460,6 +482,46 @@ let private orderGuardInstall =
 let private orderGuardDrop =
     "DROP TRIGGER IF EXISTS ambit_test_event_before_projection ON events; "
     + "DROP FUNCTION IF EXISTS ambit_test_event_before_projection()"
+
+let private projectionFailInstall =
+    "DROP TRIGGER IF EXISTS ambit_test_fail_first_projection ON graph; "
+    + "DROP TRIGGER IF EXISTS ambit_test_log_projection ON graph; "
+    + "DROP FUNCTION IF EXISTS ambit_test_fail_first_projection(); "
+    + "DROP FUNCTION IF EXISTS ambit_test_log_projection(); "
+    + "DROP TABLE IF EXISTS ambit_test_projection_writes; "
+    + "DROP SEQUENCE IF EXISTS ambit_test_projection_fail_seq; "
+    + "CREATE SEQUENCE ambit_test_projection_fail_seq; "
+    + "CREATE TABLE ambit_test_projection_writes ("
+    + "id serial PRIMARY KEY, revision int NOT NULL); "
+    + "CREATE FUNCTION ambit_test_fail_first_projection() "
+    + "RETURNS trigger LANGUAGE plpgsql AS $$ "
+    + "BEGIN "
+    + "IF nextval('ambit_test_projection_fail_seq') = 1 THEN "
+    + "RAISE EXCEPTION 'projection failed'; "
+    + "END IF; "
+    + "RETURN NEW; "
+    + "END $$; "
+    + "CREATE FUNCTION ambit_test_log_projection() "
+    + "RETURNS trigger LANGUAGE plpgsql AS $$ "
+    + "BEGIN "
+    + "INSERT INTO ambit_test_projection_writes (revision) "
+    + "VALUES (NEW.revision); "
+    + "RETURN NEW; "
+    + "END $$; "
+    + "CREATE TRIGGER ambit_test_fail_first_projection "
+    + "BEFORE INSERT OR UPDATE ON graph "
+    + "FOR EACH ROW EXECUTE PROCEDURE ambit_test_fail_first_projection(); "
+    + "CREATE TRIGGER ambit_test_log_projection "
+    + "AFTER INSERT OR UPDATE ON graph "
+    + "FOR EACH ROW EXECUTE PROCEDURE ambit_test_log_projection()"
+
+let private projectionFailDrop =
+    "DROP TRIGGER IF EXISTS ambit_test_fail_first_projection ON graph; "
+    + "DROP TRIGGER IF EXISTS ambit_test_log_projection ON graph; "
+    + "DROP FUNCTION IF EXISTS ambit_test_fail_first_projection(); "
+    + "DROP FUNCTION IF EXISTS ambit_test_log_projection(); "
+    + "DROP TABLE IF EXISTS ambit_test_projection_writes; "
+    + "DROP SEQUENCE IF EXISTS ambit_test_projection_fail_seq"
 
 let private hostWithAppend connStr appendEvent =
     let persist = DbAgent.persist (DbAgent.create connStr)
@@ -535,5 +597,80 @@ let ``a posted Change keeps the projection revision on the stored event id`` () 
                 CoreMailboxApi.dispose host
         finally
             execSql connStr orderGuardDrop
+            |> fun drop -> drop.GetAwaiter().GetResult()
+    }
+
+[<Fact>]
+let ``a failed projection after a stored event advances the graph and the next edit writes both projections`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        try
+            do! execSql connStr projectionFailInstall
+            let host = admittedHostDb (DbAgent.create connStr)
+            try
+                let childA, opsA = addRootChild "projection-one"
+                let! revisionBefore = projectionRevision connStr
+                let! posted =
+                    postBody host "Create" (EventBody.Change opsA)
+                match posted with
+                | Ok _ -> Assert.Fail("expected projection Error")
+                | Error error ->
+                    Assert.Contains("projection failed", error)
+                let! afterFail = stateOf host
+                let! rows = Database.getEvents connStr
+                let stored = Assert.Single rows
+                let storedId = EventId.fromJson stored.event_id
+                Assert.Equal(storedId, afterFail.eventId)
+                Assert.True(
+                    afterFail.graph.nodes.ContainsKey childA,
+                    "live graph keeps the stored node")
+                Assert.Equal(
+                    "projection-one",
+                    afterFail.graph.nodes.[childA].text)
+                let! revisionAfterFail = projectionRevision connStr
+                Assert.Equal(revisionBefore, revisionAfterFail)
+                let! storedA = nodeStored connStr childA
+                Assert.Equal(0, storedA)
+                let! writesAfterFail = projectionWrites connStr
+                Assert.Empty(writesAfterFail)
+                let childB = NodeId.New()
+                let oldChildren =
+                    GraphChildren.get afterFail.graph Graph.rootId
+                let opsB = [
+                    Op.NewNode(childB, "projection-two")
+                    Op.Replace(
+                        Graph.rootId,
+                        oldChildren,
+                        oldChildren @ [ ChildNode.owner childB ])
+                ]
+                let! second =
+                    postBody host "Create" (EventBody.Change opsB)
+                let storedSecond = requireOk "second post" second
+                let! afterSecond = stateOf host
+                let! revision = projectionRevision connStr
+                let! writes = projectionWrites connStr
+                let! nodeA = nodeStored connStr childA
+                let! nodeB = nodeStored connStr childB
+                let secondId = EventId.value storedSecond.id
+                Assert.Equal(
+                    "projection-one",
+                    afterSecond.graph.nodes.[childA].text)
+                Assert.Equal(
+                    "projection-two",
+                    afterSecond.graph.nodes.[childB].text)
+                Assert.True(
+                    EventId.value afterSecond.eventId >= secondId,
+                    "live graph follows the second stored event")
+                Assert.Equal(Some secondId, revision)
+                Assert.Equal(1, nodeA)
+                Assert.Equal(1, nodeB)
+                Assert.Equal<int list>(
+                    [ EventId.value storedId; secondId ],
+                    writes)
+            finally
+                CoreMailboxApi.dispose host
+        finally
+            execSql connStr projectionFailDrop
             |> fun drop -> drop.GetAwaiter().GetResult()
     }

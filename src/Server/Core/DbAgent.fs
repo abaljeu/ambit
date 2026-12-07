@@ -297,6 +297,9 @@ module DbAgent =
         | false, Some _, _::_ -> submitLiveOps loaded
         | _ -> Ok ()
 
+    let private clearPendingProjection loaded =
+        loaded.pendingProjection.Value <- None
+
     let private commitPostChange
         loaded
         graphOnly
@@ -305,14 +308,15 @@ module DbAgent =
         ackEvents
         externalChanges
         =
-        match
+        let persisted =
             CoreMailboxEvents.runBounded
                 CoreMailboxEvents.ChangeProcessingTimeoutMs
                 (fun () -> persistGraphProjection loaded stateToStore ackEvents)
-        with
+        loaded.state.Value <- stateToStore
+        match persisted with
         | Error err -> Error err
         | Ok () ->
-            loaded.state.Value <- stateToStore
+            clearPendingProjection loaded
             if not graphOnly && not (List.isEmpty fresh) then
                 rememberWorkspaces loaded stateToStore.graph fresh
             Ok(
@@ -322,31 +326,17 @@ module DbAgent =
                     ackEvents
                     externalChanges)
 
-    let private clearPendingProjection loaded =
-        loaded.pendingProjection.Value <- None
-
     let private stashPendingProjection
         loaded
-        graphOnly
-        newState
-        confirmations
-        fresh
-        externalChanges
+        (pending: PendingProjection)
         =
-        loaded.pendingProjection.Value <-
-            Some {
-                graphOnly = graphOnly
-                fresh = fresh
-                stateToStore = newState
-                confirmations = confirmations
-                externalChanges = externalChanges
-            }
+        loaded.pendingProjection.Value <- Some pending
         Ok(
             accepted
                 loaded
-                newState.eventId
-                confirmations
-                externalChanges)
+                pending.stateToStore.eventId
+                pending.confirmations
+                pending.externalChanges)
 
     let private finishAppliedPostChange
         loaded
@@ -365,45 +355,70 @@ module DbAgent =
             | Ok () ->
                 stashPendingProjection
                     loaded
-                    graphOnly
-                    newState
-                    confirmations
-                    fresh
-                    externalChanges
+                    { graphOnly = graphOnly
+                      fresh = fresh
+                      stateToStore = newState
+                      confirmations = confirmations
+                      externalChanges = externalChanges }
 
-    let private processPostEvents loaded (events: Ev list) graphOnly =
-        clearPendingProjection loaded
-        if events.IsEmpty then
-            Error "changes must not be empty"
-        else
+    /// A failed projection stays pending. The next edit writes it first.
+    let private writePendingProjection loaded =
+        match loaded.pendingProjection.Value with
+        | None -> Ok ()
+        | Some pending ->
             match
                 CoreMailboxEvents.runBounded
                     CoreMailboxEvents.ChangeProcessingTimeoutMs
-                    (fun () -> applyBatch loaded graphOnly events)
+                    (fun () ->
+                        persistGraphProjection
+                            loaded
+                            pending.stateToStore
+                            pending.confirmations)
             with
             | Error err -> Error err
-            | Ok (newState, confirmations, externalChanges) ->
-                if newState.eventId = loaded.state.Value.eventId then
-                    Ok(
-                        accepted
-                            loaded
-                            loaded.state.Value.eventId
+            | Ok () ->
+                clearPendingProjection loaded
+                Ok ()
+
+    let private processPostEvents loaded (events: Ev list) graphOnly =
+        match writePendingProjection loaded with
+        | Error err -> Error err
+        | Ok () ->
+            if events.IsEmpty then
+                Error "changes must not be empty"
+            else
+                match
+                    CoreMailboxEvents.runBounded
+                        CoreMailboxEvents.ChangeProcessingTimeoutMs
+                        (fun () -> applyBatch loaded graphOnly events)
+                with
+                | Error err -> Error err
+                | Ok (newState, confirmations, externalChanges) ->
+                    if newState.eventId = loaded.state.Value.eventId then
+                        Ok(
+                            accepted
+                                loaded
+                                loaded.state.Value.eventId
+                                confirmations
+                                externalChanges)
+                    else
+                        let submittedIds =
+                            events
+                            |> List.map (fun event -> event.submissionId)
+                            |> Set.ofList
+                        let fresh =
                             confirmations
-                            externalChanges)
-                else
-                    let submittedIds =
-                        events |> List.map (fun e -> e.submissionId) |> Set.ofList
-                    let fresh =
-                        confirmations
-                        |> List.filter (fun event ->
-                            Set.contains event.submissionId submittedIds)
-                    finishAppliedPostChange
-                        loaded
-                        graphOnly
-                        newState
-                        confirmations
-                        fresh
-                        externalChanges
+                            |> List.filter (fun event ->
+                                Set.contains
+                                    event.submissionId
+                                    submittedIds)
+                        finishAppliedPostChange
+                            loaded
+                            graphOnly
+                            newState
+                            confirmations
+                            fresh
+                            externalChanges
 
     let private countDiffMark loaded nodeId =
         let counts =
@@ -443,7 +458,6 @@ module DbAgent =
             pending.confirmations
             |> List.exists (fun event ->
                 event.submissionId = persisted.submissionId) ->
-            clearPendingProjection loaded
             Some pending
         | _ -> None
 
