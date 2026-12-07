@@ -7,6 +7,12 @@ Projects live in `plan/<slug>/`.
 - `plan/<slug>/` — one Project
 - [[roadmap/]] — the Roadmap
 
+## New Project
+
+When you create a new Project, write its map first: `plan/<slug>/map.md`, as the map element of [[context/project-work.md]] defines it.
+
+No Project folder counts as started without its map.
+
 ## Routing
 
 - You want the step elements: [[context/project-work.md]]
