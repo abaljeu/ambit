@@ -10,6 +10,30 @@ open Gambol.Client.RowView.Behavior
 // Focus/caret/scroll behavior after paint. Depends on RowView.Behavior for
 // selection-scroll defer (cancel / flag / scrollFocusedRow).
 
+let private pasteEventResetsCaret () =
+    document.documentElement.getAttribute "data-amb-paste" = "1"
+
+let private storedCaretUtf16 (root: HTMLElement) (caret: EditCaret) : int =
+    match caret with
+    | EditCaret.EndOfText ->
+        let t = root.textContent
+        if isNull t then 0 else t.Length
+    | EditCaret.Utf16Index p -> p
+    | EditCaret.LastVisualLineAtClientX _
+    | EditCaret.FirstVisualLineAtClientX _ ->
+        getContentEditableCaretOffset root
+
+/// The paste event puts the caret back at the start of the added text after paint.
+/// Place the stored end again once that event has finished.
+let private scheduleCaretAfterPaste (pos: int) : unit =
+    setTimeout
+        (fun () ->
+            let live = document.getElementById "edit-input"
+            if isNull live then ()
+            else setEditorCaret live pos)
+        0
+    |> ignore
+
 let private placeEditingCaret
         (preserveEditCaret: bool) (model: VM) (root: HTMLElement) : unit =
     let alreadyFocused =
@@ -19,6 +43,7 @@ let private placeEditingCaret
     // the live caret (same Editing mode ref), skip focus if we already own it.
     if not (preserveEditCaret && alreadyFocused) then
         focusPreventScroll root
+    let pasteReset = pasteEventResetsCaret ()
     if not preserveEditCaret then
         match model.mode with
         | Editing (_, caret) ->
@@ -32,7 +57,11 @@ let private placeEditingCaret
                 setEditorCaretToLastLineAtX root x
             | EditCaret.FirstVisualLineAtClientX x ->
                 setEditorCarentToFirstLineAtX root x
+            if pasteReset then
+                scheduleCaretAfterPaste (storedCaretUtf16 root caret)
         | _ -> ()
+    elif pasteReset then
+        scheduleCaretAfterPaste (getContentEditableCaretOffset root)
 
 /// Edit Up/Down recreates `#edit-input`. Put scroll back, then nudge `#amb-document`
 /// only when the field is outside the padded view. Do not use `scrollIntoView`.

@@ -167,3 +167,44 @@ let buildPasteOpsFromClipboard (clipboard: ClipboardContent) : NodeId list * Op 
                     |> List.map (fun child -> { child with id = mapId child.id })
                 Some (ChildListWire.insertAt (mapId oldId) [] 0 remappedChildren))
     newTopLevelIds, newNodeOps @ replaceOps
+
+/// Where the caret or the selection goes after a paste. The value does not
+/// read the edit field. The caller passes the caret index and the node texts.
+[<RequireQualifiedAccess>]
+type PasteAfterRequest =
+    | OneLine of caretUtf16: int * pastedUtf16: int * nodeUtf16: int
+    | CreatedTexts of string list
+    | Select of start: int * pastedCount: int * childCount: int
+
+[<RequireQualifiedAccess>]
+type PasteAfter =
+    | EditFocus of EditCaret
+    | EditLastCreated of index: int * caret: EditCaret
+    | SelectNode of start: int * endd: int * focus: int
+
+let private caretAtEnd (length: int) =
+    EditCaret.utf16ClampedToLength length length
+
+let private caretAfterInsert (caretUtf16: int) (pastedUtf16: int) (nodeUtf16: int) =
+    EditCaret.utf16ClampedToLength (caretUtf16 + pastedUtf16) nodeUtf16
+
+/// One plain line stays on the edited node, at the end of the inserted text.
+/// Several created nodes: the caret is at the end of the last one's text.
+/// Select mode: the one node after the pasted span, or the last pasted node
+/// when that span already ends the parent.
+let placeAfterPaste (request: PasteAfterRequest) : PasteAfter =
+    match request with
+    | PasteAfterRequest.OneLine (caretUtf16, pastedUtf16, nodeUtf16) ->
+        PasteAfter.EditFocus (caretAfterInsert caretUtf16 pastedUtf16 nodeUtf16)
+    | PasteAfterRequest.CreatedTexts texts ->
+        match List.tryLast texts with
+        | None -> PasteAfter.EditFocus (EditCaret.Utf16Index 0)
+        | Some last ->
+            PasteAfter.EditLastCreated (texts.Length - 1, caretAtEnd last.Length)
+    | PasteAfterRequest.Select (start, pastedCount, childCount) ->
+        let after = start + pastedCount
+        if pastedCount > 0 && after < childCount then
+            PasteAfter.SelectNode (after, after + 1, after)
+        else
+            let last = max start (start + pastedCount - 1)
+            PasteAfter.SelectNode (last, last + 1, last)
