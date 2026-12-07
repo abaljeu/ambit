@@ -17,6 +17,8 @@ The ticket-creator agent follows [[ticket-work.md]].
 
 The handback is the ticket file that agent wrote.
 
+The work file is `plan/<slug>/slices.md`. It lists the slices in order, one line per ticket. Older Projects may call this file `sequence.md`.
+
 ## 2. Cut and order
 
 The arch sets the direction of the cuts. This step cuts the next slice and orders it.
