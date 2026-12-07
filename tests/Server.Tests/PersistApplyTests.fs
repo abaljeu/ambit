@@ -408,3 +408,132 @@ let ``Undo pushes the document root and the persist thread writes the undone gra
         finally
             CoreMailboxApi.dispose host
     }
+
+let private execSql connStr sql = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <- sql
+    let! _ = command.ExecuteNonQueryAsync()
+    return ()
+}
+
+let private scalar connStr sql = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <- sql
+    return! command.ExecuteScalarAsync()
+}
+
+let private projectionRevision connStr = task {
+    let! result =
+        scalar connStr "SELECT revision FROM graph WHERE singleton = 1"
+    if isNull result || result = box DBNull.Value then
+        return None
+    else
+        return Some(Convert.ToInt32 result)
+}
+
+let private eventRowCount connStr = task {
+    let! result = scalar connStr "SELECT COUNT(*)::int FROM events"
+    return Convert.ToInt32 result
+}
+
+let private orderGuardInstall =
+    "CREATE OR REPLACE FUNCTION ambit_test_event_before_projection() "
+    + "RETURNS trigger LANGUAGE plpgsql AS $$ "
+    + "DECLARE rev integer; "
+    + "BEGIN "
+    + "SELECT revision INTO rev FROM graph WHERE singleton = 1; "
+    + "IF rev IS NOT NULL AND rev >= NEW.event_id THEN "
+    + "RAISE EXCEPTION "
+    + "'projection revision % is at or past event %', rev, NEW.event_id; "
+    + "END IF; "
+    + "RETURN NEW; "
+    + "END $$; "
+    + "DROP TRIGGER IF EXISTS ambit_test_event_before_projection ON events; "
+    + "CREATE TRIGGER ambit_test_event_before_projection "
+    + "BEFORE INSERT ON events FOR EACH ROW "
+    + "EXECUTE PROCEDURE ambit_test_event_before_projection()"
+
+let private orderGuardDrop =
+    "DROP TRIGGER IF EXISTS ambit_test_event_before_projection ON events; "
+    + "DROP FUNCTION IF EXISTS ambit_test_event_before_projection()"
+
+let private hostWithAppend connStr appendEvent =
+    let persist = DbAgent.persist (DbAgent.create connStr)
+    let filling = {
+        persist with
+            handlers = {
+                persist.handlers with
+                    appendEvent = appendEvent
+            }
+    }
+    CoreMailbox.host
+        (CoreActorPool.create ())
+        filling
+        admittedCredentials
+
+[<Fact>]
+let ``a failed append leaves the projection and the graph unchanged`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        let host =
+            hostWithAppend connStr (fun _ -> Error "append failed")
+        try
+            let childId, ops = addRootChild "failed-append"
+            let! before = stateOf host
+            let! revisionBefore = projectionRevision connStr
+            let! countBefore = eventRowCount connStr
+            let! posted =
+                postBody host "Create" (EventBody.Change ops)
+            match posted with
+            | Ok _ -> Assert.Fail("expected append Error")
+            | Error error -> Assert.Contains("append failed", error)
+            let! after = stateOf host
+            let! revisionAfter = projectionRevision connStr
+            let! countAfter = eventRowCount connStr
+            Assert.Equal(before.eventId, after.eventId)
+            Assert.False(after.graph.nodes.ContainsKey childId)
+            Assert.Equal(revisionBefore, revisionAfter)
+            Assert.Equal(countBefore, countAfter)
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+[<Fact>]
+let ``a posted Change keeps the projection revision on the stored event id`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        try
+            do! execSql connStr orderGuardInstall
+            let host = admittedHostDb (DbAgent.create connStr)
+            try
+                let childId, ops = addRootChild "stored-before-projection"
+                let! revisionBefore = projectionRevision connStr
+                let! posted =
+                    postBody host "Create" (EventBody.Change ops)
+                let stored = requireOk "post" posted
+                let! after = stateOf host
+                let! revision = projectionRevision connStr
+                let! rows = Database.getEvents connStr
+                let storedId = EventId.value stored.id
+                let changeRow =
+                    rows
+                    |> List.filter (fun row -> row.event_id = storedId)
+                    |> Assert.Single
+                Assert.Equal(
+                    "stored-before-projection",
+                    after.graph.nodes.[childId].text)
+                Assert.Equal(Some storedId, revision)
+                Assert.Equal(storedId, changeRow.event_id)
+                Assert.NotEqual(revisionBefore, revision)
+            finally
+                CoreMailboxApi.dispose host
+        finally
+            execSql connStr orderGuardDrop
+            |> fun drop -> drop.GetAwaiter().GetResult()
+    }

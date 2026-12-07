@@ -302,6 +302,8 @@ module internal CoreEventDispatch =
             true
         | _ -> false
 
+    /// persist confirms the ops in memory.
+    /// store appends that event, and the projection commits after the append.
     let private persistNew
         (context: Context)
         (caller: Caller)
