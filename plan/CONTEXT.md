@@ -13,6 +13,19 @@ When you create a new Project, write its map first: `plan/<slug>/map.md`, as the
 
 No Project folder counts as started without its map.
 
+## Step files
+
+In the Project sequence, follow these step files:
+
+- spec: [[context/spec-work.md]]
+- arch: [[context/arch-work.md]]
+- build: [[context/build-work2.md]]
+- refactor: [[context/refactor-work2.md]]
+- review: [[context/review-work2.md]]
+- document: [[context/doc-work2.md]]
+
+Spec and arch have no version-two files. Follow the original `spec-work.md` and `arch-work.md`.
+
 ## Routing
 
 - You want the step elements: [[context/project-work.md]]
