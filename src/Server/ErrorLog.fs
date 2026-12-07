@@ -42,6 +42,10 @@ module ErrorLog =
     let append (dataDir: string) (kind: string) (detail: string) : unit =
         tryAppendLine (logPath dataDir) (formatLine DateTime.UtcNow kind detail)
 
+    /// One `START` line for this process. The detail is the program version.
+    let appendProcessStart (dataDir: string) (version: string) =
+        append dataDir "START" version
+
     /// Same as `append`; no-op when no data directory is known yet.
     let internal appendForDataDir
         (dataDir: string option) (kind: string) (detail: string) : unit =

@@ -57,7 +57,7 @@ Ranking and evidence are the investigation report section 9. Confirming or revis
 | 10 | [Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) | cancelled |
 | 11 | [Unlimited history on demand](issues/11-unlimited-history-on-demand.md) | coded |
 | 12 | [Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md) | coded |
-| 13 | [Program version in the error log](issues/13-program-version-in-error-log/13-program-version-in-error-log-ticket.md) | defined |
+| 13 | [Program version in the error log](issues/13-program-version-in-error-log/13-program-version-in-error-log-ticket.md) | coded |
 
 ## Decisions
 
