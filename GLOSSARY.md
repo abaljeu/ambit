@@ -63,7 +63,7 @@ The limit of one effort (a Project, a map, a ticket, or a slice): what that work
 _Avoid_: commitment (for a limit that binds only this effort), product exclusion
 
 **Stage**:
-The arc field (`Stage:`) on a feature-set Project, an Epic, or a Chapter. The value list is [[doc/agents/project-status.md]]. The Roadmap does not carry Stage. A ticket does not carry Stage.
+The arc field (`Stage:`) on a feature-set Project, an Epic, or a Chapter. It is `done`, `dead`, or the Project's next step; the rule is in [[plan/context/project-work.md]]. The Roadmap does not carry Stage. A ticket does not carry Stage.
 _Avoid_: Status (for this field), grilling (as a Stage), steering (as a Stage), charting, tickets, active, blocked (as Stage tokens)
 
 **staging**:
@@ -71,8 +71,8 @@ Published drop for finished cloud-agent work. Not a workplace. Procedure: [[.age
 _Avoid_: PR (as the drop), cloud branch (as the drop)
 
 **Status**:
-The next-action field (`**Status:**`) on a ticket. The value list is [[doc/agents/triage-labels.md]]. A Project, Epic, Chapter, and the Roadmap do not carry Status.
-_Avoid_: Stage (for this field), needs-triage, wontfix, open, resolved, claimed, closed, agent-done, in-progress, ready-for-agent, ready-for-human, ready-to-implement (as ticket Status on new work)
+The field (`**Status:**`) on a ticket: `done`, `cancelled`, or the ticket's next step. The rule is in [[plan/context/ticket-rules.md]]. A Project, Epic, Chapter, and the Roadmap do not carry Status.
+_Avoid_: Stage (for this field), defined, coded, needs-info, needs-triage, wontfix, open, resolved, claimed, closed, agent-done, in-progress, ready-for-agent, ready-for-human, ready-to-implement (as ticket Status on new work)
 
 **Steering**:
 The Roadmap’s work of sequencing Epics. Not a Stage value.
@@ -411,7 +411,7 @@ These terms are permitted with standard definition:
 - **Selection**: the set of Nodes a user has currently selected.  It will always be a range of children of a node.
 - **Session**: one webpage lifetime from load to refresh or close.
 - **SiteMap**: the client's derived view index over the resident Graph.
-- **slice**: an implementation increment, and the Project-only Stage after spec ([[doc/agents/project-status.md]]).
+- **slice**: an implementation increment, and the Project-only Stage after spec ([[plan/context/project-work.md]]).
 - **StateResponse**: historical wire name for the `/state` endpoint's response payload. The HTTP path `/state` remains; it is not renamed. What `/state` returns is a **GraphAtEvent**.
 - **synchronization**: plain noun form of **Sync**, same meaning.
 - **Zoom**: the command that focuses the view on a Node.
