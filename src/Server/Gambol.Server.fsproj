@@ -100,6 +100,7 @@
     <Compile Include="WorkspaceUploadLock.fs" />
     <Compile Include="RouteRegistration.fs" />
     <Compile Include="ConfigurationOrder.fs" />
+    <Compile Include="BuildInfo.fs" />
     <Compile Include="Server.fs" />
   </ItemGroup>
 

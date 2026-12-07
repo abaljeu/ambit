@@ -255,7 +255,9 @@ module Main =
         // Log file is wiped fresh on each process start; lives under dataDir/SYSTEM/.
         let httpLogFile =
             match dataDirResult with
-            | Ok dataDir -> HttpResponseLog.register dataDir app
+            | Ok dataDir ->
+                ErrorLog.appendProcessStart dataDir BuildInfo.programVersion
+                HttpResponseLog.register dataDir app
             | Error _ -> ""
         let auth = RouteAuthentication.create config
         let publicAssetBaseOpt =
