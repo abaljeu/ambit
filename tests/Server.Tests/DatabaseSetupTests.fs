@@ -2,6 +2,7 @@ module Gambol.Server.Tests.DatabaseSetupTests
 
 open System
 open System.IO
+open Npgsql
 open Xunit
 open Gambol.Server
 open Gambol.Server.Tests.TestBackend
@@ -96,3 +97,40 @@ let ``resolveDbConnection logs a file-store fallback when the DB connection fail
     let text = File.ReadAllText(ErrorLog.logPath dataDir)
     Assert.Contains("DB-CONNECTION-FALLBACK", text)
     Assert.Contains("falling back to file store", text)
+
+let private runSql (connStr: string) (sql: string) =
+    task {
+        use conn = Database.getConnection connStr
+        do! conn.OpenAsync()
+        use command = conn.CreateCommand()
+        command.CommandText <- sql
+        let! _ = command.ExecuteNonQueryAsync()
+        return ()
+    }
+
+[<Fact>]
+let ``initSchema gives a nodes table from before update_time the zero-time default`` () = task {
+    let connStr = requireDbConnStr ()
+    let schema = $"legacy_nodes_{Guid.NewGuid():N}"
+    let scratch = NpgsqlConnectionStringBuilder(connStr)
+    scratch.SearchPath <- schema
+    try
+        do! runSql connStr $"CREATE SCHEMA {schema};"
+        do!
+            runSql scratch.ConnectionString
+                "CREATE TABLE nodes (id UUID PRIMARY KEY, text TEXT NOT NULL,
+                    name TEXT NULL, css_classes JSONB NOT NULL);"
+        do! Database.initSchema scratch.ConnectionString
+        do!
+            runSql scratch.ConnectionString
+                "INSERT INTO nodes (id, text, css_classes)
+                    VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'orphan', '[]');"
+        use conn = Database.getConnection scratch.ConnectionString
+        do! conn.OpenAsync()
+        use command = conn.CreateCommand()
+        command.CommandText <- "SELECT update_time FROM nodes;"
+        let! stored = command.ExecuteScalarAsync()
+        Assert.Equal(DateTimeOffset.MinValue, DateTimeOffset(stored :?> DateTime))
+    finally
+        (runSql connStr $"DROP SCHEMA IF EXISTS {schema} CASCADE;").GetAwaiter().GetResult()
+}
