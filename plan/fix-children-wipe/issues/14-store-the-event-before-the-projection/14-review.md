@@ -6,22 +6,23 @@ Ticket: [[14-store-the-event-before-the-projection-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-Second-opinion review after the refactor round. The range is `origin/staging...HEAD` on `cursor/startup-sweep-deletes-unlinked-nodes-39b3`, [14: Store the event before the projection](https://github.com/abaljeu/ambit/pull/674). HEAD is `d542b860`.
+The range is `origin/staging...HEAD` on `cursor/startup-sweep-deletes-unlinked-nodes-39b3`, [14: Store the event before the projection](https://github.com/abaljeu/ambit/pull/674). HEAD is `6c4d287e`.
 
-The post order is:
+One `applyEvent` call runs in this order:
 
-- `CoreEventDispatch.persistNew` sends an event with ops to `CoreEventDispatch.persist`. `persist` calls `applyEvent` with `CoreEventDispatch.captureStored` as the store step.
-- `DbAgent.processPostEvents` writes a stashed `PendingProjection`, then `applyBatch` builds the next graph in a local value.
-- `DbAgent.finishAppliedPostChange` validates. `DbAgent.storeThenPublish` calls the store step (`withConfirmedOps`, then `commit`).
-- On store Error the local graph is dropped. On store Ok, `DbAgent.publishStoredChange` runs `DbAgent.runProjection`, then assigns `loaded.state`.
-- A projection Error keeps the stash. The next edit's `DbAgent.writePendingProjection` writes it first.
-- `FileAgent.processPostEvents` calls the store step after validation, then assigns `loaded.state`.
+- `CoreEventDispatch.persist` passes `CoreEventDispatch.captureStored` as the store step.
+- `DbAgent.processPostEvents` calls `DbAgent.writePendingProjection`, then `DbAgent.applyBatch` builds the next graph in a local value.
+- `DbAgent.storeThenPublish` calls the store step (`CoreEventDispatch.withConfirmedOps`, then `CoreEventDispatch.commit`).
+- On store Ok, `DbAgent.publishStoredChange` assigns `loaded.state`, calls `DbAgent.rememberFresh`, then `DbAgent.runProjection`.
+- A projection Error keeps the `PendingProjection`. The post returns Ok with the stored Event.
+- `CoreEventDispatch.afterPersist` calls `CoreEventDispatch.markAcceptedSpecials`.
+- On store Error the local graph is dropped. `loaded.state` and the committed projection stay at the pre-post values.
 
 ## 1. Standards
 
-- **Scan.** `python3 scripts/standards-scan.py --diff origin/staging` exited 1. It printed `tests/Server.Tests/PersistApplyTests.fs:664 LONG (114)`. The F# source rule leaves the line limit off tests. The longest new binding is `DbAgent.publishStoredChange` at 27 lines. `src/Server/Core/DbAgent.fs` grows from 695 to 778 lines. No added `src/` line is over 100 characters.
+- **Scan.** `python3 scripts/standards-scan.py --diff origin/staging` exited 1. The measure script printed `tests/Server.Tests/PersistApplyTests.fs:690 LONG (114)`. That line is the Outputs name ``a failed projection after a stored event advances the graph and the next edit writes both projections``. The name is 101 characters. New source bindings are 40 lines or under. `DbAgent.publishStoredChange` is 19 lines. `DbAgent.processPostEvents` is 24 lines. `src/Server/Core/DbAgent.fs` is 799 lines. The file limit is 800. Every added line under `src/` is 100 characters or fewer.
 - **Hard.** No findings.
-- **Judgement — Overcomplication.** `CoreEventDispatch.persist` and `CoreEventDispatch.captureStored` pass a `ref` cell into the store step to carry the stored `Ev` out of `applyEvent`. [F# source](.agents/rules/fsharp-source.md) says "Don't use mutable". `LoadedPersist` uses `ref` fields by house style, so this is a judgement. The cell makes the branch `Error "apply stored no event"` necessary, and no handler reaches that branch. Fix: `applyEvent` returns the store step's `Ev` with the `CoreChangesAccepted`.
+- **Judgement — Overcomplication.** `CoreEventDispatch.persist` and `CoreEventDispatch.captureStored` pass a `ref` cell so the stored Event can leave `applyEvent`. [F# source](../../../../.agents/rules/fsharp-source.md) says "Don't use mutable." `LoadedPersist` stores its fields in `ref` cells, and the scanner flags the `mutable` keyword, so this cell is a judgement. The `None` arm is the branch `Error "apply stored no event"`. Each `applyEvent` handler calls the store step on the Ok path. Fix: `applyEvent` returns the store step's Event with the `CoreChangesAccepted`.
 
 ```fsharp
 let stored = ref None
@@ -33,21 +34,30 @@ match context.persist.applyEvent completed skipFile (captureStored context compl
     | None -> Error "apply stored no event"
 ```
 
-- **Judgement — Duplicated Code.** `DbAgent.storeThenPublish` and `DbAgent.publishStoredChange` each build `accepted loaded pending.stateToStore.eventId pending.confirmations pending.externalChanges`. Fix: one `acceptedFor loaded pending`.
-- **Judgement — Duplicated Code.** `DbAgent.appendPersistedEvent` and the `appendEvent` field in `FileAgent.coreMailboxAccess` each hold the same rule: assign the event id only when `Ev.ops` is `None`.
-- **Judgement — embedded SQL.** `orderGuardInstall` and `projectionFailInstall` in `tests/Server.Tests/PersistApplyTests.fs` embed about 40 lines of PL/pgSQL. F# source says "Don't embed anything more than tiny amounts of ... SQL". Its tests exception sits under the file-size paragraph. `nodeStored` concatenates the Guid into the SQL text. Fix: a `.sql` fixture beside the tests, and an `NpgsqlParameter` for the id.
+- **Judgement — Overcomplication.** `DbAgent.writePendingProjection` returns Ok on both arms. `DbAgent.processPostEvents` still matches `Error`. That arm is unreachable. Source: [Smell baseline](../../../context/SMELLS.md).
+
+```fsharp
+match writePendingProjection loaded with
+| Error err -> Error err
+| Ok () ->
+```
+
+- **Judgement — Duplicated Code.** `DbAgent.appendPersistedEvent` and the `appendEvent` field in `FileAgent.coreMailboxAccess` each assign the event id only when `Ev.ops` is `None`.
+- **Judgement — Duplicated Code.** `DbAgent.appliedPost` calls `accepted` with the live event id when that id equals `pending.stateToStore.eventId`. `DbAgent.acceptedFor` already builds that `CoreChangesAccepted`.
+- **Judgement — embedded SQL.** `orderGuardInstall`, `projectionFailInstall`, and `nodeStored` in `tests/Server.Tests/PersistApplyTests.fs` embed the trigger SQL in F# strings. `nodeStored` concatenates the node id into the SQL text. F# source says "Don't embed anything more than tiny amounts of html, CSS, JS or SQL". The tests sentence in that rule sits under the file-size paragraph. Fix: a `.sql` fixture beside the tests, and an `NpgsqlParameter` for the id.
 
 ## 2. Spec
 
-- **Write before the projection.** `Database.appendEvent` auto-commits on its own connection inside `commit`. `DbAgent.publishStoredChange` opens the projection transaction only after the store step returns Ok.
-- **Failed append.** `DbAgent.storeThenPublish` returns the store Error before `publishStoredChange`. `loaded.state`, `PendingProjection` and the committed projection keep the pre-post values.
-- **Store lookup Error before the append.** `CoreEventDispatch.commit` returns the `tryStored` Error before `appendNew`. The local graph is dropped.
-- **Projection Error after a stored event.** `DbAgent.publishStoredChange` assigns `loaded.state`, stashes the record and returns the Error. `DbAgent.writePendingProjection` writes it before the next `applyBatch`. A second failure returns Error from `DbAgent.processPostEvents`, and that edit is not stored.
-- **Decision 13 — Store the event before the projection.** Nothing durable runs before the append. `DbAgent.validatePostChange` and `FileAgent.validatePostChange` only validate. `DbAgent.persistLiveChange` only checks that the persist stack is bound. File writes start after the post through `pushPersist` and `rememberWorkspaces`.
-- **Extra — a stored Change skips the file persist path.** On a projection Error, `CoreEventDispatch.persistNew` returns before `afterPersist`. That skips `markAcceptedSpecials`, so no `NodeUnpersisted` notice is logged and nothing is pushed to the persist stack. `DbAgent.publishStoredChange` skips `rememberWorkspaces` on the Error arm. `DbAgent.writePendingProjection` writes only the SQL projection. The Change is in the log and the live graph, but the owning document stays `Persisted` and its file is not queued. The next edit in the same workspace queues that workspace. An edit in another workspace does not. A disk read of that file in between sees the old text. The ticket leaves this path unnamed. Fix options: on a projection Error after a stored event, run `markAcceptedSpecials` and `rememberWorkspaces`, then return the Error; or have `DbAgent.writePendingProjection` call `rememberWorkspaces` with `pending.fresh` on success.
-- **Extra — the reply is Error for a stored Change.** After a projection Error the caller gets Error, but the Change is stored and live. A retry with the same submission id returns the stored `Ev` through `tryStored` in `CoreEventDispatch.postEvent`. Ticket step 5 implies this. The ticket does not name the reply.
-- **Extra — the live event id comes from `prepare`.** `DbAgent.applyOneEvent` sets `eventId` to the id that `CoreEventDispatch.prepare` assigned. `DbAgent.notePersistedEventId` now runs only for an event with no ops, so the stored id no longer overwrites it. `CoreEventDispatch.appendNew` assigns the stored id from `EventLog.nextId` after another `catchUpNextId`. The two ids match only while nothing appends between `prepare` and `appendNew`. The mailbox runs one post at a time and the apply path makes no append, so they match today. ``a posted Change keeps the projection revision on the stored event id`` checks them on one path.
-- **Extra — FileAgent accepted id.** `FileAgent.processPostEvents` builds `CoreChangesAccepted` before it assigns `newState`, so its `eventId` is the pre-post id. `DbAgent` uses `pending.stateToStore.eventId`. `CoreMailboxApi.acceptedFromIds` rebuilds the reply from the log, so no client sees this id.
+- **Write before the projection.** `DbAgent.writePersistedEvent` calls `Database.appendEvent` on its own connection. That write auto-commits. `DbAgent.publishStoredChange` calls `DbAgent.runProjection` after the store step returns Ok.
+- **Failed append.** `DbAgent.storeThenPublish` returns the store Error before `DbAgent.publishStoredChange`. `loaded.state`, the `PendingProjection`, and the committed projection stay at the pre-post values.
+- **Store lookup Error.** `CoreEventDispatch.commit` returns the `tryStored` Error before `CoreEventDispatch.appendNew`. `DbAgent.storeThenPublish` drops the local graph.
+- **Projection Error.** `DbAgent.publishStoredChange` assigns `loaded.state`, calls `DbAgent.rememberFresh`, stashes the record, and returns Ok. `DbAgent.writePendingProjection` writes that record before the next `applyBatch`. A second failure returns Ok from `DbAgent.writePendingProjection`. `DbAgent.publishStoredChange` keeps the stash and folds the new edit in through `DbAgent.keepFailedProjection`. The projection write waits for a later post.
+- **File step.** `DbAgent.rememberFresh` runs before `DbAgent.runProjection`. `CoreEventDispatch.persistNew` calls `CoreEventDispatch.afterPersist` when the store returns Ok, and `afterPersist` calls `CoreEventDispatch.markAcceptedSpecials`.
+- **Decision 13 — Store the event before the projection.** The append is the first durable write. `DbAgent.validatePostChange` and `FileAgent.validatePostChange` validate. `DbAgent.persistLiveChange` checks that the persist stack is bound. File writes start after the post, through `pushPersist` and `rememberWorkspaces`.
+- **Unlimited event history.** The four spec stories stay on the startup and poll paths. The diff leaves `DbAgent.loadReconciled` and `DbAgent.eventsSince` as they stand.
+- **Extra — prepared id and stored id.** `CoreEventDispatch.prepare` assigns `EventLog.nextId`. `DbAgent.applyOneEvent` stores that id on the graph. `CoreEventDispatch.appendNew` assigns `EventLog.nextId` again after `catchUpNextId`. The mailbox runs one post at a time, and the apply path appends nothing before the store, so the two ids match on that path. ``a posted Change keeps the projection revision on the stored event id`` checks that match.
+- **Extra — FileAgent accepted id.** `FileAgent.processPostEvents` builds `CoreChangesAccepted` from `loaded.state.Value.eventId`, then assigns `newState`. That accepted id is the pre-post id. `DbAgent.acceptedFor` uses `pending.stateToStore.eventId`. `CoreMailboxLoop.replyPosted` replies with the stored Event id. `CoreMailboxApi.acceptedFromIds` rebuilds the ack from the log.
+- **Extra — a file-step Error after the store fails the post.** `CoreEventDispatch.afterPersist` returns the `markAcceptedSpecials` Error. The Event is already in the log and `loaded.state` already holds the post-edit graph. A later post with the same submission id hits `tryStored` in `CoreEventDispatch.postEvent` and returns that Event. That return skips `markAcceptedSpecials`. The ticket names the projection Error as Ok. It leaves this file-step Error unnamed.
 
 ## 3. Arch
 
@@ -55,19 +65,17 @@ match context.persist.applyEvent completed skipFile (captureStored context compl
 
 ## 4. Tests
 
-- **Suite command.** `scripts/check-test.sh 2602` printed `Permission denied`. `bash scripts/check-test.sh 2602` printed `DONE` and `/tmp/ambit-full-suite-20261208-025644.log`.
-- **Server.** `scripts/agent-test.sh --full` passed 814, failed 0, skipped 1, total 815. The skip is ``Change.upload structure persistence preserves existing file mtime``.
-- **Shared.** Passed 1952, failed 0, skipped 4, total 1956. The skips are ``recover silently drops a stale Replace and freezes the parent's children empty``, ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files`` and ``listForPush without git still returns walk``.
-- **Named tests.** `scripts/agent-test.sh --filter` on the four Outputs tests passed 4, failed 0, skipped 0.
-- **Failed append.** ``a failed append leaves the projection and the graph unchanged`` exists. It checks the error text, equal `eventId`, the child absent from the live graph, equal `graph.revision` and equal `events` row count.
-- **Revision on the stored id.** ``a posted Change keeps the projection revision on the stored event id`` exists. A before-insert trigger on `events` rejects the row when `graph.revision` is at or past the new id, so the test fails when the projection commits first. It checks `graph.revision` equals the stored id.
-- **Weak assertion.** In that test, `Assert.Single` and `Assert.Equal(storedId, changeRow.event_id)` run on rows already filtered by `storedId`. A second append gets a new id, so both always hold. Ticket step 4, "The event is appended once", is observed only by `Assert.Single rows` in the projection-failure test. Fix: assert that the `events` row count rose by one.
-- **Projection Error.** ``a failed projection after a stored event advances the graph and the next edit writes both projections`` exists. It checks the live graph at the stored id, the unchanged projection revision, no `nodes` row for the first child, then both rows and the write list `[first; second]` after the second post.
-- **Store lookup Error.** ``a store Error before the append leaves nothing for the next edit to write`` exists. It checks the pre-post `eventId`, the first child absent, and only the second child projected.
-- **Untested.** No test fails the pending write twice (ticket step 6). No test gives `FileAgent` a store Error. Outputs names neither test.
-- **Helper.** `postBody`, `stateOf`, `addRootChild`, `appendRootChild`, `keepStore`, `appendStore`, `execSql`, `scalar`, `projectionRevision`, `eventRowCount`, `nodeStored`, `projectionWrites`, `hostWithAppend` and `hostWithFirstStoreLookup` live in `tests/Server.Tests/PersistApplyTests.fs`.
-- **Helper.** `requireDbConnStr`, `resetTestDatabase`, `admittedHostDb`, `admittedCredentials` and `cannedHandlers` live in `tests/Server.Tests/TestBackend.fs`.
-- **Helper.** `Database.getConnection` and `Database.getEvents` live in `src/Server/Database.fs`.
+- **Suite.** `scripts/check-test.sh 2887` printed `DONE` and `/tmp/ambit-full-suite-20261208-033006.log`.
+- **Server.** Passed 814, failed 0, skipped 1, total 815. The skip is ``Change.upload structure persistence preserves existing file mtime``.
+- **Shared.** Passed 1952, failed 0, skipped 4, total 1956. The skips are ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, ``listForPush without git still returns walk``, and ``recover silently drops a stale Replace and freezes the parent's children empty``.
+- **Failed append.** ``a failed append leaves the projection and the graph unchanged`` in `tests/Server.Tests/PersistApplyTests.fs` checks the error text, equal `eventId`, the child absent from the live graph, equal `graph.revision`, and equal `events` row count.
+- **Revision on the stored id.** ``a posted Change keeps the projection revision on the stored event id`` installs `orderGuardInstall`. The trigger rejects the `events` insert when `graph.revision` is at or past the new id. The test checks `graph.revision` equals the stored id, and that the Change row count rose by one.
+- **Projection Error.** ``a failed projection after a stored event advances the graph and the next edit writes both projections`` checks Ok from the first post, the live graph at or past the stored id, `changedVersion` equal to that id, a `NodeUnpersisted` row for the File, an unchanged projection revision, and no `nodes` row. After the second post it checks Ok, both rows, and the write list `[first; second]`.
+- **Store lookup Error.** ``a store Error before the append leaves nothing for the next edit to write`` checks the pre-post `eventId`, the first child absent from the live graph and from `nodes`, and the second child projected.
+- **Untested.** Outputs leaves two paths unnamed: a second failure of the pending write, and a store Error on `FileAgent`.
+- **Helper.** `postBody`, `stateOf`, `eventsOf`, `addRootChild`, `appendRootChild`, `requireOk`, `execSql`, `scalar`, `projectionRevision`, `eventRowCount`, `changeRowCount`, `nodeStored`, `projectionWrites`, `hostWithAppend`, `hostWithFirstStoreLookup`, `fileUnderNewWorkspace`, `orderGuardInstall`, and `projectionFailInstall` live in `tests/Server.Tests/PersistApplyTests.fs`.
+- **Helper.** `requireDbConnStr`, `resetTestDatabase`, `admittedHostDb`, and `admittedCredentials` live in `tests/Server.Tests/TestBackend.fs`.
+- **Helper.** `Database.getConnection` lives in `src/Server/Database.fs`.
 
 ## 5. Miss
 
@@ -79,6 +87,4 @@ match context.persist.applyEvent completed skipFile (captureStored context compl
 
 - **Problem.** `DbAgent.persistGraphProjection` in `src/Server/Core/DbAgent.fs` calls `Map.toList` on `newState.graph.nodes` to test emptiness. That walks every node on each projection commit.
 - **Fix.** Test emptiness with `Map.isEmpty`.
-- **Accepted.** F# source names `Map.toList graph.nodes` as a scan to avoid. The line is unchanged at HEAD.
-- **Problem.** `scripts/check-test.sh` is stored in git as mode `100644`. The [TDD skill](.agents/skills/tdd/SKILL.md) Full suite section runs it as the script path, and that prints `Permission denied`. This review found it. The PR body does not list it.
-- **Fix.** `git update-index --chmod=+x scripts/check-test.sh`.
+- **Accepted.** F# source names `Map.toList graph.nodes` as a scan to avoid. The line is outside this diff. This ticket leaves the line.
