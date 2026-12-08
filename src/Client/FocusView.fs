@@ -34,13 +34,6 @@ let private scheduleCaretAfterPaste (pos: int) : unit =
         0
     |> ignore
 
-/// Paste schedules the stored end of the pasted text when the edit value changed.
-let private scheduleStoredPasteEnd (root: HTMLElement) (model: VM) : unit =
-    match model.mode with
-    | Editing (_, caret) ->
-        scheduleCaretAfterPaste (storedCaretUtf16 root caret)
-    | _ -> ()
-
 let private placeEditingCaret
         (preserveEditCaret: bool)
         (model: VM)
@@ -68,7 +61,7 @@ let private placeEditingCaret
             | EditCaret.FirstVisualLineAtClientX x ->
                 setEditorCarentToFirstLineAtX root x
             if pasteReset then
-                scheduleStoredPasteEnd root model
+                scheduleCaretAfterPaste (storedCaretUtf16 root caret)
         | _ -> ()
 
 /// Edit Up/Down recreates `#edit-input`. Put scroll back, then nudge `#amb-document`
