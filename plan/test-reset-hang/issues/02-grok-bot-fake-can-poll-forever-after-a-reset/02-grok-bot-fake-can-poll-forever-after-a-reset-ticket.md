@@ -1,6 +1,6 @@
 # 02 — The Grok Bot fake can poll forever after a reset
 
-**Status:** doc
+**Status:** done
 **Type:** bug-fixing
 **Blocked by:** None — can start immediately
 

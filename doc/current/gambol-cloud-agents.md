@@ -27,4 +27,7 @@ This library talks to an external Agent.
 [x] Each runner has a fake for tests.
 [x] `AgentRunnerFake` ends its stream when the fake changes.
 [x] `AgentRunnerFake` ends its stream at 30000 ms when `MaxWaitMs` is absent.
-[x] A passed `MaxWaitMs` stays the limit.
+[x] A successful `GrokBotRunner.setFake` or `GrokBotRunner.setFakeStream` raises the Grok Bot fake seam generation.
+[x] `GrokBotFake` ends `waitUntil` and `streamFake` with the cancelled result when that generation differs.
+[x] `GrokBotFake` ends those loops with `Error AgentError.Timeout` at 2000 ms when `MaxWaitMs` is absent.
+[x] A passed `MaxWaitMs` on `AgentRunnerFake` or `GrokBotFake` stays the limit.
