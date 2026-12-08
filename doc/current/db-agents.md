@@ -18,7 +18,7 @@ See Also:
 
 [x] Startup load, projection repair, change apply, and maintenance failure: the store procedure.
 
-[x] Posted change: [Db agent post](../../src/Server/Core/DbAgentPost.fs) `processPostEvents` applies the event, `appendPersistedEvent` stores it, and `publishStoredChange` assigns the live graph and queues the projection.
+[x] Posted change: [Db agent post](../../src/Server/Core/DbAgentPost.fs) `processPostEvents`.
 
 [x] Db agent: not an Actor.
 

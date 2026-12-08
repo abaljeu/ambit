@@ -6,6 +6,7 @@ See Also:
 
 - [Persistence model](persistence-model.md)
 - [Db agent](db-agents.md)
+- [Mailbox](mailbox.md)
 - [Server](server.md)
 
 The Server appends timestamped lines to `<dataDir>/SYSTEM/errors.log`.

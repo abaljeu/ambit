@@ -6,6 +6,7 @@ See Also:
 
 - [Multi-client sync](sync-mvp.md)
 - [Db agent](db-agents.md)
+- [Mailbox](mailbox.md) — post reply and the later turn
 - [Parse and persist](parse-persist.md) — persist thread and Core file access
 - [Error log](error-log.md)
 
@@ -57,13 +58,14 @@ CREATE UNIQUE INDEX idx_events_submission_id
     ON events (submission_id);
 ```
 
-[x] `recorded_at` write: [append-event.sql](src/Server/Sql/append-event.sql) stores the time `Database.stampPosted` chose for that submission.
+[x] `recorded_at`: [append-event.sql](src/Server/Sql/append-event.sql) stores the time `Database.stampPosted` chose for that submission.
+[x] Database `updateTime`: `Database.stampPosted` stamps each touched node with that time. [Db agent loaded](src/Server/Core/DbAgentLoaded.fs) `loadReconciled` calls `Database.stampReplayed`, and a replay uses that time.
+[x] File `updateTime`: an empty connection string leaves `Database.stampPosted` unset, and apply keeps the current time.
+[x] Readers return `recorded_at`:
 
-[x] Event readers: [events-all.sql](src/Server/Sql/events-all.sql), [events-after.sql](src/Server/Sql/events-after.sql), and [event-by-submission.sql](src/Server/Sql/event-by-submission.sql) select `recorded_at`.
-
-[x] Database `updateTime`: `Database.stampPosted` stamps each touched node with that time. [Db agent loaded](src/Server/Core/DbAgentLoaded.fs) `loadReconciled` calls `Database.stampReplayed`, and a replay stamps from `recorded_at`.
-
-[x] File `updateTime`: an empty connection string leaves `Database.stampPosted` unset, so apply keeps the current time.
+- [events-all.sql](src/Server/Sql/events-all.sql)
+- [events-after.sql](src/Server/Sql/events-after.sql)
+- [event-by-submission.sql](src/Server/Sql/event-by-submission.sql)
 
 [x] `Database.getEventsAfter` returns every `events` row with `event_id` greater than the argument, in ascending `event_id` order.
 [x] Checkpoint: a loaded projection uses `graph.revision` as its event id. `DbAgentHistory.reconcileStartup` in [Db agent history](src/Server/Core/DbAgentHistory.fs) reads rows after that id. `Database.getMaxEventId` supplies `nextId`.
@@ -126,13 +128,9 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Correlated files: a directory tree under `DataDir` holds persisted artifacts that map to graph nodes. Those nodes are workspace, directory, and file document roots.
 
-[x] Event before projection: `Database.appendStampedEvent` commits the `events` row on its own connection. [Db agent post](src/Server/Core/DbAgentPost.fs) `publishStoredChange` assigns the live graph after that append returns Ok.
+[x] Event before projection: `Database.appendStampedEvent` commits the `events` row on its own connection. [Db agent post](src/Server/Core/DbAgentPost.fs) `publishStoredChange` assigns the live graph after that commit returns Ok. A store Error returns from `DbAgentPost.storeThenPublish` before that assignment. The live graph and the committed projection stay at the pre-post values.
 
-[x] Failed append: a store Error returns from `DbAgentPost.storeThenPublish` before `publishStoredChange`. The live graph and the committed projection stay at the pre-post values.
-
-[x] Pending projection: a failed projection write keeps that `PendingProjection`. The next edit's `writeQueuedProjection` writes the pending projection first. That pending projection stays until a later projection write commits it.
-
-[x] Document artifacts: after the event commit, the server writes the affected document artifacts under `DataDir`. [Workspace file persistence](doc/roadmap/workspace-file-persistence.md).
+[x] Pending projection: a failed projection write keeps that `PendingProjection`. The next edit writes that pending projection first. A later failure keeps it pending. `DbAgentPost.writeQueuedProjection`.
 
 [x] Post-receive stubs: after a successful Git receive, the server may inspect added paths and submit ordinary graph Changes that create missing Directory and File stubs. It does not parse file contents. The accepted graph Change stays authoritative. [Lazy load](doc/roadmap/lazy-load.md).
 
