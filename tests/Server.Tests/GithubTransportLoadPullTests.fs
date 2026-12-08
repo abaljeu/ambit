@@ -214,6 +214,181 @@ let private seedCurrentFile (host: MailboxHost) parentId name =
     markCurrent host fileId
     fileId
 
+let private saveWorkspaceRepo dataDir (host: MailboxHost) =
+    let workspaceId, docsId = seedDocs host
+    let focusId = addNormalFocus host workspaceId
+    let root = Path.Combine(dataDir, "home")
+    WorkspaceGit.ensureInit root |> requireOk "init" |> ignore
+    configureIdentity root
+    workspaceId, docsId, focusId, root
+
+let private commitSeed root =
+    WorkspaceGit.commitAll root "seed" None
+    |> requireOk "seed"
+    |> ignore
+
+let private writeTracked root relative (text: string) =
+    let path = Path.Combine(root, relative)
+    let parent = Path.GetDirectoryName path
+    if not (String.IsNullOrEmpty parent) then
+        Directory.CreateDirectory parent |> ignore
+    File.WriteAllText(path, text)
+
+let private pullCommit root change =
+    fun _ _ ->
+        change ()
+        WorkspaceGit.commitAll root "pull" None
+        |> Result.map (fun _ -> "pulled")
+
+let private runSaveUntilPush
+    dataDir
+    host
+    changes
+    focusId
+    root
+    pull
+    check
+    =
+    let pushed = ResizeArray<string>()
+    let push _ _ _ =
+        check (readGraph host)
+        pushed.Add("push")
+        Ok "pushed"
+    GithubTransportActor.runSave
+        (markingDependencies pull push)
+        dataDir
+        changes
+        focusId
+    |> Async.RunSynchronously
+    |> requireOk "save pull"
+    |> ignore
+    Assert.Equal<string list>([ "push" ], pushed |> Seq.toList)
+
+[<SkippableFact>]
+let ``git Save pull marks the containing Directory Unparsed for an added file`` () =
+    Skip.IfNot(DesktopGit.isAvailable(), "git not on PATH")
+    let dataDir = newTempDir ()
+    let host, changes = createAdmittedFile dataDir
+    try
+        let _workspaceId, docsId, focusId, root =
+            saveWorkspaceRepo dataDir host
+        writeTracked root "seed.txt" "seed"
+        commitSeed root
+        runSaveUntilPush
+            dataDir
+            host
+            changes
+            focusId
+            root
+            (pullAddsExtra root)
+            (fun graph ->
+                let docs = graph.nodes.[docsId]
+                let extra = fileNamed graph docsId "extra.txt"
+                Assert.Equal(ParseState.Unparsed, extra.parseState)
+                Assert.Equal(ParseState.Unparsed, docs.parseState)
+                Assert.Equal(
+                    Unparsed,
+                    Node.documentStateEnum docs))
+    finally
+        CoreMailboxApi.dispose host
+
+[<SkippableFact>]
+let ``git Save pull marks the containing Directory Unparsed for a removed file`` () =
+    Skip.IfNot(DesktopGit.isAvailable(), "git not on PATH")
+    let dataDir = newTempDir ()
+    let host, changes = createAdmittedFile dataDir
+    try
+        let _workspaceId, docsId, focusId, root =
+            saveWorkspaceRepo dataDir host
+        let _goneId = seedCurrentFile host docsId "gone.txt"
+        let keepId = seedCurrentFile host docsId "keep.txt"
+        writeTracked root "docs/gone.txt" "gone"
+        writeTracked root "docs/keep.txt" "keep"
+        commitSeed root
+        runSaveUntilPush
+            dataDir
+            host
+            changes
+            focusId
+            root
+            (pullCommit root (fun () ->
+                File.Delete(Path.Combine(root, "docs/gone.txt"))))
+            (fun graph ->
+                let docs = graph.nodes.[docsId]
+                let keep = graph.nodes.[keepId]
+                Assert.Equal(ParseState.Unparsed, docs.parseState)
+                Assert.Equal(Current, Node.documentStateEnum keep))
+    finally
+        CoreMailboxApi.dispose host
+
+[<SkippableFact>]
+let ``git Save pull marks both Directories Unparsed for a renamed member file`` () =
+    Skip.IfNot(DesktopGit.isAvailable(), "git not on PATH")
+    let dataDir = newTempDir ()
+    let host, changes = createAdmittedFile dataDir
+    try
+        let workspaceId, docsId, focusId, root =
+            saveWorkspaceRepo dataDir host
+        let otherId, otherOps =
+            FileNodeOps.planCreateOwnedDirectory
+                (readGraph host)
+                workspaceId
+                "other"
+        postChange host otherOps
+        markCurrent host otherId
+        let _moveId = seedCurrentFile host docsId "move.txt"
+        writeTracked root "docs/move.txt" "move"
+        commitSeed root
+        runSaveUntilPush
+            dataDir
+            host
+            changes
+            focusId
+            root
+            (pullCommit root (fun () ->
+                Directory.CreateDirectory(Path.Combine(root, "other"))
+                |> ignore
+                git root "mv docs/move.txt other/move.txt" |> ignore))
+            (fun graph ->
+                Assert.Equal(
+                    ParseState.Unparsed,
+                    graph.nodes.[docsId].parseState)
+                Assert.Equal(
+                    ParseState.Unparsed,
+                    graph.nodes.[otherId].parseState)
+                let moved = fileNamed graph otherId "move.txt"
+                Assert.Equal(ParseState.Unparsed, moved.parseState))
+    finally
+        CoreMailboxApi.dispose host
+
+[<SkippableFact>]
+let ``git Save pull leaves the containing Directory Current for a modified member file`` () =
+    Skip.IfNot(DesktopGit.isAvailable(), "git not on PATH")
+    let dataDir = newTempDir ()
+    let host, changes = createAdmittedFile dataDir
+    try
+        let _workspaceId, docsId, focusId, root =
+            saveWorkspaceRepo dataDir host
+        let noteId = seedCurrentFile host docsId "note.txt"
+        writeTracked root "docs/note.txt" "note"
+        commitSeed root
+        runSaveUntilPush
+            dataDir
+            host
+            changes
+            focusId
+            root
+            (pullCommit root (fun () ->
+                writeTracked root "docs/note.txt" "changed"))
+            (fun graph ->
+                let docs = graph.nodes.[docsId]
+                let note = graph.nodes.[noteId]
+                Assert.Equal(Current, Node.documentStateEnum docs)
+                Assert.Equal(ParseState.Parsed, docs.parseState)
+                Assert.Equal(ParseState.Unparsed, note.parseState))
+    finally
+        CoreMailboxApi.dispose host
+
 let private cloneRemote dataDir root =
     let parent = Directory.GetParent(dataDir).FullName
     let token = Guid.NewGuid().ToString("N")

@@ -1,6 +1,6 @@
 # 18 — A Save's pull marks received files Unparsed
 
-**Status:** build
+**Status:** review
 **Type:** coding
 **Blocked by:** None — can start immediately
 
@@ -24,12 +24,12 @@ The marks follow [Parse thread architecture](../../arch.md) story path 18 items 
 
 Make the pull portion of a Save follow the rules above.
 
-1. [ ] **Received files marked** — A Save's pull marks each file it receives Unparsed.
-2. [ ] **Added and removed files mark the Directory** — A Save's pull marks the containing Directory Node Unparsed for a file it adds or removes.
-3. [ ] **Renamed files mark both Directories** — A Save's pull marks the Directory Node a renamed file leaves and the Directory Node it enters Unparsed.
-4. [ ] **Modified files leave the Directory** — A Save's pull leaves the containing Directory Node Current for a file it modifies.
-5. [ ] **Notices stay on core** — Any Notice still goes through core. Only core issues Notices.
-6. [ ] **Test** — The existing test `git Save pull marks a received file Unparsed before push` still passes. Add tests showing that a Save's pull marks the containing Directory Node Unparsed for an added file and for a removed file, that a renamed file marks both the Directory Node it leaves and the one it enters, and that a modified file leaves its containing Directory Node Current.
+1. [x] **Received files marked** — A Save's pull marks each file it receives Unparsed.
+2. [x] **Added and removed files mark the Directory** — A Save's pull marks the containing Directory Node Unparsed for a file it adds or removes.
+3. [x] **Renamed files mark both Directories** — A Save's pull marks the Directory Node a renamed file leaves and the Directory Node it enters Unparsed.
+4. [x] **Modified files leave the Directory** — A Save's pull leaves the containing Directory Node Current for a file it modifies.
+5. [x] **Notices stay on core** — Any Notice still goes through core. Only core issues Notices.
+6. [x] **Test** — The existing test `git Save pull marks a received file Unparsed before push` still passes. Add tests showing that a Save's pull marks the containing Directory Node Unparsed for an added file and for a removed file, that a renamed file marks both the Directory Node it leaves and the one it enters, and that a modified file leaves its containing Directory Node Current.
 
 ## See also
 
