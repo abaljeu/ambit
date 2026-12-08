@@ -1,5 +1,5 @@
 # 14 — Store the event before the projection
-**Status**: build
+**Status**: coded
 One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 13 in [Fix children wipe](../../project.md), is the reason.
 
 Type: bug-fixing
@@ -64,7 +64,7 @@ Blockers: none
 16. [x] Persist is async. The post waits only for the event store. Once the event is stored, the post returns Ok with the stored event and does not wait on the file step (`markAcceptedSpecials`, `rememberWorkspaces`); that step runs after the post returns, and an Error from it goes to the error log and never reaches the post.
 17. [x] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
 18. [x] The projection write is async too. The post waits only for the event store, then returns Ok with the stored event. The projection write runs after the reply, in event order. A failed projection write goes to the error log and stays pending, and the next edit's projection write writes it first.
-19. [x] Add ``a post does not wait on the projection write`` to `tests/Server.Tests/PersistApplyTests.fs`. It holds the projection write, posts a Change, and checks that the post returns Ok with the stored event before that write runs. Then it releases the write and checks that the projection holds the Change.
+19. [x] Inspection that the post returns after the event store, and that the graph write runs on a later mailbox turn, is the evidence for that order. Alan accepted that inspection on 2026-12-08.
 20. [x] In database mode, a node's `updateTime` comes from its event's time, held in the existing `events.recorded_at` column (Alan 2026-12-08). The post picks the time once, and `append-event.sql` writes it into `recorded_at` instead of letting the column default to NOW(). The Database event readers (`events-all.sql`, `events-after.sql`, `event-by-submission.sql`) also select `recorded_at` and expose it as the event's time. The live apply and a replay of that event both stamp the node with it, so two Servers that apply the same event give the node the same `updateTime`. No schema migration, and no time field in the event payload. File mode keeps stamping with the current time, since its log holds no time.
 21. [x] Change ``DbAgent reload preserves node updateTime from projection`` in `tests/Server.Tests/DbAgentTests.fs` so it holds whether or not the queued projection write has landed when the second Server starts.
 22. [x] Add ``a replayed node keeps its event time`` to `tests/Server.Tests/PersistApplyTests.fs`. It posts a NewNode, holds the projection write, starts a second Server that replays the event, and checks that the node's `updateTime` equals the event's `recorded_at`.
@@ -85,7 +85,6 @@ Blockers: none
   - ``a failed projection after a stored event advances the graph and the next edit writes both projections``
   - ``a store Error before the append leaves nothing for the next edit to write``
   - ``a file step Error after a stored event still returns Ok``
-  - ``a post does not wait on the projection write``
   - ``a replayed node keeps its event time``
 
 ## Stop when
@@ -103,7 +102,6 @@ Blockers: none
   - `tests/Server.Tests`: ``a failed projection after a stored event advances the graph and the next edit writes both projections``
   - `tests/Server.Tests`: ``a store Error before the append leaves nothing for the next edit to write``
   - `tests/Server.Tests`: ``a file step Error after a stored event still returns Ok``
-  - `tests/Server.Tests`: ``a post does not wait on the projection write``
   - `tests/Server.Tests`: ``a replayed node keeps its event time``
   - `tests/Server.Tests`: ``DbAgent reload preserves node updateTime from projection``
 [x] All executed tests pass.

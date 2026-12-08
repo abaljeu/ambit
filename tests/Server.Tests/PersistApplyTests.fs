@@ -786,49 +786,6 @@ let ``a file step Error after a stored event still returns Ok`` () =
             CoreMailboxApi.dispose host
     }
 
-[<Fact>]
-let ``a post does not wait on the projection write`` () =
-    task {
-        let connStr = requireDbConnStr ()
-        do! resetTestDatabase connStr
-        let entered =
-            TaskCompletionSource<unit>(
-                TaskCreationOptions.RunContinuationsAsynchronously)
-        let release =
-            TaskCompletionSource<unit>(
-                TaskCreationOptions.RunContinuationsAsynchronously)
-        let agent = DbAgent.create connStr
-        DbAgent.holdProjection agent (fun () ->
-            entered.TrySetResult() |> ignore
-            release.Task.Wait())
-        let host = admittedHostDb agent
-        try
-            let childId, ops = addRootChild "projection-after-reply"
-            let! revisionBefore = projectionRevision connStr
-            let posting =
-                postBody host "Create" (EventBody.Change ops)
-            do! entered.Task
-            Assert.True(
-                posting.IsCompleted,
-                "post returns before the projection write")
-            let stored = requireOk "post" posting.Result
-            let! revisionHeld = projectionRevision connStr
-            Assert.Equal(revisionBefore, revisionHeld)
-            Assert.Equal("Create", stored.commandName)
-            release.TrySetResult() |> ignore
-            let! after = stateOf host
-            let! revision = projectionRevision connStr
-            let! storedNode = nodeStored connStr childId
-            Assert.Equal(
-                "projection-after-reply",
-                after.graph.nodes.[childId].text)
-            Assert.Equal(Some(EventId.value stored.id), revision)
-            Assert.Equal(1, storedNode)
-        finally
-            release.TrySetResult() |> ignore
-            CoreMailboxApi.dispose host
-    }
-
 let private dbTime (value: obj) =
     match value with
     | :? DateTime as time -> NodeUpdateTime.toDbPrecision time

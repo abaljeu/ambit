@@ -29,7 +29,6 @@ The posted Change is one row. Persist notices are other rows. Those notices are 
 - ``a failed projection after a stored event advances the graph and the next edit writes both projections`` in `tests/Server.Tests/PersistApplyTests.fs`
 - ``a store Error before the append leaves nothing for the next edit to write`` in `tests/Server.Tests/PersistApplyTests.fs`
 - ``a file step Error after a stored event still returns Ok`` in `tests/Server.Tests/PersistApplyTests.fs`
-- ``a post does not wait on the projection write`` in `tests/Server.Tests/PersistApplyTests.fs`
 
 ``a posted Change keeps the projection revision on the stored event id`` counts Change rows. The count rises by one. Notice rows from the file step stay out of that count.
 
@@ -37,7 +36,10 @@ The posted Change is one row. Persist notices are other rows. Those notices are 
 
 ``a file step Error after a stored event still returns Ok`` makes the Notice append return Error. The post returns Ok with the stored Change.
 
-``a post does not wait on the projection write`` holds `DbAgent.holdProjection`, posts a Change, and reads Ok with the stored event while `graph.revision` is still the pre-post value. After the hold releases, the projection revision is the stored event id.
+Alan accepted the inspection of the post path on 2026-12-08. The post returns after the event store. The graph write runs on a later mailbox turn. The ticket keeps that order. `tests/Server.Tests/PersistApplyTests.fs` has no timing assert on that return. `DbAgent.holdProjection` stays. These tests call it:
+
+- ``a replayed node keeps its event time``
+- ``DbAgent reload preserves node updateTime from projection``
 
 ``db bootstrap duplicate returns stored Change and rejects no-op`` in `tests/Server.Tests/DatabaseProjectionContractTests.fs` reads `graph.xmin` after `CoreMailboxApi.graphAtEvent`. That call waits until the queued projection has committed.
 
@@ -63,8 +65,6 @@ These readers select `recorded_at` onto `Database.EventRow`:
 
 ## Check
 
-`scripts/agent-test.sh --filter` for `PersistApplyTests`, `DbAgentTests`, `DbAgentStartupLogTests`, and `DatabaseProjectionContractTests` passed 53, failed 0, skipped 0.
-
-`scripts/agent-test.sh --filter` for ``rebuildFromDocumentFiles aligns DB with on-disk document``, ``a post does not wait on the projection write``, ``a file step Error after a stored event still returns Ok``, `PersistRequestStackTests`, and `PersistThreadTests` passed 13, failed 0, skipped 0.
+`scripts/agent-test.sh --filter FullyQualifiedName~PersistApplyTests server` passed 15, failed 0, skipped 0.
 
 Check: pass
