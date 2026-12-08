@@ -99,7 +99,7 @@ The step sequence is in [CONTEXT](CONTEXT.md). Directory reconcile is in code. S
 
 22. **Add Notice**
     1. [x] **Parse thread** — On finish the parse thread adds Notice NodeParsed through the private function. It does not edit the graph axes.
-    2. [x] **Persist thread** — On finish the persist thread adds Notice SnapshotDone through the private function. It does not edit the graph axes. This Project does not design the persist write body.
+    2. [x] **Persist thread** — On finish the persist thread adds Notice NodePersisted through the private function. It does not edit the graph axes. This Project does not design the persist write body.
     3. [x] **Core loop** — The mailbox has one queue. A private function adds Notice. The queue puller in [Core mailbox load](../../src/Server/Core/CoreMailboxLoad.fs) hands `CoreQueue.Notice` to `applyNotice`. NodeParsed sets Parsed only through `GraphMutate.setParseState`. PersistState stays unchanged. SnapshotDone sets Persisted only through `GraphMutate.setPersistState`.
     4. [x] **Not an Op** — Notice is not an Op. `Op.SetPersistState` is not a writer. `Op.SetDocumentState` is not the writer of the parsed axis. `CoreMailbox.postEvents` and `CoreMailbox.postGraphOnly` do not carry Notice.
     5. [x] **Type home** — [core-refinement architecture](../core-refinement/arch.md) §10 Core loop.
