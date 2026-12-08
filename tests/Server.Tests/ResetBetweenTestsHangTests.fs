@@ -83,3 +83,31 @@ let ``reset between tests names the test when a join hits its bound`` () =
     finally
         release.Set()
         blocked.Join() |> ignore
+
+/// The first await returns from the test method.
+/// The timeout still names this test.
+[<Fact>]
+let ``reset between tests names the test after the test method returns`` () =
+    task {
+        let release = new ManualResetEventSlim(false)
+        let blocked = Thread(fun () -> release.Wait() |> ignore)
+        blocked.IsBackground <- true
+        blocked.Start()
+        ServerRunRegistry.registerParseJoin (fun () -> blocked.Join())
+        try
+            do! System.Threading.Tasks.Task.Yield()
+            let message =
+                try
+                    ServerRunRegistry.stopAll ()
+                    ""
+                with ex ->
+                    ex.ToString()
+            let expected =
+                "reset between tests timed out in '"
+                + "reset between tests names the test after the test method returns"
+                + "' while waiting for parse join"
+            Assert.Contains(expected, message)
+        finally
+            release.Set()
+            blocked.Join() |> ignore
+    }

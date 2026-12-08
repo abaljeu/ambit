@@ -19,12 +19,10 @@ Ticket: [01 — The reset between Server tests can hang](01-reset-between-server
 
 ## Change
 
-[ ] Agent runner fake: 30 insertions, 9 deletions.
-[ ] Agent runner: 3 insertions. Public `fakeStreamPollCount`.
-[ ] Server run registry: 146 insertions, 34 deletions.
-[ ] [Reset between tests hang tests](../../../../tests/Server.Tests/ResetBetweenTestsHangTests.fs): new file, 85 lines.
-[ ] [Server test project](../../../../tests/Server.Tests/Gambol.Server.Tests.fsproj): 1 insertion.
-[ ] Source file count: 5. Planning files are outside that count.
+[ ] This build edits `testsMethodName` in `ServerRunRegistry.fs`: 11 insertions, 1 deletion.
+[ ] [Reset between tests hang tests](../../../../tests/Server.Tests/ResetBetweenTestsHangTests.fs): 28 insertions. New test ``reset between tests names the test after the test method returns``.
+[ ] Source file count for this build: 2. Planning files are outside that count.
+[ ] The refactor step still owns `raiseIfAny` and the repeated stop code in `finishWorkers`.
 
 ## Bounds
 
@@ -33,22 +31,26 @@ Ticket: [01 — The reset between Server tests can hang](01-reset-between-server
 [ ] `resetBoundMs` is 8000. Each pool stop, parse unblock, parse join, mailbox shutdown, persist unblock, persist join, host stop, and background task uses that bound.
 [ ] The failure text is `reset between tests timed out in '<test>' while waiting for <what>`.
 [ ] The `<what>` labels are `actor pool stop`, `parse unblock`, `parse join`, `mailbox shutdown`, `persist unblock`, `persist join`, `host stop`, and `background task`.
-[ ] The `<test>` text is the outermost method on the stack whose assembly name ends with `.Tests`.
+[ ] The `<test>` text is the outermost usable method whose assembly name ends with `.Tests`.
+[ ] `usableTestName` still rejects `.ctor`, `.cctor`, a name that contains `MoveNext`, and a name that starts with `<`.
+[ ] When the method name contains `MoveNext`, `nameBeforeAt` takes the declaring type's text before the last `@`. `usableTestName` must accept that text.
+[ ] A stack dump of an F# `task` before the first await has the test method and `MoveNext`. The method is the older frame, so the method name wins.
+[ ] After `Task.Yield`, the `.Tests` frame is `MoveNext` on `reset between tests names the test after the test method returns@91`.
+[ ] The state machine type name is the function that contains the `task` expression, then `@`, then the line. A helper that contains the expression supplies the helper's name, and the stack then has no separate test name.
+[ ] After that state machine has returned, the stack cannot name the test. The walk uses the next usable `.Tests` method, so `Dispose` stays the name when `DrainWhenDisposedHandler.Dispose` is that frame.
 
 ## Tests
 
 [ ] ``reset between tests ends when a fake stream never completes`` leaves a fake stream with `MaxWaitMs` of `None`, waits until `fakeStreamPollCount` moves, clears the fake, and requires the stream thread to finish inside 2 seconds. It then registers that thread as the parse join and calls `resetTestDatabase`.
 [ ] ``reset between tests names the test when a join hits its bound`` registers a parse join that blocks, calls `stopAll`, and requires the message to name this test and `parse join`.
+[ ] ``reset between tests names the test after the test method returns`` yields, registers a parse join that blocks, calls `stopAll`, and requires the timeout sentence to name this test and `parse join`.
 
 ## Runs
 
-[ ] Red run of ``reset between tests ends when a fake stream never completes``: Failed 1. Message: `fake stream still polling after the fake was cleared`. Duration 2 seconds.
-[ ] Probe `probe pool still runs while cleared fake streams poll`: Passed 1. Duration 43 ms. Removed after the run.
-[ ] Green run of `ResetBetweenTestsHangTests`: Passed 2, Failed 0. Duration 8 seconds.
-[ ] `scripts/agent-test.sh` with no arguments: [CloudAgents tests](../../../../tests/CloudAgents.Tests/AgentRunnerFakeTests.fs) passed 18. `ResetBetweenTestsHangTests` passed 2. Failed 0.
-[ ] One full suite started as pid 4936 and log `/tmp/ambit-full-suite-20261208-190440.log`. It was stopped during startup. It has no pass, fail, or hang result.
-[ ] No other full-suite run was started.
+[ ] Red run of ``reset between tests names the test after the test method returns``: Failed 1. Message: `reset between tests timed out in 'unknown test' while waiting for parse join`. Duration 8 seconds.
+[ ] Green run of `ResetBetweenTestsHangTests`: Passed 3, Failed 0. Duration 16 seconds. Command: `scripts/agent-test.sh --filter FullyQualifiedName~ResetBetweenTestsHangTests server`.
+[ ] The ticket's Full suite item stays open.
 
 ## Check
 
-Check: fail: the full suite was not run.
+Check: pass

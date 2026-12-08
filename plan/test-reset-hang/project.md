@@ -8,6 +8,7 @@ Updated: 2026-12-08
 
 - 2026-12-08 — Opened with [01 — The reset between Server tests can hang](issues/01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md), Status `build`.
 - 2026-12-08 — 01 — The reset between Server tests can hang, Status `review`. The build recorded the cause. The full suite item stays open.
+- 2026-12-08 — 01 — The reset between Server tests can hang, Status `review`. The timeout names the test after the test method returns. The full suite item stays open.
 
 ## Tickets
 

@@ -95,13 +95,23 @@ module internal ServerRunRegistry =
         && not (name.Contains "MoveNext")
         && not (name.StartsWith "<")
 
+    /// F# task state machine: ``method name@line``.
+    let private nameBeforeAt (raw: string) =
+        match raw.LastIndexOf '@' with
+        | index when index > 0 -> Some(raw.Substring(0, index))
+        | _ -> None
+
     let private testsMethodName (method: MethodBase) =
         match method.DeclaringType with
         | null -> None
         | declared ->
             match declared.Assembly.GetName().Name with
             | null -> None
-            | name when name.EndsWith ".Tests" -> Some method.Name
+            | name when name.EndsWith ".Tests" ->
+                if method.Name.Contains "MoveNext" then
+                    nameBeforeAt declared.Name
+                else
+                    Some method.Name
             | _ -> None
 
     let private resettingTestName () =
