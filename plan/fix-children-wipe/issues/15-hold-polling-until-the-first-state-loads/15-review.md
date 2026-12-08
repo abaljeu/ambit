@@ -6,7 +6,7 @@ Ticket: [[15-hold-polling-until-the-first-state-loads-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is pull request [15: Hold polling until the first state loads](https://github.com/abaljeu/ambit/pull/701). The head is [15: Record the update dispatch refactor](https://github.com/abaljeu/ambit/commit/157a8db19a884d2050952468f51b53af108702b7). The dispatch commit is [15: Flatten update into one call per message](https://github.com/abaljeu/ambit/commit/9deda4a01ca6baf410a90d3795f74b092c2b2f05). The merge base with `origin/staging` is `324e02a0`.
+The range is pull request [15: Hold polling until the first state loads](https://github.com/abaljeu/ambit/pull/701). This review scores the dispatch refactor. The dispatch commit is [15: Flatten update into one call per message](https://github.com/abaljeu/ambit/commit/9deda4a01ca6baf410a90d3795f74b092c2b2f05). The record commit is [15: Record the update dispatch refactor](https://github.com/abaljeu/ambit/commit/157a8db19a884d2050952468f51b53af108702b7). [15: Document the hold until the first GraphAtEvent](https://github.com/abaljeu/ambit/commit/2d4527b9d8f6d60ea748ff45739a91d47dd3c6ce) documents that hold in `doc/current/browser.md`. The merge base with `origin/staging` is `324e02a0`.
 
 ## 1. Standards
 
