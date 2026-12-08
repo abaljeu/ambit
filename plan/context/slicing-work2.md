@@ -10,6 +10,6 @@ Follow [[plan/context/slicing-work.md]], with three changes:
 
 The handback is the ticket folder that agent made. When that ticket is created, update [Projects overview](../index.md) following [Project work](project-work.md).
 
-## Stop before it gets big
+## Keep each ticket small
 
-Count the distinct source files the Project's tickets will change. Planning files do not count: ticket files, `CONTEXT.md` files, and reports. Before a ticket would take that count past about 30 source files, stop. Write no more tickets. Report to Alan the count so far and the change that spreads across the most tickets, and wait.
+Each ticket changes at most about 10 distinct source files. Planning files do not count: ticket files, `CONTEXT.md` files, and reports. When a slice would change more, split it into smaller slices before writing its ticket. When it cannot be split, stop, report to Alan the slice and its file count, and wait. There is no limit on the Project as a whole.
