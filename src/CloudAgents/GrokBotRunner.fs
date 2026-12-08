@@ -19,6 +19,9 @@ module GrokBotRunner =
 
     let fakeCancelCount () = GrokBotFake.fakeCancelCount ()
 
+    /// How many times the fake stream has polled for stored events.
+    let fakeStreamPollCount () = GrokBotFake.fakeStreamPollCount ()
+
     let wake (args: GrokBotWakeArgs) : Result<unit, AgentError> =
         match GrokBotFake.statusHandler () with
         | Some f -> GrokBotFake.wakeFake f args
