@@ -8,6 +8,13 @@ open Xunit
 open Gambol.Server
 open Gambol.Server.Tests.TestBackend
 
+let private seedPriorRunLine () =
+    let dataDir = newTempDir ()
+    let logPath = ErrorLog.logPath dataDir
+    Directory.CreateDirectory(Path.GetDirectoryName logPath) |> ignore
+    File.WriteAllText(logPath, "2026-01-01T00:00:00.0000000Z PRIOR-RUN before restart\n")
+    dataDir, logPath
+
 [<Fact>]
 let ``append writes one timestamped line`` () =
     let dataDir = newTempDir ()
@@ -31,10 +38,7 @@ let ``append is append-only: a later call keeps the earlier line`` () =
 let ``append never truncates content written before this process started`` () =
     // Simulates a restart: content from a prior run already sits in the file
     // before this process's first `ErrorLog.append` call.
-    let dataDir = newTempDir ()
-    let logPath = ErrorLog.logPath dataDir
-    Directory.CreateDirectory(Path.GetDirectoryName logPath) |> ignore
-    File.WriteAllText(logPath, "2026-01-01T00:00:00.0000000Z PRIOR-RUN before restart\n")
+    let dataDir, logPath = seedPriorRunLine ()
 
     ErrorLog.append dataDir "AFTER-RESTART" "after restart"
 
@@ -80,10 +84,7 @@ let ``appendProcessStart writes START with the program version`` () =
 
 [<Fact>]
 let ``appendProcessStart keeps a prior errors.log line`` () =
-    let dataDir = newTempDir ()
-    let logPath = ErrorLog.logPath dataDir
-    Directory.CreateDirectory(Path.GetDirectoryName logPath) |> ignore
-    File.WriteAllText(logPath, "2026-01-01T00:00:00.0000000Z PRIOR-RUN before restart\n")
+    let dataDir, logPath = seedPriorRunLine ()
 
     ErrorLog.appendProcessStart dataDir "abc1234"
 
