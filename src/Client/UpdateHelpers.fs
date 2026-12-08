@@ -50,6 +50,10 @@ let jsonMutatingPostHeaders () : obj =
 let currentWant (model: VM) : NodeId list =
     Want.compose model.graph model.siteMap model.zoomRoot
 
+/// True after StateLoaded has installed a GraphAtEvent.
+let graphAtEventLoaded (model: VM) : bool =
+    model.syncInfo.hasGraphAtEvent
+
 let currentPollRequest (eventId: EventId) (model: VM) : PollRequest =
     { eventId = eventId
       want = currentWant model }

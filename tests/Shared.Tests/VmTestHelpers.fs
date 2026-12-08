@@ -26,7 +26,7 @@ let emptyModel (graph: Graph) : VM =
       workspaceRemotes = Map.empty
       workspaceSyncFacts = Map.empty
       pendingAutoDownloads = []
-      syncInfo = SyncInfo.initial
+      syncInfo = { SyncInfo.initial with hasGraphAtEvent = true }
       lastCmdResult = None }
 
 /// VM scoped to viewRoot as the display root (siteMap built from viewRoot).
@@ -52,5 +52,11 @@ let emptyModelAt (graph: Graph) (viewRoot: NodeId) : VM =
       workspaceRemotes = Map.empty
       workspaceSyncFacts = Map.empty
       pendingAutoDownloads = []
-      syncInfo = SyncInfo.initial
+      syncInfo = { SyncInfo.initial with hasGraphAtEvent = true }
       lastCmdResult = None }
+
+/// Boot VM before the first GraphAtEvent. `syncInfo` is `SyncInfo.initial`.
+let beforeFirstState (graph: Graph) : VM =
+    { emptyModel graph with
+        syncInfo = SyncInfo.initial
+        eventId = EventId.zero }

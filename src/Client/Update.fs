@@ -17,7 +17,6 @@ let currentFile = UpdateHelpers.currentFile
 // ---------------------------------------------------------------------------
 // update : Msg -> VM -> VM * Effect list
 // ---------------------------------------------------------------------------
-let firstGraphChild = ViewModel.firstGraphChild
 
 let private rejectPending detail (model: VM) : VM * Effect list =
     let err = Some (CmdLastResult.Error (None, detail))
@@ -275,7 +274,7 @@ let update (msg: Msg) (model: VM) : VM * Effect list =
 
     | SysMsg (StateLoaded response) ->
         let graph = response.graph
-        let zoomRoot = firstGraphChild graph
+        let zoomRoot = ViewModel.firstGraphChild graph
         let siteMap, nextId =
             ViewModel.buildSiteMapFrom graph zoomRoot (Sid 0)
         { graph = graph
@@ -300,6 +299,7 @@ let update (msg: Msg) (model: VM) : VM * Effect list =
           syncInfo =
             SyncInfo.initial
             |> SyncInfo.withServerReady response.isReady
+            |> SyncInfo.withGraphAtEvent true
           lastCmdResult = None }, []
 
     | AckSyncRisk ->
@@ -369,11 +369,14 @@ let update (msg: Msg) (model: VM) : VM * Effect list =
         { model' with workspaceRoots = rootsByLabel }, []
 
     | SysMsg PollTick ->
-        let si, effects =
-            SyncPlanner.tryStartPoll
-                (model.eventId)
-                model.syncInfo
-        { model with syncInfo = si }, effects
+        if graphAtEventLoaded model then
+            let si, effects =
+                SyncPlanner.tryStartPoll
+                    (model.eventId)
+                    model.syncInfo
+            { model with syncInfo = si }, effects
+        else
+            model, []
 
     | SysMsg AutoDownloadTick ->
         UpdateWorkspaceDownload.runAutoDownloadTick model

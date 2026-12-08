@@ -264,3 +264,28 @@ let ``a foreign Change during a Poll stays DataOutdated`` () =
     Assert.Equal(DataOutdated, next.syncInfo.syncState)
     Assert.False(submitsBatch effects)
     Assert.Equal(EventId.zero, next.eventId)
+
+[<Fact>]
+let ``visibility resume before StateLoaded emits no PollServer`` () =
+    let boot = VmTestHelpers.beforeFirstState (Graph.create ())
+    let held, heldEffects = Update.update (SysMsg PollTick) boot
+    Assert.Empty(heldEffects)
+    Assert.Same(boot, held)
+    Assert.Equal(Idle, held.syncInfo.syncState)
+
+    let pollAfterLoad (eventId: EventId) =
+        let response =
+            { graph = Graph.create ()
+              eventId = eventId
+              isReady = false
+              seedLiveFocusIds = Set.empty }
+        let loaded, _ =
+            Update.update (SysMsg (StateLoaded response)) boot
+        let _, effects = Update.update (SysMsg PollTick) loaded
+        match effects with
+        | [ PollServer id ] -> Assert.Equal(eventId, id)
+        | other ->
+            Assert.Fail($"expected one PollServer, got {other}")
+
+    pollAfterLoad (EventIdFixtures.storedId 7)
+    pollAfterLoad EventId.zero
