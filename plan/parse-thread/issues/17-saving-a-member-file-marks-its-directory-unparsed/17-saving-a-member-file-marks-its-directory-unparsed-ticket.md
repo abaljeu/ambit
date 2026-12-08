@@ -12,6 +12,13 @@ Residency and parse status are two distinct fields on a Directory Node. Residenc
 
 The defect is that saving a child incorrectly writes or flips the parent Directory's parse status. A Save of a member file must not touch the parent Directory's parse status at all. Residency only if anything, and even that is questionable. A Directory's parse status changes only through an explicit parse or Load of that Directory. Making a Directory Parsed merely because its members are listed is not this ticket.
 
+Alan's decision on the two Save cases:
+
+- **Update to an existing file** — The Directory does not change, so the Save has no reason to mark it Unparsed.
+- **New file** — Saving a new file is a persist operation, and it changes the Directory. Persist operations still do not mark anything Unparsed.
+- **General rule** — Persist operations do not mark anything Unparsed. Only an explicit parse or Load of the Directory changes its parse status.
+- **Pulled-file mark** — The Save path is a persist operation, so it is exempt from the containing-Directory mark in [Parse thread architecture](../../arch.md) story path 18 item 6. That mark stays for a git Load pull.
+
 That a Load of the Directory did not clear the marker is consistent with Unparsed already being stored. Load marks its subject Unparsed at the entry point ([15 — Load marks its subject Unparsed at the entry point](../15-load-marks-its-subject-unparsed-at-the-entry-point.md)), so a Load does not by itself restore Parsed. [131 — Reconcile parent drops its SetDocumentState](../../../core-refinement/issues/131-reconcile-parent-drops-setdocumentstate.md) is context: after stubs attach, a container Directory that was marked Unparsed is left without `Notice.NodeParsed`.
 
 ## Current state
