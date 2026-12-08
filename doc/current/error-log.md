@@ -53,6 +53,7 @@ The Server appends timestamped lines to `<dataDir>/SYSTEM/errors.log`.
 [x] The `Ok` arm of `RouteRegistration.registerPersistenceAndRoutes` calls that function when composition throws.
 [x] `registerStartupError` receives that same string.
 [x] `START`: one line when the data directory resolves, and the detail is `BuildInfo.programVersion`.
+[x] Published program version: the git commit [Deploy](scripts/_deploy.sh) stamps at publish.
 
 ## Stderr
 
