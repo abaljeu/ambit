@@ -44,6 +44,17 @@ type GrokBotOneshotTests() =
         { Seed = []
           OnEvent = fun seen ev -> ev :: seen }
 
+    let waitUntilPolled baseline remainingMs =
+        let rec spin left =
+            if GrokBotRunner.fakeStreamPollCount () > baseline then
+                true
+            elif left <= 0 then
+                false
+            else
+                Thread.Sleep 10
+                spin (left - 10)
+        spin remainingMs
+
     let clearFake () =
         let deadline = DateTime.UtcNow.AddSeconds 2.0
         let rec spin () =
@@ -355,3 +366,32 @@ type GrokBotOneshotTests() =
             with
             | Error err -> Assert.Fail($"wake: {err}")
             | Ok() -> assertCancelledMidStream "sess-c")
+
+    [<Fact>]
+    member _.``cleared fake stream with no result ends cancelled``() =
+        Assert.True(
+            GrokBotRunner.setFake (Some (fun _ ->
+                Finished(sampleResult "unused"))))
+        let baseline = GrokBotRunner.fakeStreamPollCount ()
+        let seen = ref "none"
+        let worker =
+            Thread(fun () ->
+                GrokBotRunner.streamUntilComplete
+                    { streamArgs "sess-clear" with
+                        MaxWaitMs = None }
+                    { Seed = ()
+                      OnEvent = fun () _ -> () }
+                |> recordCancelOutcome seen)
+        worker.IsBackground <- true
+        worker.Start()
+        try
+            Assert.True(
+                waitUntilPolled baseline 2000,
+                "fake stream did not poll")
+            Assert.True(GrokBotRunner.setFake None)
+            Assert.True(
+                worker.Join 500,
+                "fake stream still polling after the fake was cleared")
+            Assert.Equal("cancelled", !seen)
+        finally
+            GrokBotRunner.setFake None |> ignore

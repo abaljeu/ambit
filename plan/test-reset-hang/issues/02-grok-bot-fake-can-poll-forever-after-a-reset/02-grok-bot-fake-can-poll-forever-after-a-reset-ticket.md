@@ -1,6 +1,6 @@
 # 02 — The Grok Bot fake can poll forever after a reset
 
-**Status:** build
+**Status:** review
 **Type:** bug-fixing
 **Blocked by:** None — can start immediately
 
@@ -49,10 +49,10 @@ Not confirmed:
 
 Make both Grok Bot fake loops end when the fake is replaced or cleared, and make them unable to poll forever.
 
-1. [ ] **Generation** — Add a generation counter to [Grok Bot fake](../../../../src/CloudAgents/GrokBotFake.fs). A successful `trySet` or `trySetStream` raises it. Each of `waitUntil` and `streamFake` remembers the generation at its start and ends with `cancelledRun ()` when the generation differs.
-2. [ ] **Hard cap** — When `MaxWaitMs` is `None`, both loops use a cap of 2 seconds. When the cap passes, the loop returns `Error AgentError.Timeout`. A passed `Some` value stays that limit.
-3. [ ] **Test** — Add a targeted test that starts a fake Grok Bot stream with `MaxWaitMs = None` and no stored result, waits until the stream is polling, clears the fake with `GrokBotRunner.setFake None`, and requires the stream thread to end with the cancelled result well inside the 2-second cap, for example within 500 milliseconds, so that the cap alone cannot make the test pass. Show that the test fails before the fix and passes after it. A poll counter, like `fakeStreamPollCount` in ticket 01, is one way to know the stream is polling.
-4. [ ] **Existing tests** — Run the existing Grok Bot tests with a targeted filter and report the result. If the 2-second cap breaks a keep-open test that expects to listen longer, report it and do not raise the cap without Alan.
+1. [x] **Generation** — Add a generation counter to [Grok Bot fake](../../../../src/CloudAgents/GrokBotFake.fs). A successful `trySet` or `trySetStream` raises it. Each of `waitUntil` and `streamFake` remembers the generation at its start and ends with `cancelledRun ()` when the generation differs.
+2. [x] **Hard cap** — When `MaxWaitMs` is `None`, both loops use a cap of 2 seconds. When the cap passes, the loop returns `Error AgentError.Timeout`. A passed `Some` value stays that limit.
+3. [x] **Test** — Add a targeted test that starts a fake Grok Bot stream with `MaxWaitMs = None` and no stored result, waits until the stream is polling, clears the fake with `GrokBotRunner.setFake None`, and requires the stream thread to end with the cancelled result well inside the 2-second cap, for example within 500 milliseconds, so that the cap alone cannot make the test pass. Show that the test fails before the fix and passes after it. A poll counter, like `fakeStreamPollCount` in ticket 01, is one way to know the stream is polling.
+4. [x] **Existing tests** — Run the existing Grok Bot tests with a targeted filter and report the result. If the 2-second cap breaks a keep-open test that expects to listen longer, report it and do not raise the cap without Alan.
 
 ## Expected source files
 
