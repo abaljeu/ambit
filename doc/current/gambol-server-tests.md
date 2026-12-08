@@ -17,6 +17,10 @@ xUnit tests for [Gambol.Server](gambol-server.md).
 ## Interface
 
 [x] [Gambol.Server.Tests.fsproj](tests/Server.Tests/Gambol.Server.Tests.fsproj): xUnit
+[x] [Server test reset](../../src/Server/ServerTestReset.fs) `resetBetweenTests` returns `Result<unit, string list>`.
+[x] A wait that reaches 8000 ms returns `reset between tests timed out while waiting for` plus the wait name.
+[x] An error result skips the agent-cache clear and the stored-table clear.
+[x] `failOnResetBound` in [Test backend](../../tests/Server.Tests/TestBackend.fs) fails the test with those messages.
 
 ## Depends on
 
