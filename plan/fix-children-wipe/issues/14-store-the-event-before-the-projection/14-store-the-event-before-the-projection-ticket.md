@@ -1,5 +1,5 @@
 # 14 — Store the event before the projection
-**Status**: refactor
+**Status**: build
 One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 13 in [Fix children wipe](../../project.md), is the reason.
 
 Type: bug-fixing
@@ -47,7 +47,7 @@ Blockers: none
 3. [x] Change `DbAgent.commitPostChange` so `persistGraphProjection` runs only after that append succeeds. On append Error, `loaded.state` stays at the value from before this post, and the projection transaction does not commit.
 4. [x] Expand `tests/Server.Tests/PersistApplyTests.fs` with the two facts in Outputs. The event is appended once.
 5. [x] Change `DbAgent.commitPostChange` so that after the append succeeds, `loaded.state` takes the post-edit graph even when `persistGraphProjection` returns Error. The event is in the log, so the live graph and `graph.revision` follow it.
-6. [x] On a projection Error after a successful append, keep the stashed `PendingProjection` instead of clearing it. The next edit writes that pending projection before its own. If that write fails again, the next edit fails too; nothing retries on its own.
+6. [ ] On a projection Error after a successful append, keep the `PendingProjection`. The next edit writes that pending projection before its own. A projection write that fails again stays pending; nothing retries on its own.
 7. [x] Change `DbAgent.stashPendingProjection` to take the `PendingProjection` record instead of six positional arguments.
 8. [x] One post runs in this order inside one `applyEvent` call: run the effect, apply to the graph, store the event, store the graph.
   - `CoreMailboxAccess.applyEvent` in `src/Server/Core/CoreMsg.fs` takes the store step as an argument. `CoreEventDispatch.persist` passes `store` (`withConfirmedOps`, then `commit`).
@@ -57,6 +57,10 @@ Blockers: none
 9. [x] Remove the stash that carries a graph from `persist` to `appendEvent`. The only `PendingProjection` kept between posts is the one from step 6: its event is stored and its projection write failed.
 10. [x] `FileAgent`'s `applyEvent` calls the store step after its apply, in the same order. `CoreMailboxLoop.failedPersist` and the test handlers in `TestBackend.fs`, `PersistThreadTests.fs` and `CoreLoopNoticeTests.fs` take the new argument.
 11. [x] Add ``a store Error before the append leaves nothing for the next edit to write`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes `findSubmissionEvent` return Error on the first post, then posts a second Change and checks that the projection holds only the second Change.
+12. [ ] Once the event is stored, the post runs the file step (`markAcceptedSpecials`, `rememberWorkspaces`) whether or not the projection write succeeds. A changed File graph is flagged for persistence regardless of the database.
+13. [ ] A projection write failure is not an error. The post returns Ok with the stored event. This holds for the post's own projection and for the pending projection the next edit writes first. Only an Error before or during the event store fails the post.
+14. [ ] In ``a posted Change keeps the projection revision on the stored event id``, check that the `events` row count rose by exactly one, instead of filtering rows by the stored id.
+15. [ ] Extend ``a failed projection after a stored event advances the graph and the next edit writes both projections``: the first post returns Ok, and its File is flagged for persistence.
 
 ## Outputs
 
