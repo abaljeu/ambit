@@ -1,6 +1,6 @@
 # 01 — The reset between Server tests can hang
 
-**Status:** build
+**Status:** review
 **Type:** bug-fixing
 **Blocked by:** None — can start immediately
 
@@ -37,10 +37,10 @@ Candidate paths for the build to check, none confirmed:
 
 Make the reset between tests unable to wait forever, and record the cause.
 
-1. [ ] **Find the cause** — Confirm or refute the guess that a fake agent-runner stream from an earlier test sometimes never completes and the reset waits for it. Find the real cause and write it in `01-build.md`, including the chain from `resetBetweenTests` to `waitFakeStream`.
-2. [ ] **Fake stream ends** — Make a fake agent-runner stream always end, so it cannot poll forever after the fake is cleared or after its Actor is cancelled.
-3. [ ] **Reset is bounded** — Make every wait in the reset between tests bounded. When a bound is reached, the reset fails with a message that names the test and what it was waiting for.
-4. [ ] **Test** — Add a test that would have caught the hang. For example, a test leaves a fake stream that never completes, then runs the reset, and asserts that the reset finishes or fails loudly within a bound.
+1. [x] **Find the cause** — Confirm or refute the guess that a fake agent-runner stream from an earlier test sometimes never completes and the reset waits for it. Find the real cause and write it in `01-build.md`, including the chain from `resetBetweenTests` to `waitFakeStream`.
+2. [x] **Fake stream ends** — Make a fake agent-runner stream always end, so it cannot poll forever after the fake is cleared or after its Actor is cancelled.
+3. [x] **Reset is bounded** — Make every wait in the reset between tests bounded. When a bound is reached, the reset fails with a message that names the test and what it was waiting for.
+4. [x] **Test** — Add a test that would have caught the hang. For example, a test leaves a fake stream that never completes, then runs the reset, and asserts that the reset finishes or fails loudly within a bound.
 5. [ ] **Full suite** — Run the full Server test suite several times. Report how many runs finished and whether any run hung.
 
 ## See also
