@@ -193,7 +193,7 @@ module DbAgent =
     let private persistGraphProjection loaded (newState: GraphAtEvent) events =
         if String.IsNullOrWhiteSpace loaded.connectionString then
             Ok ()
-        elif List.isEmpty (Map.toList newState.graph.nodes) then
+        elif Map.isEmpty newState.graph.nodes then
             Ok ()
         else
             try
@@ -306,18 +306,20 @@ module DbAgent =
         =
         loaded.pendingProjection.Value <- Some pending
 
+    let private runProjection loaded (pending: PendingProjection) =
+        CoreMailboxEvents.runBounded
+            CoreMailboxEvents.ChangeProcessingTimeoutMs
+            (fun () ->
+                persistGraphProjection
+                    loaded
+                    pending.stateToStore
+                    pending.confirmations)
+
     let private publishStoredChange
         loaded
         (pending: PendingProjection)
         =
-        let persisted =
-            CoreMailboxEvents.runBounded
-                CoreMailboxEvents.ChangeProcessingTimeoutMs
-                (fun () ->
-                    persistGraphProjection
-                        loaded
-                        pending.stateToStore
-                        pending.confirmations)
+        let persisted = runProjection loaded pending
         loaded.state.Value <- pending.stateToStore
         match persisted with
         | Error err ->
@@ -353,43 +355,34 @@ module DbAgent =
 
     let private finishAppliedPostChange
         loaded
-        graphOnly
-        newState
-        confirmations
-        fresh
-        externalChanges
+        (pending: PendingProjection)
         store
         =
         let preGraph = loaded.state.Value.graph
-        match validatePostChange loaded graphOnly preGraph newState.graph with
+        match
+            validatePostChange
+                loaded
+                pending.graphOnly
+                preGraph
+                pending.stateToStore.graph
+        with
         | Error err -> Error err
         | Ok () ->
-            match persistLiveChange loaded graphOnly fresh with
-            | Error err -> Error err
-            | Ok () ->
-                storeThenPublish
+            match
+                persistLiveChange
                     loaded
-                    { graphOnly = graphOnly
-                      fresh = fresh
-                      stateToStore = newState
-                      confirmations = confirmations
-                      externalChanges = externalChanges }
-                    store
+                    pending.graphOnly
+                    pending.fresh
+            with
+            | Error err -> Error err
+            | Ok () -> storeThenPublish loaded pending store
 
     /// A failed projection stays pending. The next edit writes it first.
     let private writePendingProjection loaded =
         match loaded.pendingProjection.Value with
         | None -> Ok ()
         | Some pending ->
-            match
-                CoreMailboxEvents.runBounded
-                    CoreMailboxEvents.ChangeProcessingTimeoutMs
-                    (fun () ->
-                        persistGraphProjection
-                            loaded
-                            pending.stateToStore
-                            pending.confirmations)
-            with
+            match runProjection loaded pending with
             | Error err -> Error err
             | Ok () ->
                 clearPendingProjection loaded
@@ -404,32 +397,17 @@ module DbAgent =
         |> List.filter (fun event ->
             Set.contains event.submissionId submittedIds)
 
-    let private appliedPost
-        loaded
-        events
-        graphOnly
-        newState
-        confirmations
-        externalChanges
-        store
-        =
-        if newState.eventId = loaded.state.Value.eventId then
+    let private appliedPost loaded (pending: PendingProjection) store =
+        if pending.stateToStore.eventId = loaded.state.Value.eventId then
             let current =
                 accepted
                     loaded
                     loaded.state.Value.eventId
-                    confirmations
-                    externalChanges
+                    pending.confirmations
+                    pending.externalChanges
             store current |> Result.map (fun _ -> current)
         else
-            finishAppliedPostChange
-                loaded
-                graphOnly
-                newState
-                confirmations
-                (freshConfirmations events confirmations)
-                externalChanges
-                store
+            finishAppliedPostChange loaded pending store
 
     let private processPostEvents loaded (events: Ev list) graphOnly store =
         match writePendingProjection loaded with
@@ -447,11 +425,12 @@ module DbAgent =
                 | Ok (newState, confirmations, externalChanges) ->
                     appliedPost
                         loaded
-                        events
-                        graphOnly
-                        newState
-                        confirmations
-                        externalChanges
+                        { graphOnly = graphOnly
+                          fresh =
+                              freshConfirmations events confirmations
+                          stateToStore = newState
+                          confirmations = confirmations
+                          externalChanges = externalChanges }
                         store
 
     let private countDiffMark loaded nodeId =

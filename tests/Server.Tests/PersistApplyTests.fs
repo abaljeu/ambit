@@ -21,6 +21,16 @@ let private addRootChild text =
     [ Op.NewNode(childId, text)
       Op.Replace(Graph.rootId, [], [ ChildNode.owner childId ]) ]
 
+let private appendRootChild text (graph: Graph) =
+    let childId = NodeId.New()
+    let oldChildren = GraphChildren.get graph Graph.rootId
+    childId,
+    [ Op.NewNode(childId, text)
+      Op.Replace(
+          Graph.rootId,
+          oldChildren,
+          oldChildren @ [ ChildNode.owner childId ]) ]
+
 let private wireEvent submissionId ops : Ev =
     { id = EventIdFixtures.storedId 99
       submissionId = submissionId
@@ -684,16 +694,8 @@ let ``a failed projection after a stored event advances the graph and the next e
                 Assert.Equal(0, storedA)
                 let! writesAfterFail = projectionWrites connStr
                 Assert.Empty(writesAfterFail)
-                let childB = NodeId.New()
-                let oldChildren =
-                    GraphChildren.get afterFail.graph Graph.rootId
-                let opsB = [
-                    Op.NewNode(childB, "projection-two")
-                    Op.Replace(
-                        Graph.rootId,
-                        oldChildren,
-                        oldChildren @ [ ChildNode.owner childB ])
-                ]
+                let childB, opsB =
+                    appendRootChild "projection-two" afterFail.graph
                 let! second =
                     postBody host "Create" (EventBody.Change opsB)
                 let storedSecond = requireOk "second post" second
@@ -742,16 +744,8 @@ let ``a store Error before the append leaves nothing for the next edit to write`
             let! afterFail = stateOf host
             Assert.Equal(before.eventId, afterFail.eventId)
             Assert.False(afterFail.graph.nodes.ContainsKey childA)
-            let childB = NodeId.New()
-            let oldChildren =
-                GraphChildren.get afterFail.graph Graph.rootId
-            let opsB = [
-                Op.NewNode(childB, "lookup-two")
-                Op.Replace(
-                    Graph.rootId,
-                    oldChildren,
-                    oldChildren @ [ ChildNode.owner childB ])
-            ]
+            let childB, opsB =
+                appendRootChild "lookup-two" afterFail.graph
             let! second =
                 postBody host "Create" (EventBody.Change opsB)
             let storedSecond = requireOk "second post" second
