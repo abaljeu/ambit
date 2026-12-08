@@ -58,6 +58,8 @@ type CoreMailboxAccess = {
             -> bool
             -> (CoreChangesAccepted -> Result<Ev, string>)
             -> Result<Ev * CoreChangesAccepted, string>
+    /// One queued projection write. Ok leaves a failed write pending.
+    writeProjection: unit -> Result<unit, string>
     replaceGraph: Notice -> Graph -> unit
     noteDiffDone: NodeId -> unit
     noteParsed: NodeId -> unit

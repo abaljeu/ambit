@@ -212,6 +212,7 @@ let private applyPersisted
         findSubmissionEvent = fun _ -> Ok None
         appendEvent = fun _ -> Ok ()
         applyEvent = fun _ _ _ -> Error "unused"
+        writeProjection = fun () -> Ok ()
         replaceGraph =
             fun _ graph ->
                 graphAtEvent.Value <- { graphAtEvent.Value with graph = graph }

@@ -163,6 +163,7 @@ module FileAgent =
                 Ok ()
         applyEvent = fun event graphOnly store ->
             processPostEvents loaded [ event ] graphOnly store
+        writeProjection = fun () -> Ok ()
         replaceGraph = fun _notice graph ->
             loaded.state.Value <-
                 { loaded.state.Value with graph = graph }

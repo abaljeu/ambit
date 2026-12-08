@@ -9,6 +9,7 @@ open Gambol.Shared
 /// PostgreSQL-backed persist filling. Does not start a mailbox.
 type DbAgent = private {
     filling: PersistFilling
+    projectionHold: (unit -> unit) ref
 }
 
 [<RequireQualifiedAccess>]
@@ -40,6 +41,8 @@ module DbAgent =
         persistNode: string -> Graph -> NodeId -> Result<DateTime, string>
         stack: PersistRequest BlockingCollection option ref
         rememberQueue: PendingProjection list ref
+        projectionQueue: PendingProjection list ref
+        projectionHold: (unit -> unit) ref
     }
 
     let private loadReconciled (loaded: LoadedPersist) =
@@ -82,7 +85,9 @@ module DbAgent =
           liveSaveDataDir = liveSaveDataDir
           persistNode = persistNode
           stack = ref None
-          rememberQueue = ref [] }
+          rememberQueue = ref []
+          projectionQueue = ref []
+          projectionHold = ref (fun () -> ()) }
 
     let private trimDeletedIds loaded deletedIds =
         let deletedNodeIds = deletedIds |> List.map NodeId
@@ -308,6 +313,7 @@ module DbAgent =
         loaded.pendingProjection.Value <- Some pending
 
     let private runProjection loaded (pending: PendingProjection) =
+        loaded.projectionHold.Value ()
         CoreMailboxEvents.runBounded
             CoreMailboxEvents.ChangeProcessingTimeoutMs
             (fun () ->
@@ -351,24 +357,10 @@ module DbAgent =
             | None -> pending
         stashPendingProjection loaded kept
 
-    /// The event is stored. A projection failure still returns that event.
-    let private publishStoredChange
-        loaded
-        (pending: PendingProjection)
-        =
+    let private publishStoredChange loaded (pending: PendingProjection) =
         loaded.state.Value <- pending.stateToStore
         rememberFresh loaded pending
-        let failed =
-            match loaded.pendingProjection.Value with
-            | Some _ -> true
-            | None ->
-                match runProjection loaded pending with
-                | Error _ -> true
-                | Ok () -> false
-        if failed then
-            keepFailedProjection loaded pending
-        else
-            clearPendingProjection loaded
+        loaded.projectionQueue.Value <- loaded.projectionQueue.Value @ [ pending ]
         Ok(acceptedFor loaded pending)
 
     let private storeThenPublish loaded pending store =
@@ -402,15 +394,27 @@ module DbAgent =
             | Error err -> Error err
             | Ok () -> storeThenPublish loaded pending store
 
-    /// The next edit writes a failed projection first.
-    /// A second failure stays pending and is not a post error.
-    let private writePendingProjection loaded =
-        match loaded.pendingProjection.Value with
-        | None -> ()
-        | Some pending ->
+    let private writeQueuedProjection loaded =
+        let accept pending =
             match runProjection loaded pending with
-            | Error _ -> ()
-            | Ok () -> clearPendingProjection loaded
+            | Ok () -> true
+            | Error error ->
+                loaded.liveSaveDataDir
+                |> Option.iter (fun dir ->
+                    ErrorLog.append dir "PROJECTION-WRITE" error)
+                false
+        match loaded.projectionQueue.Value with
+        | next :: rest ->
+            loaded.projectionQueue.Value <- rest
+            let wroteOlder =
+                match loaded.pendingProjection.Value with
+                | None -> true
+                | Some older -> accept older
+            if wroteOlder then clearPendingProjection loaded
+            if not wroteOlder || not (accept next) then
+                keepFailedProjection loaded next
+            Ok ()
+        | [] -> Ok ()
 
     let private freshConfirmations (events: Ev list) confirmations =
         let submittedIds =
@@ -429,7 +433,6 @@ module DbAgent =
             finishAppliedPostChange loaded pending store
 
     let private processPostEvents loaded (events: Ev list) graphOnly store =
-        writePendingProjection loaded
         if events.IsEmpty then
             Error "changes must not be empty"
         else
@@ -580,6 +583,7 @@ module DbAgent =
         appendEvent = appendPersistedEvent loaded
         applyEvent = fun event graphOnly store ->
             processPostEvents loaded [ event ] graphOnly store
+        writeProjection = fun () -> writeQueuedProjection loaded
         replaceGraph = fun notice graph ->
             loaded.state.Value <-
                 { loaded.state.Value with graph = graph }
@@ -693,7 +697,8 @@ module DbAgent =
               dispose = stopPersist
               until = Some(startupPrelude loaded runStartupSweep)
               bindPersistFinished =
-                fun post -> loaded.persistFinished.Value <- Some post } }
+                fun post -> loaded.persistFinished.Value <- Some post }
+          projectionHold = loaded.projectionHold }
 
     let private liveStartupSweep
         (dataDir: string option)
@@ -790,3 +795,6 @@ module DbAgent =
 
     let internal persist (agent: DbAgent) : PersistFilling =
         agent.filling
+
+    let internal holdProjection (agent: DbAgent) (hold: unit -> unit) =
+        agent.projectionHold.Value <- hold

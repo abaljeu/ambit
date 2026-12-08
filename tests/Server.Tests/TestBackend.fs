@@ -211,6 +211,7 @@ let cannedHandlers
               match store accepted with
               | Error error -> Error error
               | Ok stored -> Ok(stored, accepted)
+      writeProjection = fun () -> Ok ()
       replaceGraph = fun _ _ -> ()
       noteDiffDone = ignore
       noteParsed = ignore

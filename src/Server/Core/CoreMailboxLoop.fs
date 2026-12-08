@@ -158,7 +158,10 @@ module internal CoreMailboxLoop =
                 schedule
         with
         | Error err -> reply.Reply(Error err)
-        | Ok (stored, _) -> reply.Reply(Ok stored.id)
+        | Ok (stored, _) ->
+            armFileStep context (fun () ->
+                context.persist.writeProjection ())
+            reply.Reply(Ok stored.id)
 
     let private replyEdit
         (context: MailboxContext)
@@ -423,6 +426,7 @@ module internal CoreMailboxLoop =
         findSubmissionEvent = persist.findSubmissionEvent
         appendEvent = fun _ -> Error error
         applyEvent = fun _ _ _ -> Error error
+        writeProjection = fun () -> Ok ()
         replaceGraph = persist.replaceGraph
         noteDiffDone = ignore
         noteParsed = persist.noteParsed
