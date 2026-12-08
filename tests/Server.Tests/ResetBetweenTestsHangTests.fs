@@ -1,5 +1,6 @@
 module Gambol.Server.Tests.ResetBetweenTestsHangTests
 
+open System
 open System.Threading
 open Xunit
 open Gambol.CloudAgents
@@ -62,24 +63,22 @@ let ``reset between tests ends when a fake stream never completes`` () =
 
 /// The reset's parse join used to call thread.Join with no timeout.
 [<Fact>]
-let ``reset between tests names the test when a join hits its bound`` () =
+let ``reset between tests names the wait when a join hits its bound`` () =
     let release = new ManualResetEventSlim(false)
     let blocked = Thread(fun () -> release.Wait() |> ignore)
     blocked.IsBackground <- true
     blocked.Start()
     ServerRunRegistry.registerParseJoin (fun () -> blocked.Join())
     try
-        let message =
-            try
-                ServerRunRegistry.stopAll ()
-                ""
-            with ex ->
-                ex.ToString()
-        Assert.Contains("reset between tests timed out", message)
-        Assert.Contains("parse join", message)
-        Assert.Contains(
-            "reset between tests names the test when a join hits its bound",
-            message)
+        match ServerRunRegistry.stopAll () with
+        | Ok () ->
+            Assert.Fail(
+                "reset finished while the parse join was blocked")
+        | Error messages ->
+            let message = String.concat "\n" messages
+            Assert.Contains(
+                "reset between tests timed out while waiting for parse join",
+                message)
     finally
         release.Set()
         blocked.Join() |> ignore
