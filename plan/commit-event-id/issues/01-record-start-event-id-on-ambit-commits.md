@@ -31,7 +31,7 @@ Blockers: none
 - [github-transport spec](../../github-transport/spec.md), especially Solution 11 (Save) and the Load commit-then-pull wording.
 - [29 — git Load commits before pull](../../github-transport/issues/29-git-load-commits-before-pull.md) — today a clean tree writes no commit. This ticket supersedes that clean-tree acceptance.
 - [HTTP contract](../../../doc/current/http-contract.md) — `POST /ambit/save` and the commit message, including the optional `X-Gambol-Client` hint.
-- [11 — Unlimited history on demand](../../done/fix-children-wipe/issues/11-unlimited-history-on-demand.md) — independent; do not change how older events are read.
+- [11 — Unlimited history on demand](../../fix-children-wipe/issues/11-unlimited-history-on-demand.md) — independent; do not change how older events are read.
 
 ## Do not load
 
