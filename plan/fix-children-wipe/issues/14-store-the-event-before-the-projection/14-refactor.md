@@ -8,7 +8,7 @@ Arch: [Unlimited event history architecture](../../arch.md)
 
 Review: [14 — Store the event before the projection](14-review.md)
 
-STOP: full suite still running; not the waitFakeStream hang.
+STOP: full suite stuck in PersistRequestStack.waitDeferred during dispose of ``postEvent returns the stored start when that start stops at once``. Not AgentRunnerFake.waitFakeStream.
 
 ## 1. Change
 
