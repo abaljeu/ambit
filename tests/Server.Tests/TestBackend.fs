@@ -5,6 +5,7 @@ open System.IO
 open System.Net.Http
 open System.Reflection
 open System.Threading.Tasks
+open Xunit
 open Microsoft.AspNetCore.Mvc.Testing
 open Microsoft.Extensions.Configuration
 open Npgsql
@@ -111,9 +112,19 @@ let requireDbConnStr () =
             "or DB_CONNECTION_STRING in appsettings.Development.json. " +
             "When using appsettings.Development.json, tests derive a sibling *_test database.")
 
+/// Fails this test when a reset wait reached its bound.
+let failOnResetBound (result: Result<unit, string list>) =
+    match result with
+    | Ok () -> ()
+    | Error messages ->
+        Assert.Fail(String.concat "\n" messages)
+
 /// Stops the previous server, waits for its threads, then clears the database.
 let resetTestDatabase (connStr: string) : Task<unit> =
-    ServerTestReset.resetBetweenTests connStr
+    task {
+        let! stopped = ServerTestReset.resetBetweenTests connStr
+        failOnResetBound stopped
+    }
 
 let private dbTime (value: obj) =
     match value with
@@ -341,7 +352,7 @@ type private DrainWhenDisposedHandler
     override _.Dispose(disposing) =
         if disposing then
             ignore host
-            ServerRunRegistry.drainBackground ()
+            failOnResetBound (ServerRunRegistry.drainBackground ())
         base.Dispose(disposing)
 
 let private invokerField name =
