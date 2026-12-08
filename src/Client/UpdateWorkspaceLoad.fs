@@ -177,7 +177,9 @@ let loadOpFor
     (prePick: LoadSavePrePick)
     (model: VM)
     : VM * Effect list =
-    if selectionSpansWorkspaces model then
+    if not (graphAtEventLoaded model) then
+        model, []
+    elif selectionSpansWorkspaces model then
         oneWorkspaceError model
     else
         let prePick = prePickForLoad prePick model

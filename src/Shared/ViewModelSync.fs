@@ -34,6 +34,8 @@ type SyncInfo =
       catchUp: CatchUpBaseline option
       isPollingActive: bool
       isServerReady: bool
+      /// True after StateLoaded installs the first GraphAtEvent.
+      hasGraphAtEvent: bool
       syncRiskAcknowledged: bool }
 
 [<RequireQualifiedAccess>]
@@ -45,6 +47,7 @@ module SyncInfo =
           catchUp = None
           isPollingActive = false
           isServerReady = false
+          hasGraphAtEvent = false
           syncRiskAcknowledged = false }
 
     let withPending (pending: Ev list) (si: SyncInfo) : SyncInfo =
@@ -58,6 +61,9 @@ module SyncInfo =
 
     let withServerReady ready (si: SyncInfo) : SyncInfo =
         { si with isServerReady = ready }
+
+    let withGraphAtEvent loaded (si: SyncInfo) : SyncInfo =
+        { si with hasGraphAtEvent = loaded }
 
     let withCatchUp catchUp (si: SyncInfo) : SyncInfo =
         { si with catchUp = catchUp }

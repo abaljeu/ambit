@@ -38,6 +38,29 @@ The Browser is the spoken name for Gambol.Client.
 [x] A Workspace node or a Directory node does nothing. A dot in the name is not an extension. A File node inside that Workspace or Directory still opens.
 [x] Any other node opens a link from the node text, then the first Child, in a new tab.
 
+## First GraphAtEvent
+
+[x] `SyncInfo.initial` in [View model sync](src/Shared/ViewModelSync.fs) sets `hasGraphAtEvent` false.
+[x] `stateLoaded` in [Update](src/Client/Update.fs) sets `eventId` from `response.eventId` and sets `hasGraphAtEvent` true through `SyncInfo.withGraphAtEvent`. The flag is true for event id `EventId.zero` and for `isReady` false.
+[x] `pollTick` calls `SyncPlanner.tryStartPoll` with `model.eventId` when [Update helpers](src/Client/UpdateHelpers.fs) `graphAtEventLoaded` is true.
+[x] [Update save](src/Client/UpdateSave.fs) `saveOpFor` reads `graphAtEventLoaded` first and sends Save when that flag is true.
+[x] Callers of `saveOpFor`:
+
+- Plain Save
+- git Save
+- desk Save
+
+[x] [Update workspace load](src/Client/UpdateWorkspaceLoad.fs) `loadOpFor` reads `graphAtEventLoaded` first and sends Load when that flag is true.
+[x] Callers of `loadOpFor`:
+
+- Plain Load
+- git Load
+- desk Load
+
+[x] `loadSaveCommandRequest` and `loadRequestFor` store `model.eventId` on the command.
+[x] [Program](src/Client/Program.fs) `initialModel` sets `eventId` to `EventId.zero` and `syncInfo` to `SyncInfo.initial`.
+[x] `finishPaint` dispatches `StateLoaded`, then calls `ensurePolling`, then `runBootPoll`. `runBootPoll` posts `model.eventId`.
+
 ## Explanation
 
 Learning F# is a core project goal. For this reason, the Browser is authored in F#.

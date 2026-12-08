@@ -171,6 +171,44 @@ let ``Command surface keeps Load and Save pre-picks``
         Assert.Equal(prePick, actual.prePick)
     | other -> Assert.Fail($"expected load/save request, got {other}")
 
+[<Fact>]
+let ``Save and Load before StateLoaded emit no load-save command`` () =
+    let boot = VmTestHelpers.beforeFirstState (Graph.create ())
+    let beforeLoad =
+        [ UpdateSave.saveOpFor LoadSavePrePick.Plain
+          UpdateSave.saveOpFor LoadSavePrePick.Git
+          UpdateSave.saveOpFor LoadSavePrePick.Desk
+          UpdateWorkspaceLoad.loadOpFor LoadSavePrePick.Plain
+          UpdateWorkspaceLoad.loadOpFor LoadSavePrePick.Git
+          UpdateWorkspaceLoad.loadOpFor LoadSavePrePick.Desk ]
+    for run in beforeLoad do
+        let next, effects = run boot
+        Assert.Same(boot, next)
+        Assert.Empty(effects)
+
+    let response =
+        { graph = Graph.create ()
+          eventId = EventIdFixtures.storedId 7
+          isReady = false
+          seedLiveFocusIds = Set.empty }
+    let loaded, _ =
+        Update.update (SysMsg (StateLoaded response)) boot
+    let commands (effects: Effect list) =
+        effects
+        |> List.choose (function
+            | SubmitLoadSaveCommand (request, _) -> Some request
+            | _ -> None)
+    let saveEffects = UpdateSave.saveOp loaded |> snd
+    let saveCommands = commands saveEffects
+    Assert.NotEmpty(saveCommands)
+    for request in saveCommands do
+        Assert.Equal(EventIdFixtures.storedId 7, request.start.eventId)
+    let loadEffects = UpdateWorkspaceLoad.loadOp loaded |> snd
+    let loadCommands = commands loadEffects
+    Assert.NotEmpty(loadCommands)
+    for request in loadCommands do
+        Assert.Equal(EventIdFixtures.storedId 7, request.start.eventId)
+
 let private applyOps graph ops =
     match
         ChangeValidation.applyOps

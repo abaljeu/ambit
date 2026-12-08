@@ -17,7 +17,6 @@ let currentFile = UpdateHelpers.currentFile
 // ---------------------------------------------------------------------------
 // update : Msg -> VM -> VM * Effect list
 // ---------------------------------------------------------------------------
-let firstGraphChild = ViewModel.firstGraphChild
 
 let private rejectPending detail (model: VM) : VM * Effect list =
     let err = Some (CmdLastResult.Error (None, detail))
@@ -246,347 +245,474 @@ let private applySubmitResponse
                   suffixOps = suffixOps
                   needsCatchUp = reconciliation.needsCatchUp }
 
-let update (msg: Msg) (model: VM) : VM * Effect list =
-    match msg with
-    | ApplyOp op -> op model
-
-    | NodeSearchQuery query ->
-        match model.mode with
-        | SearchDialog s when s.query <> query ->
-            Gambol.Client.SearchDialog.resetSearchResults ()
-            let next =
-                { model with
-                    mode =
-                        SearchDialog
-                            { s with
-                                query = query
-                                selectedIndex = 0
-                                serverHitIds = [] } }
-            next, [ ArmSearchQuietGap query ]
-        | _ -> model, []
-
-    | FileSearchQuery query ->
-        match model.mode with
-        | FileSearchDialog s when s.query <> query ->
-            Gambol.Client.FileSearchDialog.resetFileSearchResults ()
+let private updateNodeSearchQuery (query: string) (model: VM) : VM * Effect list =
+    match model.mode with
+    | SearchDialog s when s.query <> query ->
+        Gambol.Client.SearchDialog.resetSearchResults ()
+        let next =
             { model with
-                mode = FileSearchDialog { s with query = query; selectedIndex = 0 } }, []
-        | _ -> model, []
+                mode =
+                    SearchDialog
+                        { s with
+                            query = query
+                            selectedIndex = 0
+                            serverHitIds = [] } }
+        next, [ ArmSearchQuietGap query ]
+    | _ -> model, []
 
-    | SysMsg (StateLoaded response) ->
-        let graph = response.graph
-        let zoomRoot = firstGraphChild graph
-        let siteMap, nextId =
-            ViewModel.buildSiteMapFrom graph zoomRoot (Sid 0)
-        { graph = graph
-          eventId = response.eventId
-          history = ClientHistory.clear ()
-          actorLiveFocusIds = response.seedLiveFocusIds
-          selectedNodes = None
-          mode = Selecting
-          siteMap = siteMap
-          nextSiteId = nextId
-          zoomRoot = zoomRoot
-          zoomIngress = ViewModel.ownerPathIngress graph zoomRoot
-          clipboard = None
-          desktopCapabilities = model.desktopCapabilities
-          serverCapabilities = model.serverCapabilities
-          desktopFileIndicator = BlankFileIndicator
-          workspaceMappedLabels = model.workspaceMappedLabels
-          workspaceRoots = model.workspaceRoots
-          workspaceRemotes = model.workspaceRemotes
-          workspaceSyncFacts = model.workspaceSyncFacts
-          pendingAutoDownloads = []
-          syncInfo =
-            SyncInfo.initial
-            |> SyncInfo.withServerReady response.isReady
-          lastCmdResult = None }, []
+let private updateFileSearchQuery (query: string) (model: VM) : VM * Effect list =
+    match model.mode with
+    | FileSearchDialog s when s.query <> query ->
+        Gambol.Client.FileSearchDialog.resetFileSearchResults ()
+        { model with
+            mode =
+                FileSearchDialog { s with query = query; selectedIndex = 0 } },
+        []
+    | _ -> model, []
 
-    | AckSyncRisk ->
-        { model with syncInfo = { model.syncInfo with syncRiskAcknowledged = true } }, []
+let private stateLoaded (response: StateResponse) (model: VM) : VM * Effect list =
+    let graph = response.graph
+    let zoomRoot = ViewModel.firstGraphChild graph
+    let siteMap, nextId =
+        ViewModel.buildSiteMapFrom graph zoomRoot (Sid 0)
+    { graph = graph
+      eventId = response.eventId
+      history = ClientHistory.clear ()
+      actorLiveFocusIds = response.seedLiveFocusIds
+      selectedNodes = None
+      mode = Selecting
+      siteMap = siteMap
+      nextSiteId = nextId
+      zoomRoot = zoomRoot
+      zoomIngress = ViewModel.ownerPathIngress graph zoomRoot
+      clipboard = None
+      desktopCapabilities = model.desktopCapabilities
+      serverCapabilities = model.serverCapabilities
+      desktopFileIndicator = BlankFileIndicator
+      workspaceMappedLabels = model.workspaceMappedLabels
+      workspaceRoots = model.workspaceRoots
+      workspaceRemotes = model.workspaceRemotes
+      workspaceSyncFacts = model.workspaceSyncFacts
+      pendingAutoDownloads = []
+      syncInfo =
+        SyncInfo.initial
+        |> SyncInfo.withServerReady response.isReady
+        |> SyncInfo.withGraphAtEvent true
+      lastCmdResult = None }, []
 
-    | SysMsg (SubmitResponse (submitted, response)) ->
-        applySubmitResponse submitted response model
+let private ackSyncRisk (model: VM) : VM * Effect list =
+    { model with
+        syncInfo = { model.syncInfo with syncRiskAcknowledged = true } },
+    []
 
-    | SysMsg (SubmitRejected detail) ->
-        consoleLog (
-            "[Gambol sync] SubmitRejected modelRev=" + string model.eventId.Value
-            + " pending=" + string model.syncInfo.pending.Length
-            + " detail=" + detail)
-        rejectPending detail model
+let private submitRejected (detail: string) (model: VM) : VM * Effect list =
+    consoleLog (
+        "[Gambol sync] SubmitRejected modelRev="
+        + string model.eventId.Value
+        + " pending="
+        + string model.syncInfo.pending.Length
+        + " detail="
+        + detail)
+    rejectPending detail model
 
-    | SysMsg (SubmitNetworkError (baseEventId, events, kind)) ->
-        consoleLog (
-            "[Gambol sync] SubmitNetworkError modelRev=" + string model.eventId.Value
-            + " pending=" + string model.syncInfo.pending.Length
-            + " kind=" + string kind)
-        if model.syncInfo.pending.IsEmpty then model, []
-        else
-            let n =
-                match model.syncInfo.syncState with
-                | Sending n -> n
-                | WaitingToRetry (n, _, _) -> n
-                | _ -> 1
-            let delayMs = SyncRetry.retryDelayMs n kind
-            { model with
-                syncInfo =
-                    model.syncInfo
-                    |> SyncInfo.withSyncState (WaitingToRetry (n, baseEventId, events)) },
-            [ ScheduleRetry delayMs ]
+let private submitNetworkError
+    (baseEventId: EventId)
+    (events: Ev list)
+    (kind: SubmitNetworkErrorKind)
+    (model: VM)
+    : VM * Effect list =
+    consoleLog (
+        "[Gambol sync] SubmitNetworkError modelRev="
+        + string model.eventId.Value
+        + " pending="
+        + string model.syncInfo.pending.Length
+        + " kind="
+        + string kind)
+    if model.syncInfo.pending.IsEmpty then
+        model, []
+    else
+        let n =
+            match model.syncInfo.syncState with
+            | Sending n -> n
+            | WaitingToRetry (n, _, _) -> n
+            | _ -> 1
+        let delayMs = SyncRetry.retryDelayMs n kind
+        { model with
+            syncInfo =
+                model.syncInfo
+                |> SyncInfo.withSyncState
+                    (WaitingToRetry (n, baseEventId, events)) },
+        [ ScheduleRetry delayMs ]
 
-    | SysMsg (SetPollingActive active) ->
-        { model with syncInfo = { model.syncInfo with isPollingActive = active } }, []
+let private setPollingActive (active: bool) (model: VM) : VM * Effect list =
+    { model with
+        syncInfo = { model.syncInfo with isPollingActive = active } },
+    []
 
-    | SysMsg (DesktopCapabilitiesDetected capabilities) ->
-        let model' = { model with desktopCapabilities = capabilities }
-        if DesktopCapabilities.canWorkspaceSync capabilities then
-            model', [ RequestWorkspacePathSyncSnapshot ]
-        else
-            { model' with
-                workspaceMappedLabels = Set.empty
-                workspaceRoots = Map.empty
-                workspaceSyncFacts = Map.empty },
-            []
+let private desktopCapabilitiesDetected
+    (capabilities: DesktopCapabilities option)
+    (model: VM)
+    : VM * Effect list =
+    let model' = { model with desktopCapabilities = capabilities }
+    if DesktopCapabilities.canWorkspaceSync capabilities then
+        model', [ RequestWorkspacePathSyncSnapshot ]
+    else
+        { model' with
+            workspaceMappedLabels = Set.empty
+            workspaceRoots = Map.empty
+            workspaceSyncFacts = Map.empty },
+        []
 
-    | SysMsg (ServerCapabilitiesDetected capabilities) ->
-        { model with serverCapabilities = capabilities },
-        [ RequestWorkspaceRemotes ]
+let private serverCapabilitiesDetected
+    (capabilities: ServerCapabilities option)
+    (model: VM)
+    : VM * Effect list =
+    { model with serverCapabilities = capabilities },
+    [ RequestWorkspaceRemotes ]
 
-    | SysMsg (WorkspaceRemotesReceived remotes) ->
-        let normalized =
-            remotes
-            |> Map.toList
-            |> List.map (fun (label, tip) ->
-                label.Trim().ToLowerInvariant(), tip)
-            |> Map.ofList
-        { model with workspaceRemotes = normalized }, []
+let private workspaceRemotesReceived
+    (remotes: Map<string, WorkspaceRemoteTip>)
+    (model: VM)
+    : VM * Effect list =
+    let normalized =
+        remotes
+        |> Map.toList
+        |> List.map (fun (label, tip) ->
+            label.Trim().ToLowerInvariant(), tip)
+        |> Map.ofList
+    { model with workspaceRemotes = normalized }, []
 
-    | SysMsg (DesktopFileStatusReceived (nodeId, path, status, sourceModifiedUtc)) ->
-        applyDesktopFileStatus nodeId path status sourceModifiedUtc model, []
+let private desktopFileStatusReceived
+    (nodeId: NodeId)
+    (path: string)
+    (status: DesktopFileStatus)
+    (sourceModifiedUtc: System.DateTime option)
+    (model: VM)
+    : VM * Effect list =
+    applyDesktopFileStatus nodeId path status sourceModifiedUtc model, []
 
-    | SysMsg (WorkspacePathSyncSnapshotReceived (mappedLabels, factsByLabel, rootsByLabel)) ->
-        let model' = ViewModel.applyWorkspacePathSyncSnapshot mappedLabels factsByLabel model
-        { model' with workspaceRoots = rootsByLabel }, []
+let private workspacePathSyncSnapshotReceived
+    (mappedLabels: Set<string>)
+    (factsByLabel: Map<string, Map<string, WorkspaceSyncPathFact>>)
+    (rootsByLabel: Map<string, string>)
+    (model: VM)
+    : VM * Effect list =
+    let model' =
+        ViewModel.applyWorkspacePathSyncSnapshot mappedLabels factsByLabel model
+    { model' with workspaceRoots = rootsByLabel }, []
 
-    | SysMsg PollTick ->
+let private pollTick (model: VM) : VM * Effect list =
+    if graphAtEventLoaded model then
         let si, effects =
             SyncPlanner.tryStartPoll
                 (model.eventId)
                 model.syncInfo
         { model with syncInfo = si }, effects
+    else
+        model, []
 
-    | SysMsg AutoDownloadTick ->
-        UpdateWorkspaceDownload.runAutoDownloadTick model
-
-    | SysMsg (PollDone (stateOpt, syncResponse, readyOpt, responseEventId)) ->
-        let events = syncResponse.events
-        let readyModel =
-            match readyOpt with
-            | Some ready ->
-                { model with
-                    syncInfo =
-                        model.syncInfo
-                        |> SyncInfo.withServerReady ready }
-            | None -> model
-        // While Uploading or Loading: keep the busy indicator. Do not apply
-        // Poll tails during Loading.
-        let finishPoll (model, effects) =
-            match SyncLogic.persistFailedMessage events with
-            | None -> model, effects
-            | Some message ->
-                { model with
-                    lastCmdResult =
-                        Some (CmdLastResult.Error (None, message)) },
-                effects
-        finishPoll (
-        match readyModel.syncInfo.syncState with
-        | Loading ->
-            readyModel, []
-        | Uploading as busy ->
-            match stateOpt with
-            | Some DataOutdated
-                when not events.IsEmpty
-                    && not (isAutoSyncBlocked readyModel) ->
-                match
-                    SyncLogic.applySyncResponse
-                        syncResponse
-                        (clientSyncState readyModel)
-                with
-                | Error _ -> readyModel, []
-                | Ok newState ->
-                    let kept =
-                        withAppliedSync newState readyModel
-                        |> withActorCmdResult events
-                        |> withApplyDetail newState
-                        |> withSiteMap
-                        |> adjustModeAfterServerApply readyModel.graph
-                    { kept with
-                        syncInfo = SyncInfo.withSyncState busy kept.syncInfo }
-                    |> downloadPolledOps events syncResponse
-            | _ -> readyModel, []
-        | _ ->
-            let si = SyncInfo.withSyncState Idle readyModel.syncInfo
-            match readyModel.syncInfo.catchUp, events with
-            | Some baseline, _ :: _ ->
-                let serverRev =
-                    responseEventId
-                    |> Option.defaultValue baseline.eventId
-                match
-                    SyncLogic.consumeCatchUpPoll
-                        baseline
-                        events
-                        serverRev
-                        (clientSyncState readyModel)
-                with
-                | Error _ ->
-                    { readyModel with
-                        syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-                | Ok newState ->
-                    match
-                        SyncAnswer.apply syncResponse newState
-                    with
-                    | Error _ ->
-                        { readyModel with
-                            syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-                    | Ok answeredState ->
-                        consoleLog (
-                            "[Gambol sync] PollDone catchUp applied="
-                            + string events.Length
-                            + " newRev="
-                            + string answeredState.eventId.Value)
-                        let synced =
-                            withAppliedResult
-                                events
-                                answeredState
-                                (si |> SyncInfo.clearCatchUp)
-                                readyModel
-                            |> withSiteMap
-                            |> adjustModeAfterServerApply readyModel.graph
-                        downloadPolledOps events syncResponse synced
-            | Some _, [] ->
-                match
-                    SyncLogic.applySyncResponse
-                        syncResponse
-                        (clientSyncState readyModel)
-                with
-                | Error _ ->
-                    { readyModel with
-                        syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-                | Ok answeredState ->
-                    withAppliedResult
-                        []
-                        answeredState
-                        (si |> SyncInfo.clearCatchUp)
-                        readyModel
-                    |> withSiteMap
-                    |> fun next -> continueAutoWant syncResponse (next, [])
-            | _ ->
-                match stateOpt with
-                | None ->
-                    match
-                        SyncLogic.applySyncResponse
-                            syncResponse
-                            (clientSyncState readyModel)
-                    with
-                    | Error _ ->
-                        { readyModel with
-                            syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-                    | Ok answeredState ->
-                        withAppliedResult
-                            events answeredState si readyModel
-                        |> withSiteMap
-                        |> adjustModeAfterServerApply readyModel.graph
-                        |> downloadPolledOps events syncResponse
-                | Some CodeOutdated ->
-                    { readyModel with
-                        syncInfo = SyncInfo.withSyncState CodeOutdated si }, []
-                | Some DataOutdated ->
-                    applyPollDataOutdated events syncResponse readyModel si
-                | Some s ->
-                    { readyModel with syncInfo = SyncInfo.withSyncState s si }, []
-        )
-
-    | SysMsg (BootGraphApplied (applied, ready)) ->
+let private withReceivedReady (readyOpt: bool option) (model: VM) : VM =
+    match readyOpt with
+    | Some ready ->
         { model with
-            graph = applied.projectedGraph
-            eventId = applied.projectedEventId
-            history = applied.projectedHistory
-            actorLiveFocusIds = applied.projectedLiveFocusIds
             syncInfo =
                 model.syncInfo
-                |> SyncInfo.withServerReady ready
-                |> SyncInfo.withSyncState Idle }
-        |> withSiteMap
-        |> adjustModeAfterServerApply model.graph, []
+                |> SyncInfo.withServerReady ready }
+    | None -> model
 
-    | SysMsg (LoadDone (stateOpt, syncResponse, responseRevision, readyOpt)) ->
-        let readyModel =
-            match readyOpt with
-            | Some ready ->
-                { model with
-                    syncInfo =
-                        model.syncInfo
-                        |> SyncInfo.withServerReady ready }
-            | None -> model
-        let si = SyncInfo.withSyncState Idle readyModel.syncInfo
-        let hasPayload =
-            not (List.isEmpty syncResponse.events)
-            || not (List.isEmpty syncResponse.nodes)
-            || not (Map.isEmpty syncResponse.childMap)
-        let hasPendingLocal =
-            not readyModel.syncInfo.pending.IsEmpty
-            || match readyModel.syncInfo.syncState with
-               | Sending _ | WaitingToRetry _ -> true
-               | _ -> false
-        match stateOpt with
-        | Some CodeOutdated ->
-            { readyModel with
-                syncInfo = SyncInfo.withSyncState CodeOutdated si }, []
-        | Some DataOutdated when not hasPayload || isAutoSyncBlocked readyModel ->
-            { readyModel with
-                syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-        | None when not hasPayload ->
-            { readyModel with syncInfo = si }, []
-        | None when isAutoSyncBlocked readyModel ->
-            { readyModel with
-                syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-        | None
-        | Some DataOutdated ->
-            match
-                SyncLogic.applyLoadResponse
-                    responseRevision
-                    hasPendingLocal
-                    syncResponse
-                    (clientSyncState readyModel)
-            with
-            | Error _ ->
-                { readyModel with
-                    syncInfo = SyncInfo.withSyncState DataOutdated si }, []
-            | Ok newState ->
-                consoleLog (
-                    "[Gambol sync] LoadDone applied events="
-                    + string syncResponse.events.Length
-                    + " nodes="
-                    + string syncResponse.nodes.Length
-                    + " newRev="
-                    + string newState.eventId.Value)
-                let synced =
-                    withAppliedResult
-                        syncResponse.events newState si readyModel
-                    |> withSiteMap
-                    |> adjustModeAfterServerApply readyModel.graph
-                synced, []
-        | Some s ->
-            { readyModel with syncInfo = SyncInfo.withSyncState s si }, []
-
-    | SysMsg (CommandDone events) ->
-        applyCommandEvents events model
-
-    | SysMsg (CommandFailed detail) ->
+let private attachPersistFailure
+    (events: Ev list)
+    (model: VM, effects: Effect list)
+    : VM * Effect list =
+    match SyncLogic.persistFailedMessage events with
+    | None -> model, effects
+    | Some message ->
         { model with
-            lastCmdResult = Some (CmdLastResult.Error (Some "Run", detail)) },
+            lastCmdResult = Some (CmdLastResult.Error (None, message)) },
+        effects
+
+let private pollWhileUploading
+    (busy: SyncState)
+    (stateOpt: SyncState option)
+    (syncResponse: SyncResponse)
+    (readyModel: VM)
+    : VM * Effect list =
+    let events = syncResponse.events
+    match stateOpt with
+    | Some DataOutdated
+        when
+            not events.IsEmpty
+            && not (isAutoSyncBlocked readyModel) ->
+        match
+            SyncLogic.applySyncResponse
+                syncResponse
+                (clientSyncState readyModel)
+        with
+        | Error _ -> readyModel, []
+        | Ok newState ->
+            let kept =
+                withAppliedSync newState readyModel
+                |> withActorCmdResult events
+                |> withApplyDetail newState
+                |> withSiteMap
+                |> adjustModeAfterServerApply readyModel.graph
+            { kept with
+                syncInfo = SyncInfo.withSyncState busy kept.syncInfo }
+            |> downloadPolledOps events syncResponse
+    | _ -> readyModel, []
+
+type private SettledPoll =
+    { syncResponse: SyncResponse
+      responseEventId: EventId option
+      readyModel: VM
+      idleSync: SyncInfo }
+
+let private applyCatchUpAnswer
+    (poll: SettledPoll)
+    (newState: ClientSyncState)
+    : VM * Effect list =
+    match SyncAnswer.apply poll.syncResponse newState with
+    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Ok answeredState ->
+        consoleLog (
+            "[Gambol sync] PollDone catchUp applied="
+            + string poll.syncResponse.events.Length
+            + " newRev="
+            + string answeredState.eventId.Value)
+        let synced =
+            withAppliedResult
+                poll.syncResponse.events
+                answeredState
+                (poll.idleSync |> SyncInfo.clearCatchUp)
+                poll.readyModel
+            |> withSiteMap
+            |> adjustModeAfterServerApply poll.readyModel.graph
+        downloadPolledOps poll.syncResponse.events poll.syncResponse synced
+
+let private applyCatchUpEvents
+    (baseline: CatchUpBaseline)
+    (poll: SettledPoll)
+    : VM * Effect list =
+    let events = poll.syncResponse.events
+    let serverRev =
+        poll.responseEventId |> Option.defaultValue baseline.eventId
+    match
+        SyncLogic.consumeCatchUpPoll
+            baseline
+            events
+            serverRev
+            (clientSyncState poll.readyModel)
+    with
+    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Ok newState -> applyCatchUpAnswer poll newState
+
+let private applyEmptyCatchUp (poll: SettledPoll) : VM * Effect list =
+    match
+        SyncLogic.applySyncResponse
+            poll.syncResponse
+            (clientSyncState poll.readyModel)
+    with
+    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Ok answeredState ->
+        withAppliedResult
+            []
+            answeredState
+            (poll.idleSync |> SyncInfo.clearCatchUp)
+            poll.readyModel
+        |> withSiteMap
+        |> fun next -> continueAutoWant poll.syncResponse (next, [])
+
+let private applyUnstatedPoll (poll: SettledPoll) : VM * Effect list =
+    let events = poll.syncResponse.events
+    match
+        SyncLogic.applySyncResponse
+            poll.syncResponse
+            (clientSyncState poll.readyModel)
+    with
+    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Ok answeredState ->
+        withAppliedResult events answeredState poll.idleSync poll.readyModel
+        |> withSiteMap
+        |> adjustModeAfterServerApply poll.readyModel.graph
+        |> downloadPolledOps events poll.syncResponse
+
+let private applyStatedPoll
+    (stateOpt: SyncState option)
+    (poll: SettledPoll)
+    : VM * Effect list =
+    match stateOpt with
+    | None -> applyUnstatedPoll poll
+    | Some CodeOutdated ->
+        { poll.readyModel with
+            syncInfo = SyncInfo.withSyncState CodeOutdated poll.idleSync },
+        []
+    | Some DataOutdated ->
+        applyPollDataOutdated
+            poll.syncResponse.events
+            poll.syncResponse
+            poll.readyModel
+            poll.idleSync
+    | Some s ->
+        { poll.readyModel with
+            syncInfo = SyncInfo.withSyncState s poll.idleSync },
         []
 
-    | SysMsg RetrySubmit ->
-        let m, effs = UpdateOps.retryPendingOp false model
-        m, effs
+let private pollWhileSettled
+    (stateOpt: SyncState option)
+    (syncResponse: SyncResponse)
+    (responseEventId: EventId option)
+    (readyModel: VM)
+    : VM * Effect list =
+    let poll =
+        { syncResponse = syncResponse
+          responseEventId = responseEventId
+          readyModel = readyModel
+          idleSync = SyncInfo.withSyncState Idle readyModel.syncInfo }
+    match readyModel.syncInfo.catchUp, syncResponse.events with
+    | Some baseline, _ :: _ -> applyCatchUpEvents baseline poll
+    | Some _, [] -> applyEmptyCatchUp poll
+    | _ -> applyStatedPoll stateOpt poll
+
+let private pollDone
+    (stateOpt: SyncState option)
+    (syncResponse: SyncResponse)
+    (readyOpt: bool option)
+    (responseEventId: EventId option)
+    (model: VM)
+    : VM * Effect list =
+    let readyModel = withReceivedReady readyOpt model
+    // While Uploading or Loading: keep the busy indicator. Do not apply
+    // Poll tails during Loading.
+    let outcome =
+        match readyModel.syncInfo.syncState with
+        | Loading -> readyModel, []
+        | Uploading as busy ->
+            pollWhileUploading busy stateOpt syncResponse readyModel
+        | _ ->
+            pollWhileSettled stateOpt syncResponse responseEventId readyModel
+    attachPersistFailure syncResponse.events outcome
+
+let private bootGraphApplied
+    (applied: AppliedBrowserGraph)
+    (ready: bool)
+    (model: VM)
+    : VM * Effect list =
+    { model with
+        graph = applied.projectedGraph
+        eventId = applied.projectedEventId
+        history = applied.projectedHistory
+        actorLiveFocusIds = applied.projectedLiveFocusIds
+        syncInfo =
+            model.syncInfo
+            |> SyncInfo.withServerReady ready
+            |> SyncInfo.withSyncState Idle }
+    |> withSiteMap
+    |> adjustModeAfterServerApply model.graph,
+    []
+
+let private loadHasPayload (response: SyncResponse) =
+    not (List.isEmpty response.events)
+    || not (List.isEmpty response.nodes)
+    || not (Map.isEmpty response.childMap)
+
+let private loadHasPendingLocal (model: VM) =
+    not model.syncInfo.pending.IsEmpty
+    || match model.syncInfo.syncState with
+       | Sending _ | WaitingToRetry _ -> true
+       | _ -> false
+
+let private applyLoadPayload
+    (responseRevision: EventId)
+    (syncResponse: SyncResponse)
+    (readyModel: VM)
+    (si: SyncInfo)
+    : VM * Effect list =
+    match
+        SyncLogic.applyLoadResponse
+            responseRevision
+            (loadHasPendingLocal readyModel)
+            syncResponse
+            (clientSyncState readyModel)
+    with
+    | Error _ -> keepDataOutdated readyModel si
+    | Ok newState ->
+        consoleLog (
+            "[Gambol sync] LoadDone applied events="
+            + string syncResponse.events.Length
+            + " nodes="
+            + string syncResponse.nodes.Length
+            + " newRev="
+            + string newState.eventId.Value)
+        let synced =
+            withAppliedResult syncResponse.events newState si readyModel
+            |> withSiteMap
+            |> adjustModeAfterServerApply readyModel.graph
+        synced, []
+
+let private loadDone
+    (stateOpt: SyncState option)
+    (syncResponse: SyncResponse)
+    (responseRevision: EventId)
+    (readyOpt: bool option)
+    (model: VM)
+    : VM * Effect list =
+    let readyModel = withReceivedReady readyOpt model
+    let si = SyncInfo.withSyncState Idle readyModel.syncInfo
+    let hasPayload = loadHasPayload syncResponse
+    match stateOpt with
+    | Some CodeOutdated ->
+        { readyModel with
+            syncInfo = SyncInfo.withSyncState CodeOutdated si },
+        []
+    | Some DataOutdated when not hasPayload || isAutoSyncBlocked readyModel ->
+        keepDataOutdated readyModel si
+    | None when not hasPayload ->
+        { readyModel with syncInfo = si }, []
+    | None when isAutoSyncBlocked readyModel ->
+        keepDataOutdated readyModel si
+    | None
+    | Some DataOutdated ->
+        applyLoadPayload responseRevision syncResponse readyModel si
+    | Some s ->
+        { readyModel with syncInfo = SyncInfo.withSyncState s si }, []
+
+let private commandFailed (detail: string) (model: VM) : VM * Effect list =
+    { model with
+        lastCmdResult = Some (CmdLastResult.Error (Some "Run", detail)) },
+    []
+
+let update (msg: Msg) (model: VM) : VM * Effect list =
+    match msg with
+    | ApplyOp op -> op model
+    | NodeSearchQuery query -> updateNodeSearchQuery query model
+    | FileSearchQuery query -> updateFileSearchQuery query model
+    | SysMsg (StateLoaded response) -> stateLoaded response model
+    | AckSyncRisk -> ackSyncRisk model
+    | SysMsg (SubmitResponse (submitted, response)) ->
+        applySubmitResponse submitted response model
+    | SysMsg (SubmitRejected detail) -> submitRejected detail model
+    | SysMsg (SubmitNetworkError (baseEventId, events, kind)) ->
+        submitNetworkError baseEventId events kind model
+    | SysMsg (SetPollingActive active) -> setPollingActive active model
+    | SysMsg (DesktopCapabilitiesDetected capabilities) ->
+        desktopCapabilitiesDetected capabilities model
+    | SysMsg (ServerCapabilitiesDetected capabilities) ->
+        serverCapabilitiesDetected capabilities model
+    | SysMsg (WorkspaceRemotesReceived remotes) ->
+        workspaceRemotesReceived remotes model
+    | SysMsg (DesktopFileStatusReceived (nodeId, path, status, sourceModifiedUtc)) ->
+        desktopFileStatusReceived nodeId path status sourceModifiedUtc model
+    | SysMsg (WorkspacePathSyncSnapshotReceived (mappedLabels, factsByLabel, rootsByLabel)) ->
+        workspacePathSyncSnapshotReceived mappedLabels factsByLabel rootsByLabel model
+    | SysMsg PollTick -> pollTick model
+    | SysMsg AutoDownloadTick ->
+        UpdateWorkspaceDownload.runAutoDownloadTick model
+    | SysMsg (PollDone (stateOpt, syncResponse, readyOpt, responseEventId)) ->
+        pollDone stateOpt syncResponse readyOpt responseEventId model
+    | SysMsg (BootGraphApplied (applied, ready)) ->
+        bootGraphApplied applied ready model
+    | SysMsg (LoadDone (stateOpt, syncResponse, responseRevision, readyOpt)) ->
+        loadDone stateOpt syncResponse responseRevision readyOpt model
+    | SysMsg (CommandDone events) -> applyCommandEvents events model
+    | SysMsg (CommandFailed detail) -> commandFailed detail model
+    | SysMsg RetrySubmit -> UpdateOps.retryPendingOp false model

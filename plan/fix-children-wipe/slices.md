@@ -18,3 +18,4 @@ One line per ticket, in order.
 | 12 | [Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md) | coded |
 | 13 | [Program version in the error log](issues/13-program-version-in-error-log/13-program-version-in-error-log-ticket.md) | coded |
 | 14 | [Store the event before the projection](issues/14-store-the-event-before-the-projection/14-store-the-event-before-the-projection-ticket.md) | coded |
+| 15 | [Hold polling until the first state loads](issues/15-hold-polling-until-the-first-state-loads/15-hold-polling-until-the-first-state-loads-ticket.md) | coded |
