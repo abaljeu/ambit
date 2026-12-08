@@ -1,5 +1,6 @@
 module Gambol.CloudAgents.Tests.AgentRunnerTests
 
+open System.Threading
 open Xunit
 open Xunit.Sdk
 open Gambol.CloudAgents
@@ -37,7 +38,9 @@ let ``streamUntilComplete is the completion path`` () =
         { Config = { RunnerConfig.ApiKey = "fake-key" }
           AgentId = "fake-agent"
           RunId = "fake-run"
-          MaxWaitMs = Some 500 }
+          MaxWaitMs = Some 500
+          CancelToken = CancellationToken.None
+          ServiceBaseUrl = None }
     let fold = { Seed = (); OnEvent = fun s _ -> s }
     let result = AgentRunner.streamUntilComplete args fold
     match result with

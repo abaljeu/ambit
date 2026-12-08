@@ -1,7 +1,12 @@
 module Gambol.CloudAgents.Tests.CursorHttpJsonTests
 
+open System.Net
+open System.Net.Sockets
+open System.Text
+open System.Threading
 open Xunit
 open FSharp.Data
+open Gambol.CloudAgents
 open Gambol.CloudAgents.Internal
 
 let private sampleRequest model =
@@ -249,3 +254,91 @@ let ``CursorModelsFile loads checked-in catalog`` () =
         Assert.True(models.Length >= 1)
         Assert.True(
             models |> List.exists (fun m -> m.id = "default"))
+
+[<Collection("CloudAgents runner")>]
+type CursorStreamCancelTests() =
+
+    let readRequestHeaders (stream: NetworkStream) =
+        let buffer = Array.zeroCreate 1024
+        let rec spin (seen: string) =
+            if seen.Contains("\r\n\r\n") then ()
+            else
+                let n = stream.Read(buffer, 0, buffer.Length)
+                if n = 0 then ()
+                else
+                    let next =
+                        seen
+                        + Encoding.ASCII.GetString(buffer, 0, n)
+                    spin next
+        spin ""
+
+    let writeSilentHeaders (stream: NetworkStream) =
+        let header =
+            "HTTP/1.1 200 OK\r\n"
+            + "Content-Type: text/event-stream\r\n"
+            + "Cache-Control: no-cache\r\n"
+            + "Transfer-Encoding: chunked\r\n"
+            + "\r\n"
+        let bytes = Encoding.ASCII.GetBytes header
+        stream.Write(bytes, 0, bytes.Length)
+        stream.Flush()
+
+    let serveSilentBody
+        (listener: TcpListener)
+        (headersSent: ManualResetEventSlim)
+        (release: ManualResetEventSlim)
+        =
+        try
+            use client = listener.AcceptTcpClient()
+            use stream = client.GetStream()
+            readRequestHeaders stream
+            writeSilentHeaders stream
+            headersSent.Set() |> ignore
+            release.Wait()
+        with _ ->
+            ()
+
+    [<Fact>]
+    member _.``cancelled run token ends a silent cursor stream``() =
+        let listener = new TcpListener(IPAddress.Loopback, 0)
+        listener.Start()
+        let port = (listener.LocalEndpoint :?> IPEndPoint).Port
+        let headersSent = new ManualResetEventSlim(false)
+        let release = new ManualResetEventSlim(false)
+        let server =
+            Thread(fun () ->
+                serveSilentBody listener headersSent release)
+        server.IsBackground <- true
+        server.Start()
+        let serviceBaseUrl = $"http://127.0.0.1:{port}/v1"
+        use runCancel = new CancellationTokenSource()
+        let args =
+            { Config = { RunnerConfig.ApiKey = "test-key" }
+              AgentId = "agent"
+              RunId = "run"
+              MaxWaitMs = None
+              CancelToken = runCancel.Token
+              ServiceBaseUrl = Some serviceBaseUrl }
+        let outcome = ref None
+        let worker =
+            Thread(fun () ->
+                let result, _ =
+                    CursorHttp.streamRun args (fun _ state -> state) ()
+                outcome := Some result)
+        worker.IsBackground <- true
+        worker.Start()
+        try
+            Assert.True(
+                headersSent.Wait(2000),
+                "silent stream did not send headers")
+            runCancel.Cancel()
+            Assert.True(
+                worker.Join(500),
+                "silent stream still reading after cancel")
+            match !outcome with
+            | Some(Error "cancelled") -> ()
+            | other ->
+                Assert.Fail($"expected cancelled, got {other}")
+        finally
+            release.Set()
+            listener.Stop()

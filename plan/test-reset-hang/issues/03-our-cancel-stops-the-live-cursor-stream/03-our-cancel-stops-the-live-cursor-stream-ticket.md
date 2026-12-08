@@ -1,6 +1,6 @@
 # 03 — Our cancel stops the live Cursor stream
 
-**Status:** build
+**Status:** done
 **Type:** bug-fixing
 **Blocked by:** None — can start immediately
 
@@ -54,11 +54,11 @@ Not confirmed:
 
 Make our cancel stop the local read of the live Cursor stream.
 
-1. [ ] **Token in the arguments** — Add a `CancellationToken` field to `StreamArgs` in [Cloud Agents public types](../../../../src/CloudAgents/PublicTypes.fs), for example `CancelToken`. It holds the run's cancellation token.
-2. [ ] **Linked token in the stream** — In `streamRun` in [Cursor HTTP](../../../../src/CloudAgents/Internal/CursorHttp.fs), create the token source with `CancellationTokenSource.CreateLinkedTokenSource` from the run's token, and apply `CancelAfter` for `MaxWaitMs` as `deadlineSource` does now. Pass that source's token to the request and the reads. In the `with` block, return `Error "cancelled"` when the run's token was cancelled, and `Error "timeout"` when the deadline fired.
-3. [ ] **The Actor passes its token** — In `complete` in [Run Agent Actor](../../../../src/Server/RunAgentActor.fs), pass the Actor body's cancellation token, read with `Async.CancellationToken`, in the new field. Every other place in Where the code is passes `CancellationToken.None`.
-4. [ ] **Test** — Add a targeted test in which a local HTTP server answers the stream request with headers and then never writes, so the read is blocked with `MaxWaitMs = None`. The test cancels the run's token and requires the stream to end with the cancelled result promptly, for example within 500 milliseconds. The test itself has a short bound, so that before the fix it fails instead of waiting forever. Show that the test fails before the fix and passes after it. To aim the stream at the local server, the build may add the smallest test-only seam for `baseUrl` inside [Cursor HTTP](../../../../src/CloudAgents/Internal/CursorHttp.fs). The production address stays `https://api.cursor.com/v1`. If a seam would need a file outside the expected list, the build stops and reports.
-5. [ ] **Existing tests** — Run the Cloud Agents tests and the reset-between-tests hang tests with targeted filters, and report the result.
+1. [x] **Token in the arguments** — Add a `CancellationToken` field to `StreamArgs` in [Cloud Agents public types](../../../../src/CloudAgents/PublicTypes.fs), for example `CancelToken`. It holds the run's cancellation token.
+2. [x] **Linked token in the stream** — In `streamRun` in [Cursor HTTP](../../../../src/CloudAgents/Internal/CursorHttp.fs), create the token source with `CancellationTokenSource.CreateLinkedTokenSource` from the run's token, and apply `CancelAfter` for `MaxWaitMs` as `deadlineSource` does now. Pass that source's token to the request and the reads. In the `with` block, return `Error "cancelled"` when the run's token was cancelled, and `Error "timeout"` when the deadline fired.
+3. [x] **The Actor passes its token** — In `complete` in [Run Agent Actor](../../../../src/Server/RunAgentActor.fs), pass the Actor body's cancellation token, read with `Async.CancellationToken`, in the new field. Every other place in Where the code is passes `CancellationToken.None`.
+4. [x] **Test** — Add a targeted test in which a local HTTP server answers the stream request with headers and then never writes, so the read is blocked with `MaxWaitMs = None`. The test cancels the run's token and requires the stream to end with the cancelled result promptly, for example within 500 milliseconds. The test itself has a short bound, so that before the fix it fails instead of waiting forever. Show that the test fails before the fix and passes after it. To aim the stream at the local server, the build may add the smallest test-only seam for `baseUrl` inside [Cursor HTTP](../../../../src/CloudAgents/Internal/CursorHttp.fs). The production address stays `https://api.cursor.com/v1`. If a seam would need a file outside the expected list, the build stops and reports.
+5. [x] **Existing tests** — Run the Cloud Agents tests and the reset-between-tests hang tests with targeted filters, and report the result.
 
 ## Expected source files
 

@@ -306,6 +306,7 @@ module RunAgentActor =
         (args: StartArgs)
         =
         async {
+            let! cancelToken = Async.CancellationToken
             match AgentRunner.start
                 args.Config args.Prompt args.Repos args.Options with
             | Error err -> return failedFromError err
@@ -314,7 +315,9 @@ module RunAgentActor =
                     { Config = args.Config
                       AgentId = agentId
                       RunId = runId
-                      MaxWaitMs = None }
+                      MaxWaitMs = None
+                      CancelToken = cancelToken
+                      ServiceBaseUrl = None }
                 return!
                     streamUntilDone input coreChanges stream
         }
