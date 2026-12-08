@@ -240,25 +240,29 @@ let private pullCommit root change =
         WorkspaceGit.commitAll root "pull" None
         |> Result.map (fun _ -> "pulled")
 
-let private runSaveUntilPush
-    dataDir
-    host
-    changes
-    focusId
-    root
-    pull
-    check
-    =
+type private SavePullRun =
+    { dataDir: string
+      host: MailboxHost
+      changes: CoreChangesDoor
+      focusId: NodeId }
+
+let private savePullRun dataDir host changes focusId : SavePullRun =
+    { dataDir = dataDir
+      host = host
+      changes = changes
+      focusId = focusId }
+
+let private runSaveUntilPush (run: SavePullRun) pull check =
     let pushed = ResizeArray<string>()
     let push _ _ _ =
-        check (readGraph host)
+        check (readGraph run.host)
         pushed.Add("push")
         Ok "pushed"
     GithubTransportActor.runSave
         (markingDependencies pull push)
-        dataDir
-        changes
-        focusId
+        run.dataDir
+        run.changes
+        run.focusId
     |> Async.RunSynchronously
     |> requireOk "save pull"
     |> ignore
@@ -275,11 +279,7 @@ let ``git Save pull marks the containing Directory Unparsed for an added file`` 
         writeTracked root "seed.txt" "seed"
         commitSeed root
         runSaveUntilPush
-            dataDir
-            host
-            changes
-            focusId
-            root
+            (savePullRun dataDir host changes focusId)
             (pullAddsExtra root)
             (fun graph ->
                 let docs = graph.nodes.[docsId]
@@ -306,11 +306,7 @@ let ``git Save pull marks the containing Directory Unparsed for a removed file``
         writeTracked root "docs/keep.txt" "keep"
         commitSeed root
         runSaveUntilPush
-            dataDir
-            host
-            changes
-            focusId
-            root
+            (savePullRun dataDir host changes focusId)
             (pullCommit root (fun () ->
                 File.Delete(Path.Combine(root, "docs/gone.txt"))))
             (fun graph ->
@@ -340,11 +336,7 @@ let ``git Save pull marks both Directories Unparsed for a renamed member file`` 
         writeTracked root "docs/move.txt" "move"
         commitSeed root
         runSaveUntilPush
-            dataDir
-            host
-            changes
-            focusId
-            root
+            (savePullRun dataDir host changes focusId)
             (pullCommit root (fun () ->
                 Directory.CreateDirectory(Path.Combine(root, "other"))
                 |> ignore
@@ -373,11 +365,7 @@ let ``git Save pull leaves the containing Directory Current for a modified membe
         writeTracked root "docs/note.txt" "note"
         commitSeed root
         runSaveUntilPush
-            dataDir
-            host
-            changes
-            focusId
-            root
+            (savePullRun dataDir host changes focusId)
             (pullCommit root (fun () ->
                 writeTracked root "docs/note.txt" "changed"))
             (fun graph ->
