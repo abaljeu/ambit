@@ -35,7 +35,7 @@ These are used by the steps above.
 
 rules every ticket work file follows: [[ticket-rules.md]]
 the size limit for a ticket and its build: [[size-limit.md]]
-the Cursor scope report used by ticket and build: [[cursor-scope.md]]
+the Cursor scope pass used by ticket and build: [[cursor-scope.md]]
 the code smell baseline used by review: [[SMELLS.md]]
 the folder context file: [[CONTEXT.md]]
 

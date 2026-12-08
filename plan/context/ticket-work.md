@@ -4,7 +4,7 @@
 
 The input is one ticket's scope from [[slicing-work.md]].
 
-Start with [Cursor scope](cursor-scope.md) in `write-ticket` mode. Fill this ticket from that report.
+Start with [Cursor scope](cursor-scope.md) in `write-ticket` mode. That pass writes its findings into this ticket.
 
 Write `plan/<slug>/issues/NN-<ticket-name>.md` from the template in section 2. Use section 3.
 
@@ -36,7 +36,7 @@ Blockers: <none, or each earlier ticket by number and name>
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. When a scope report for the ticket already exists, apply this step only to the lines that Existing scope report in Cursor scope names.
+1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
 
 ## Outputs
 
@@ -100,4 +100,4 @@ The ticket has
 - Stop when
 - Check
 
-The implementer reads the ticket and the files Inputs names, except where the Existing scope report section in Cursor scope limits that read.
+The implementer reads the ticket and the files Inputs names, except where the Checked Inputs section in Cursor scope limits that read.
