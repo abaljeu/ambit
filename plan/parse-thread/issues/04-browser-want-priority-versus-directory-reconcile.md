@@ -1,7 +1,7 @@
 # 04 — Browser want priority versus directory reconcile
 
 **Type:** grilling
-**Status:** defined
+**Status:** cancelled
 Blocked by: None
 
 ## 1. Question
@@ -22,3 +22,4 @@ How the Browser computes wants stays [browser-residency](../../browser-residency
 
 - 2026-10-01 — Filed from the directory/Load chart. Status `defined`. Open for grilling.
 - 2026-10-01 — Alan: this is poll. Not addressing. Status stays `defined`.
+- 2026-12-08 — Alan: cancelled; this is poll, not addressing.
