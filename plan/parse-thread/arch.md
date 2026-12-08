@@ -2,11 +2,11 @@
 
 Spec: [spec](spec.md)
 Updated: 2026-10-11
-Sequence: module-build
+Sequence: [CONTEXT](CONTEXT.md)
 
 Core stacks, axes, locks, and the mailbox stay [core-refinement architecture](../core-refinement/arch.md) and [core-refinement map](../core-refinement/map.md). Notice on the one mailbox queue stays [core-refinement architecture](../core-refinement/arch.md) §10 Core loop. This architecture is the Parse product delta only. A `[x]` hop is already true in code, or it is a Core door this Project cites and does not build. Open Core build stays on that architecture and on [Core](../../doc/current/core.md). A `[ ]` hop is Directory reconcile work.
 
-Sequence is module-build. Directory reconcile is in code. Story paths that only cite Core do not add modules. Tests for this Project cross Directory reconcile. They do not start the mailbox, the workspace lock, or the persist thread.
+The step sequence is in [CONTEXT](CONTEXT.md). Directory reconcile is in code. Story paths that only cite Core do not add modules. Tests for this Project cross Directory reconcile. They do not start the mailbox, the workspace lock, or the persist thread.
 
 ## 1. Story paths
 
