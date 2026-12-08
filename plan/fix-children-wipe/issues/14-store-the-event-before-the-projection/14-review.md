@@ -6,7 +6,7 @@ Ticket: [[14-store-the-event-before-the-projection-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is `origin/staging...HEAD` on `cursor/startup-sweep-deletes-unlinked-nodes-39b3`, [14: Store the event before the projection](https://github.com/abaljeu/ambit/pull/674). HEAD is `e9ae73e4`.
+The range is `origin/staging...HEAD` on `cursor/startup-sweep-deletes-unlinked-nodes-39b3`, [14: Store the event before the projection](https://github.com/abaljeu/ambit/pull/674). The reviewed code is `e9ae73e4`.
 
 One `applyEvent` call runs in this order:
 
