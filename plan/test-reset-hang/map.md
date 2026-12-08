@@ -6,7 +6,7 @@ The Server test suite sometimes hangs in the reset between tests. In one full-su
 
 ## 2. Solution
 
-Find the real cause of the hang. Change the code so that the reset between tests cannot wait forever. When a wait does not end, the run fails loudly and names the test. Add a test that would have caught the hang.
+Find the real cause of the hang. Change the code so that the reset between tests cannot wait forever. When a wait does not end, the run fails loudly and names the wait. Add a test that would have caught the hang.
 
 ## 3. Scope
 

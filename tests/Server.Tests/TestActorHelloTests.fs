@@ -77,7 +77,9 @@ let private createHost () =
 
 let private withHost body =
     task {
-        do! ServerTestReset.resetBetweenTests (requireDbConnStr ())
+        let! reset =
+            ServerTestReset.resetBetweenTests (requireDbConnStr ())
+        failOnResetBound reset
         let host, pool = createHost ()
         try
             do! body host pool
