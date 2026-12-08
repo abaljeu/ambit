@@ -1,10 +1,9 @@
 # Slicing work 2
 
-Follow [[plan/context/slicing-work.md]], with three changes:
+Follow [[plan/context/slicing-work.md]], with two changes:
 
 1. Make the folder `plan/<slug>/issues/` if it is missing.
 2. For each slice, the ticket-creator agent follows [[plan/context/ticket-work2.md]] instead of [[plan/context/ticket-work.md]], inside `issues/`.
-3. In each new ticket folder, make an empty `reports/` folder with a `.gitkeep` file, so extra reports have a place to go.
 
 [[plan/context/slicing-work.md]] defines the `slices.md` work file.
 

@@ -4,7 +4,7 @@
 
 The work is the files Inputs names. Change those files when the build step is about to be worked. Write `<nn>-build.md` in the ticket folder `plan/<slug>/issues/<nn>-<name>/`.
 
-Start with [Cursor scope](cursor-scope.md) in `implement` mode. Fill from the ticket and that report.
+Start with [Cursor scope](cursor-scope.md) in `implement` mode. That pass writes its findings into the ticket. Fill from the ticket.
 
 Scope:
 
@@ -20,7 +20,7 @@ When the build would go over the [Size limit](size-limit.md), stop before commit
 
 ## 3. Build template
 
-The ticket is the template. Read the ticket and the files Inputs names, except where the Existing scope report section in Cursor scope limits that read.
+The ticket is the template. Read the ticket and the files Inputs names, except where the Checked Inputs section in Cursor scope limits that read.
 
 ## 4. Fill
 
