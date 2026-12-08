@@ -61,8 +61,8 @@ Blockers: none
 13. [x] A projection write failure is not an error. The post returns Ok with the stored event. This holds for the post's own projection and for the pending projection the next edit writes first. Only an Error before or during the event store fails the post.
 14. [x] In ``a posted Change keeps the projection revision on the stored event id``, check that the `events` row count rose by exactly one, instead of filtering rows by the stored id.
 15. [x] Extend ``a failed projection after a stored event advances the graph and the next edit writes both projections``: the first post returns Ok, and its File is flagged for persistence.
-16. [ ] Persist is async and never fails the initiating post. Once the event is stored, an Error from the file step (`markAcceptedSpecials`, `rememberWorkspaces`) does not fail the post: the post returns Ok with the stored event, and the error goes to the error log.
-17. [ ] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
+16. [x] Persist is async. The post waits only for the event store. Once the event is stored, the post returns Ok with the stored event and does not wait on the file step (`markAcceptedSpecials`, `rememberWorkspaces`); that step runs after the post returns, and an Error from it goes to the error log and never reaches the post.
+17. [x] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
 
 ## Outputs
 

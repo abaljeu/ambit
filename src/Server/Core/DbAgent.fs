@@ -5,7 +5,6 @@ open System.Collections.Concurrent
 open System.Threading
 open System.Threading.Tasks
 open Gambol.Shared
-open Gambol.Shared
 
 /// PostgreSQL-backed persist filling. Does not start a mailbox.
 type DbAgent = private {
@@ -322,15 +321,23 @@ module DbAgent =
             pending.confirmations
             pending.externalChanges
 
+    let private deferredRemember =
+        ConcurrentDictionary<LoadedPersist, PendingProjection list ref>()
+
+    let private rememberQueue loaded =
+        deferredRemember.GetOrAdd(loaded, fun _ -> ref [])
+
     let private rememberFresh loaded (pending: PendingProjection) =
-        if
-            not pending.graphOnly
-            && not (List.isEmpty pending.fresh)
-        then
-            rememberWorkspaces
-                loaded
-                pending.stateToStore.graph
-                pending.fresh
+        if not pending.graphOnly && not (List.isEmpty pending.fresh) then
+            let queue = rememberQueue loaded
+            queue.Value <- pending :: queue.Value
+
+    let private flushRemember loaded =
+        let queue = rememberQueue loaded
+        let items = List.rev queue.Value
+        queue.Value <- []
+        items |> List.iter (fun pending ->
+            rememberWorkspaces loaded pending.stateToStore.graph pending.fresh)
 
     let private combinePending
         (older: PendingProjection)
@@ -401,13 +408,11 @@ module DbAgent =
     /// A second failure stays pending and is not a post error.
     let private writePendingProjection loaded =
         match loaded.pendingProjection.Value with
-        | None -> Ok ()
+        | None -> ()
         | Some pending ->
             match runProjection loaded pending with
-            | Error _ -> Ok ()
-            | Ok () ->
-                clearPendingProjection loaded
-                Ok ()
+            | Error _ -> ()
+            | Ok () -> clearPendingProjection loaded
 
     let private freshConfirmations (events: Ev list) confirmations =
         let submittedIds =
@@ -420,39 +425,32 @@ module DbAgent =
 
     let private appliedPost loaded (pending: PendingProjection) store =
         if pending.stateToStore.eventId = loaded.state.Value.eventId then
-            let current =
-                accepted
-                    loaded
-                    loaded.state.Value.eventId
-                    pending.confirmations
-                    pending.externalChanges
+            let current = acceptedFor loaded pending
             store current |> Result.map (fun _ -> current)
         else
             finishAppliedPostChange loaded pending store
 
     let private processPostEvents loaded (events: Ev list) graphOnly store =
-        match writePendingProjection loaded with
-        | Error err -> Error err
-        | Ok () ->
-            if events.IsEmpty then
-                Error "changes must not be empty"
-            else
-                match
-                    CoreMailboxEvents.runBounded
-                        CoreMailboxEvents.ChangeProcessingTimeoutMs
-                        (fun () -> applyBatch loaded graphOnly events)
-                with
-                | Error err -> Error err
-                | Ok (newState, confirmations, externalChanges) ->
-                    appliedPost
-                        loaded
-                        { graphOnly = graphOnly
-                          fresh =
-                              freshConfirmations events confirmations
-                          stateToStore = newState
-                          confirmations = confirmations
-                          externalChanges = externalChanges }
-                        store
+        writePendingProjection loaded
+        if events.IsEmpty then
+            Error "changes must not be empty"
+        else
+            match
+                CoreMailboxEvents.runBounded
+                    CoreMailboxEvents.ChangeProcessingTimeoutMs
+                    (fun () -> applyBatch loaded graphOnly events)
+            with
+            | Error err -> Error err
+            | Ok (newState, confirmations, externalChanges) ->
+                appliedPost
+                    loaded
+                    { graphOnly = graphOnly
+                      fresh =
+                          freshConfirmations events confirmations
+                      stateToStore = newState
+                      confirmations = confirmations
+                      externalChanges = externalChanges }
+                    store
 
     let private countDiffMark loaded nodeId =
         let counts =
@@ -575,7 +573,9 @@ module DbAgent =
                     ex.Message
 
     let private coreMailboxAccess loaded = {
-        graphAtEvent = fun () -> Ok loaded.state.Value
+        graphAtEvent = fun () ->
+            flushRemember loaded
+            Ok loaded.state.Value
         getEventId = fun () -> Ok loaded.state.Value.eventId
         getEventsSince = fun after -> Ok(eventsSince loaded after)
         getEventLog = fun () -> Ok loaded.eventLog.Value
@@ -602,6 +602,7 @@ module DbAgent =
     let private logUnhandledException liveSaveDataDir operation context (ex: exn) =
         match liveSaveDataDir with
         | Some dataDir ->
+            if operation = "file step" then ErrorLog.append dataDir "FILE-STEP" ex.Message
             HttpResponseLog.appendException
                 (HttpResponseLog.logPath dataDir)
                 "DbAgent"

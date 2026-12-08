@@ -330,12 +330,48 @@ module internal CoreEventDispatch =
         markAcceptedSpecials context skip completed accepted
         |> Result.map (fun () -> stored, accepted)
 
+    type internal FileStep = {
+        context: Context
+        skipFile: bool
+        completed: Ev
+        accepted: CoreChangesAccepted option
+    }
+
+    let internal runFileStep (step: FileStep) =
+        markAcceptedSpecials
+            step.context
+            step.skipFile
+            step.completed
+            step.accepted
+
+    /// defer schedules the file step. The caller replies, then runs it.
+    let private deliverFileStep
+        defer
+        context
+        skip
+        completed
+        accepted
+        stored
+        =
+        match defer with
+        | Some schedule ->
+            schedule {
+                context = context
+                skipFile = skip
+                completed = completed
+                accepted = accepted
+            }
+            Ok(stored, accepted)
+        | None ->
+            afterPersist context skip completed accepted stored
+
     /// An event with ops stores inside applyEvent.
     /// An event without ops stores here. The projection commits after the append.
     let private persistNew
         (context: Context)
         (caller: Caller)
         (event: Ev)
+        defer
         =
         if event.id <> EventId.zero then
             Error "posted EventId must be zero"
@@ -350,25 +386,37 @@ module internal CoreEventDispatch =
                     match store context None completed with
                     | Error error -> Error error
                     | Ok stored ->
-                        afterPersist
-                            context skip completed None stored
+                        deliverFileStep
+                            defer context skip completed None stored
                 | Some _ ->
                     match persist context completed skip with
                     | Error error -> Error error
                     | Ok(stored, accepted) ->
-                        afterPersist
+                        deliverFileStep
+                            defer
                             context
                             skip
                             completed
                             (Some accepted)
                             stored
 
+    let private postPrepared context caller event defer =
+        match tryStored context event.submissionId with
+        | Error error -> Error error
+        | Ok (Some existing) -> Ok(existing, None)
+        | Ok None -> persistNew context caller event defer
+
     let postEvent
         (context: Context)
         (caller: Caller)
         (event: Ev)
         : Result<Ev * CoreChangesAccepted option, string> =
-        match tryStored context event.submissionId with
-        | Error error -> Error error
-        | Ok (Some existing) -> Ok(existing, None)
-        | Ok None -> persistNew context caller event
+        postPrepared context caller event None
+
+    let internal postEventDeferringFile
+        (context: Context)
+        (caller: Caller)
+        (event: Ev)
+        schedule
+        =
+        postPrepared context caller event (Some schedule)

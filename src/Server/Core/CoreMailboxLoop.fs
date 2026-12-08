@@ -1,5 +1,6 @@
 namespace Gambol.Server
 
+open System.Collections.Concurrent
 open System.Threading.Tasks
 open Gambol.Shared
 
@@ -101,17 +102,70 @@ module internal CoreMailboxLoop =
                 order = Order.Change(ops, ChangeOrigin.Edit) }
         MailboxLog.eventFromPlacedOrder (EventId.zero) edited
 
+    type private LaterStep = {
+        ready: bool
+        run: unit -> Result<unit, string>
+    }
+
+    /// Armed on the store turn. Run on the next turn that did not store.
+    let private laterSteps =
+        ConcurrentDictionary<MailboxContext, ResizeArray<LaterStep>>()
+
+    let private laterArmed =
+        ConcurrentDictionary<MailboxContext, bool>()
+
+    let private stepQueue context =
+        laterSteps.GetOrAdd(context, fun _ -> ResizeArray())
+
+    let private armFileStep context run =
+        laterArmed.[context] <- true
+        (stepQueue context).Add { ready = false; run = run }
+
+    let private logFileStepError (context: MailboxContext) error =
+        context.onError "file step" error (exn error)
+
+    let private promoteWaiting (queue: ResizeArray<LaterStep>) =
+        let waiting = List.ofSeq queue
+        queue.Clear()
+        waiting
+        |> List.iter (fun step ->
+            queue.Add { step with ready = true })
+
+    let private runReadySteps (context: MailboxContext) (queue: ResizeArray<LaterStep>) =
+        let ready, waiting =
+            List.partition (fun step -> step.ready) (List.ofSeq queue)
+        queue.Clear()
+        waiting
+        |> List.iter (fun step ->
+            queue.Add { step with ready = true })
+        ready
+        |> List.iter (fun step ->
+            match step.run () with
+            | Error error -> logFileStepError context error
+            | Ok () -> ())
+
+    /// The post's follow-up read replies before this runs.
+    let private finishFileSteps (context: MailboxContext) =
+        let queue = stepQueue context
+        match laterArmed.TryRemove context with
+        | true, _ -> promoteWaiting queue
+        | false, _ -> runReadySteps context queue
+
     let private replyPosted
         (context: MailboxContext)
         (caller: Caller)
         (reply: AsyncReplyChannel<Result<EventId, string>>)
         (event: Ev)
         =
+        let schedule step =
+            armFileStep context (fun () ->
+                CoreEventDispatch.runFileStep step)
         match
-            CoreEventDispatch.postEvent
+            CoreEventDispatch.postEventDeferringFile
                 (CoreMailboxEvents.eventDispatchContext context)
                 caller
                 event
+                schedule
         with
         | Error err -> reply.Reply(Error err)
         | Ok (stored, _) -> reply.Reply(Ok stored.id)
@@ -369,6 +423,7 @@ module internal CoreMailboxLoop =
             Session.removeAuthority stopped
         | CoreQueue.Shutdown reply ->
             reply.Reply()
+        finishFileSteps context
 
     let private failedPersist (persist: CoreMailboxAccess) error : CoreMailboxAccess = {
         graphAtEvent = persist.graphAtEvent

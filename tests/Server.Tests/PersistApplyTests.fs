@@ -795,3 +795,41 @@ let ``a store Error before the append leaves nothing for the next edit to write`
         finally
             CoreMailboxApi.dispose host
     }
+
+[<Fact>]
+let ``a file step Error after a stored event still returns Ok`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        let persist = DbAgent.persist (DbAgent.create connStr)
+        let append = persist.handlers.appendEvent
+        let filling = {
+            persist with
+                handlers = {
+                    persist.handlers with
+                        appendEvent = fun event ->
+                            match event.body with
+                            | EventBody.Notice _ ->
+                                Error "file step failed"
+                            | _ -> append event
+                }
+        }
+        let host =
+            CoreMailbox.host
+                (CoreActorPool.create ())
+                filling
+                admittedCredentials
+        try
+            let! initial = stateOf host
+            let _, ops =
+                fileUnderNewWorkspace initial.graph "file-step-error"
+            let! posted =
+                postBody host "Create" (EventBody.Change ops)
+            let stored = requireOk "post" posted
+            Assert.Equal("Create", stored.commandName)
+            Assert.True(EventId.value stored.id > 0)
+            let! _ = stateOf host
+            return ()
+        finally
+            CoreMailboxApi.dispose host
+    }

@@ -251,8 +251,10 @@ module FileAgent =
         let stopPersist = startPersist loaded dependencies
         let capturedInitialState = loaded.state.Value
         eventStream.Seek(0L, SeekOrigin.End) |> ignore
-        let onError operation context ex =
-            dependencies.appendException operation context ex
+        let onError operation detail ex =
+            if operation = "file step" then
+                ErrorLog.append dataDir "FILE-STEP" detail
+            dependencies.appendException operation detail ex
         let formatError operation =
             $"Internal server error in FileAgent {operation} (dataDir={dataDir})."
         { filling =
