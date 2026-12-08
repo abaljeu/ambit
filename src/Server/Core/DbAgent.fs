@@ -315,41 +315,61 @@ module DbAgent =
                     pending.stateToStore
                     pending.confirmations)
 
+    let private acceptedFor loaded (pending: PendingProjection) =
+        accepted
+            loaded
+            pending.stateToStore.eventId
+            pending.confirmations
+            pending.externalChanges
+
+    let private rememberFresh loaded (pending: PendingProjection) =
+        if
+            not pending.graphOnly
+            && not (List.isEmpty pending.fresh)
+        then
+            rememberWorkspaces
+                loaded
+                pending.stateToStore.graph
+                pending.fresh
+
+    let private combinePending
+        (older: PendingProjection)
+        (newer: PendingProjection)
+        =
+        { newer with
+            confirmations = older.confirmations @ newer.confirmations
+            fresh = older.fresh @ newer.fresh }
+
+    /// A failed write stays pending. This post does not try that write again.
+    let private keepFailedProjection loaded (pending: PendingProjection) =
+        let kept =
+            match loaded.pendingProjection.Value with
+            | Some older -> combinePending older pending
+            | None -> pending
+        stashPendingProjection loaded kept
+
+    /// The event is stored. A projection failure still returns that event.
     let private publishStoredChange
         loaded
         (pending: PendingProjection)
         =
-        let persisted = runProjection loaded pending
         loaded.state.Value <- pending.stateToStore
-        match persisted with
-        | Error err ->
-            stashPendingProjection loaded pending
-            Error err
-        | Ok () ->
+        rememberFresh loaded pending
+        let failed =
+            match loaded.pendingProjection.Value with
+            | Some _ -> true
+            | None ->
+                match runProjection loaded pending with
+                | Error _ -> true
+                | Ok () -> false
+        if failed then
+            keepFailedProjection loaded pending
+        else
             clearPendingProjection loaded
-            if
-                not pending.graphOnly
-                && not (List.isEmpty pending.fresh)
-            then
-                rememberWorkspaces
-                    loaded
-                    pending.stateToStore.graph
-                    pending.fresh
-            Ok(
-                accepted
-                    loaded
-                    pending.stateToStore.eventId
-                    pending.confirmations
-                    pending.externalChanges)
+        Ok(acceptedFor loaded pending)
 
     let private storeThenPublish loaded pending store =
-        let preview =
-            accepted
-                loaded
-                pending.stateToStore.eventId
-                pending.confirmations
-                pending.externalChanges
-        match store preview with
+        match store (acceptedFor loaded pending) with
         | Error err -> Error err
         | Ok _ -> publishStoredChange loaded pending
 
@@ -377,13 +397,14 @@ module DbAgent =
             | Error err -> Error err
             | Ok () -> storeThenPublish loaded pending store
 
-    /// A failed projection stays pending. The next edit writes it first.
+    /// The next edit writes a failed projection first.
+    /// A second failure stays pending and is not a post error.
     let private writePendingProjection loaded =
         match loaded.pendingProjection.Value with
         | None -> Ok ()
         | Some pending ->
             match runProjection loaded pending with
-            | Error err -> Error err
+            | Error _ -> Ok ()
             | Ok () ->
                 clearPendingProjection loaded
                 Ok ()

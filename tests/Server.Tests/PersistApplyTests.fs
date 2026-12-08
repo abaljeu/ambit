@@ -496,6 +496,16 @@ let private eventRowCount connStr = task {
     return Convert.ToInt32 result
 }
 
+/// Persist notices are their own rows. This counts the Change row.
+let private changeRowCount connStr = task {
+    let! result =
+        scalar
+            connStr
+            ("SELECT COUNT(*)::int FROM events "
+             + "WHERE payload NOT LIKE '%\"kind\":\"notice\"%'")
+    return Convert.ToInt32 result
+}
+
 let private orderGuardInstall =
     "CREATE OR REPLACE FUNCTION ambit_test_event_before_projection() "
     + "RETURNS trigger LANGUAGE plpgsql AS $$ "
@@ -556,6 +566,25 @@ let private projectionFailDrop =
     + "DROP FUNCTION IF EXISTS ambit_test_log_projection(); "
     + "DROP TABLE IF EXISTS ambit_test_projection_writes; "
     + "DROP SEQUENCE IF EXISTS ambit_test_projection_fail_seq"
+
+/// One Change that adds a Workspace and a File under it.
+let private fileUnderNewWorkspace (graph: Graph) fileName =
+    let state = { graph = graph; eventId = EventId.zero }
+    let workspaceId, workspaceOps =
+        FileNodeOps.planCreateWorkspace graph "home"
+    let withWorkspace =
+        match Op.applyAll workspaceOps state with
+        | ApplyResult.Changed next -> next.graph
+        | ApplyResult.Unchanged next -> next.graph
+        | ApplyResult.Invalid (_, error) ->
+            Assert.Fail(error)
+            graph
+    let fileId, fileOps =
+        FileNodeOps.planCreateOwnedFile
+            withWorkspace
+            workspaceId
+            fileName
+    fileId, workspaceOps @ fileOps
 
 let private hostWithAppend connStr appendEvent =
     let persist = DbAgent.persist (DbAgent.create connStr)
@@ -636,22 +665,19 @@ let ``a posted Change keeps the projection revision on the stored event id`` () 
             try
                 let childId, ops = addRootChild "stored-before-projection"
                 let! revisionBefore = projectionRevision connStr
+                let! countBefore = changeRowCount connStr
                 let! posted =
                     postBody host "Create" (EventBody.Change ops)
                 let stored = requireOk "post" posted
                 let! after = stateOf host
                 let! revision = projectionRevision connStr
-                let! rows = Database.getEvents connStr
+                let! countAfter = changeRowCount connStr
                 let storedId = EventId.value stored.id
-                let changeRow =
-                    rows
-                    |> List.filter (fun row -> row.event_id = storedId)
-                    |> Assert.Single
                 Assert.Equal(
                     "stored-before-projection",
                     after.graph.nodes.[childId].text)
                 Assert.Equal(Some storedId, revision)
-                Assert.Equal(storedId, changeRow.event_id)
+                Assert.Equal(countBefore + 1, countAfter)
                 Assert.NotEqual(revisionBefore, revision)
             finally
                 CoreMailboxApi.dispose host
@@ -669,28 +695,33 @@ let ``a failed projection after a stored event advances the graph and the next e
             do! execSql connStr projectionFailInstall
             let host = admittedHostDb (DbAgent.create connStr)
             try
-                let childA, opsA = addRootChild "projection-one"
+                let! initial = stateOf host
+                let fileId, opsA =
+                    fileUnderNewWorkspace initial.graph "projection-one"
                 let! revisionBefore = projectionRevision connStr
                 let! posted =
                     postBody host "Create" (EventBody.Change opsA)
-                match posted with
-                | Ok _ -> Assert.Fail("expected projection Error")
-                | Error error ->
-                    Assert.Contains("projection failed", error)
+                let storedFirst = requireOk "first post" posted
+                let storedId = storedFirst.id
                 let! afterFail = stateOf host
-                let! rows = Database.getEvents connStr
-                let stored = Assert.Single rows
-                let storedId = EventId.fromJson stored.event_id
-                Assert.Equal(storedId, afterFail.eventId)
+                let flagged = afterFail.graph.nodes.[fileId]
                 Assert.True(
-                    afterFail.graph.nodes.ContainsKey childA,
-                    "live graph keeps the stored node")
-                Assert.Equal(
-                    "projection-one",
-                    afterFail.graph.nodes.[childA].text)
+                    EventId.value afterFail.eventId >= EventId.value storedId,
+                    "live graph follows the stored event")
+                Assert.Equal(storedId, flagged.documentState.changedVersion)
+                let! logged = eventsOf host
+                let fileFlagged =
+                    logged
+                    |> List.exists (fun event ->
+                        match event.body with
+                        | EventBody.Notice (Notice.NodeUnpersisted id) ->
+                            id = fileId
+                        | _ -> false)
+                Assert.True(fileFlagged, "file flagged for persistence")
+                Assert.Equal("projection-one", flagged.text)
                 let! revisionAfterFail = projectionRevision connStr
                 Assert.Equal(revisionBefore, revisionAfterFail)
-                let! storedA = nodeStored connStr childA
+                let! storedA = nodeStored connStr fileId
                 Assert.Equal(0, storedA)
                 let! writesAfterFail = projectionWrites connStr
                 Assert.Empty(writesAfterFail)
@@ -702,12 +733,12 @@ let ``a failed projection after a stored event advances the graph and the next e
                 let! afterSecond = stateOf host
                 let! revision = projectionRevision connStr
                 let! writes = projectionWrites connStr
-                let! nodeA = nodeStored connStr childA
+                let! nodeA = nodeStored connStr fileId
                 let! nodeB = nodeStored connStr childB
                 let secondId = EventId.value storedSecond.id
                 Assert.Equal(
                     "projection-one",
-                    afterSecond.graph.nodes.[childA].text)
+                    afterSecond.graph.nodes.[fileId].text)
                 Assert.Equal(
                     "projection-two",
                     afterSecond.graph.nodes.[childB].text)
