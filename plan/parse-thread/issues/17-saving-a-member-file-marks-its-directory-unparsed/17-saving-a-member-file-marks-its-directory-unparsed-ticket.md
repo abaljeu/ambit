@@ -10,7 +10,7 @@ A Directory shows the slashed-circle marker after a Save of one of its member fi
 
 Residency and parse status are two distinct fields on a Directory Node. Residency is whether the Graph holds the child list (Loaded when the child list is present, including an empty list; Unloaded when it is absent). Parse status is the document state Parsed or Unparsed. The slashed circle is parse status Unparsed. The hollow circle is Unloaded residency. An existing test, `rowChildrenIndicator stays SlashedHollowCircle when Unparsed has resident children` in [ViewModel row state tests](../../../../tests/Shared.Tests/ViewModelRowStateTests.fs), requires the slash to remain when children are already present. [Children indicator](../../../../src/Shared/ViewModelChildrenIndicator.fs) is correct by that design and stays unchanged.
 
-The defect is that saving a child incorrectly writes or flips the parent Directory's parse status. The persist portion of a Save of a member file must not touch the parent Directory's parse status at all. A Save leaves the Directory's residency unchanged too. A Directory's parse status changes only through an explicit parse or Load of that Directory. Making a Directory Parsed merely because its members are listed is not this ticket.
+The defect is that saving a child incorrectly writes or flips the parent Directory's parse status. The persist portion of a Save of a member file must not touch the parent Directory's parse status at all. The Directory becomes Unparsed only if files are created or deleted. A Directory's parse status changes only through an explicit parse or Load of that Directory. Making a Directory Parsed merely because its members are listed is not this ticket.
 
 Alan's decision on the two Save cases:
 
