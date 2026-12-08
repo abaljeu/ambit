@@ -82,6 +82,7 @@ Parse and persist move text between disk and the graph.
 [x] The Workspace `withLock` covers the pull. The pull merges the fetched commits and marks the arrived nodes Unparsed. The lock then releases.
 [x] `Notice.NodeReceived` fires once per node, when the server first holds that node's bytes. A WebDAV PUT posts it while the File node is still PullingFile. A later PUT posts `Notice.NodeUnparsed` and posts no `Notice.NodeReceived`. Git pull posts `Notice.NodeReceived` only for a file the server never held. A file already received is marked Unparsed and gets no `Notice.NodeReceived`.
 [x] git Save calls `withLock` on the Workspace node for the commit.
+[x] git Save's pull marks each received file Unparsed. An added or removed file marks its containing Directory Node Unparsed. A renamed file marks the Directory Node it leaves and the Directory Node it enters Unparsed. A modified file leaves its containing Directory Node Current. An absent containing Directory Node uses the nearest ancestor Directory Node that exists. A file at the top of the workspace uses the Workspace Node. Those marks are Notice through core.
 [x] A parse read is `withLock` on its node. Directory reconcile calls `withLock` on that Directory node.
 [ ] After release, persist of a member waits until that node is Parsed.
 [ ] A member can be Unpersisted when the Workspace `withLock` is requested. The pull still marks it Unparsed. A later persist can write the graph over the file that just arrived.
