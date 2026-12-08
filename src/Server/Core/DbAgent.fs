@@ -193,7 +193,7 @@ module DbAgent =
     let private persistGraphProjection loaded (newState: GraphAtEvent) events =
         if String.IsNullOrWhiteSpace loaded.connectionString then
             Ok ()
-        elif Map.isEmpty newState.graph.nodes then
+        elif List.isEmpty (Map.toList newState.graph.nodes) then
             Ok ()
         else
             try
