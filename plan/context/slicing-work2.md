@@ -12,4 +12,4 @@ The handback is the ticket folder that agent made. When that ticket is created, 
 
 ## Stop before it gets big
 
-Count the distinct source files the Project's tickets will change. Planning files do not count: ticket files, `CONTEXT.md` files, and reports. Before a ticket would take that count past about 30 source files, stop. Write no more tickets. Report to Alan the count so far and the change that spreads across the most tickets, and wait.
+Count the distinct source files the Project's tickets will change. Planning files do not count: ticket files, `CONTEXT.md` files, and reports. Before a ticket would take that count past about 10 source files, stop. Write no more tickets. Report to Alan the count so far and the change that spreads across the most tickets, and wait.
