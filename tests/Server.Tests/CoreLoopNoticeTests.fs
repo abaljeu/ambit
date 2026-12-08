@@ -62,7 +62,8 @@ let private filling state snaps : PersistFilling =
       isReady = fun () -> true
       dispose = fun () -> ()
       until = None
-      bindPersistFinished = ignore }
+      bindPersistFinished = ignore
+      noteDeferred = ignore }
 
 let private requireState label result =
     match result with

@@ -59,6 +59,7 @@ module internal CoreMailboxEvents =
         session: Session
         laterSteps: ResizeArray<LaterStep>
         laterArmed: bool ref
+        noteDeferred: bool -> unit
     }
 
     /// Pool receipt for Authority "Actor". Other authorities are not receipts.

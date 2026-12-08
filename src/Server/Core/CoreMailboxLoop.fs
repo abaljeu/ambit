@@ -105,6 +105,7 @@ module internal CoreMailboxLoop =
     /// Armed on the store turn. Run on the next turn that did not store.
     let private armFileStep (context: MailboxContext) run =
         context.laterArmed.Value <- true
+        context.noteDeferred true
         context.laterSteps.Add { ready = false; run = run }
 
     let private logFileStepError (context: MailboxContext) error =
@@ -128,9 +129,15 @@ module internal CoreMailboxLoop =
             queue.Add { step with ready = true })
         ready
         |> List.iter (fun step ->
-            match step.run () with
-            | Error error -> logFileStepError context error
-            | Ok () -> ())
+            try
+                try
+                    match step.run () with
+                    | Error error -> logFileStepError context error
+                    | Ok () -> ()
+                with ex ->
+                    logFileStepError context ex.Message
+            finally
+                context.noteDeferred false)
 
     /// The post's follow-up read replies before this runs.
     let private finishFileSteps (context: MailboxContext) =
@@ -494,7 +501,8 @@ module internal CoreMailboxLoop =
           coreChanges = ref None
           session = session
           laterSteps = ResizeArray<LaterStep>()
-          laterArmed = ref false },
+          laterArmed = ref false
+          noteDeferred = persist.noteDeferred },
         reported
 
     let private armMailbox

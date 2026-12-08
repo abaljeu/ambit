@@ -362,11 +362,28 @@ let ``DbAgent change fails and state is unchanged when DB goes away after startu
         |> fun t -> t.GetAwaiter().GetResult()
 }
 
+let private settleWindow = TimeSpan.FromSeconds(2.0)
+
+/// A stuck log read still hits the settle failure. The read does not wait past the window.
+let private readBeforeDeadline (readLog: unit -> Task<Ev list>) (started: DateTime) = task {
+    let remaining = settleWindow - (DateTime.UtcNow - started)
+    if remaining <= TimeSpan.Zero then
+        Assert.Fail("ROOT persist notices did not settle")
+    use cancel = new CancellationTokenSource()
+    let read = readLog ()
+    let wait = Task.Delay(remaining, cancel.Token)
+    let! winner = Task.WhenAny(read, wait)
+    cancel.Cancel()
+    if not (Object.ReferenceEquals(winner, read)) then
+        Assert.Fail("ROOT persist notices did not settle")
+    return! read
+}
+
 /// Waits until ROOT persist notices stop arriving.
 let rec private settleRootPersisted (readLog: unit -> Task<Ev list>) (previous: int) (started: DateTime) : Task<unit> = task {
-    let! events = readLog ()
+    let! events = readBeforeDeadline readLog started
     do! Task.Delay(30)
-    let! again = readLog ()
+    let! again = readBeforeDeadline readLog started
     let rootPersisted =
         again
         |> List.exists (fun event ->
@@ -380,7 +397,7 @@ let rec private settleRootPersisted (readLog: unit -> Task<Ev list>) (previous: 
         && again.Length = previous
     if quiet then
         return ()
-    elif DateTime.UtcNow - started > TimeSpan.FromSeconds(2.0) then
+    elif DateTime.UtcNow - started > settleWindow then
         Assert.Fail("ROOT persist notices did not settle")
     else
         return! settleRootPersisted readLog again.Length started

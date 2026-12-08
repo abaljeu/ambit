@@ -696,8 +696,8 @@ module DbAgent =
               isReady = fun () -> loaded.ready.Task.IsCompletedSuccessfully
               dispose = stopPersist
               until = Some(startupPrelude loaded runStartupSweep)
-              bindPersistFinished =
-                fun post -> loaded.persistFinished.Value <- Some post }
+              bindPersistFinished = fun post -> loaded.persistFinished.Value <- Some post
+              noteDeferred = PersistRequestStack.noteDeferred stack }
           projectionHold = loaded.projectionHold }
 
     let private liveStartupSweep

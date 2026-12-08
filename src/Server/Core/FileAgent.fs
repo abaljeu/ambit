@@ -266,8 +266,8 @@ module FileAgent =
                     eventStream.Flush()
                     eventStream.Dispose()
               until = None
-              bindPersistFinished =
-                fun post -> loaded.persistFinished.Value <- Some post }
+              bindPersistFinished = fun post -> loaded.persistFinished.Value <- Some post
+              noteDeferred = PersistRequestStack.noteBound loaded.stack }
           initialState = capturedInitialState }
 
     let create (dataDir: string) : FileAgent =

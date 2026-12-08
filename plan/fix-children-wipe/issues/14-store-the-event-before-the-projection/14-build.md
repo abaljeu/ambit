@@ -57,8 +57,14 @@ These readers select `recorded_at` onto `Database.EventRow`:
 
 ``a replayed node keeps its event time`` holds the projection write, starts a second Server, and checks the node's `updateTime` against `recorded_at`.
 
+## Settle
+
+``rebuildFromDocumentFiles aligns DB with on-disk document`` calls `PersistRequestStack.stop`, then reads the log. The post reply and the deferred steps share the events-since turn. `PersistRequestStack.stop` waits until those steps have queued, then completes the stack. A push after that completion drops the request. `settleRootPersisted` bounds each log read by the 2 second window.
+
 ## Check
 
 `scripts/agent-test.sh --filter` for `PersistApplyTests`, `DbAgentTests`, `DbAgentStartupLogTests`, and `DatabaseProjectionContractTests` passed 53, failed 0, skipped 0.
+
+`scripts/agent-test.sh --filter` for ``rebuildFromDocumentFiles aligns DB with on-disk document``, ``a post does not wait on the projection write``, ``a file step Error after a stored event still returns Ok``, `PersistRequestStackTests`, and `PersistThreadTests` passed 13, failed 0, skipped 0.
 
 Check: pass
