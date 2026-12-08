@@ -10,14 +10,14 @@ A Directory shows the slashed-circle marker after a Save of one of its member fi
 
 Residency and parse status are two distinct fields on a Directory Node. Residency is whether the Graph holds the child list (Loaded when the child list is present, including an empty list; Unloaded when it is absent). Parse status is the document state Parsed or Unparsed. The slashed circle is parse status Unparsed. The hollow circle is Unloaded residency. An existing test, `rowChildrenIndicator stays SlashedHollowCircle when Unparsed has resident children` in [ViewModel row state tests](../../../../tests/Shared.Tests/ViewModelRowStateTests.fs), requires the slash to remain when children are already present. [Children indicator](../../../../src/Shared/ViewModelChildrenIndicator.fs) is correct by that design and stays unchanged.
 
-The defect is that saving a child incorrectly writes or flips the parent Directory's parse status. A Save of a member file must not touch the parent Directory's parse status at all. A Save leaves the Directory's residency unchanged too. A Directory's parse status changes only through an explicit parse or Load of that Directory. Making a Directory Parsed merely because its members are listed is not this ticket.
+The defect is that saving a child incorrectly writes or flips the parent Directory's parse status. The persist portion of a Save of a member file must not touch the parent Directory's parse status at all. A Save leaves the Directory's residency unchanged too. A Directory's parse status changes only through an explicit parse or Load of that Directory. Making a Directory Parsed merely because its members are listed is not this ticket.
 
 Alan's decision on the two Save cases:
 
 - **Update to an existing file** — The Directory does not change, so the Save has no reason to mark it Unparsed.
 - **New file** — Saving a new file is a persist operation, and it changes the Directory. Persist operations still do not mark anything Unparsed.
-- **General rule** — Persist operations do not mark anything Unparsed. Files that arrive from the remote are still marked Unparsed by the pull, under [Parse thread architecture](../../arch.md) story path 18 items 5 and 6.
-- **Pulled-file mark** — The Save path is a persist operation, so it is exempt from the containing-Directory mark in [Parse thread architecture](../../arch.md) story path 18 item 6. That mark stays for a git Load pull.
+- **General rule** — A Save is three operations: persist, push and pull. Persist operations do not mark anything Unparsed, and only the persist portion is exempt. The pull portion still marks the files it receives from the remote, and their containing Directories, Unparsed under [Parse thread architecture](../../arch.md) story path 18 items 5 and 6.
+- **Pulled-file mark** — A file the persist wrote, and its containing Directory, are not marked Unparsed because of that write, even when the pull's reconcile lists the file as changed. The item 6 mark stays for files the pull receives, on a Save and on a git Load.
 
 That a Load of the Directory did not clear the marker is consistent with Unparsed already being stored. Load marks its subject Unparsed at the entry point ([15 — Load marks its subject Unparsed at the entry point](../15-load-marks-its-subject-unparsed-at-the-entry-point.md)), so a Load does not by itself restore Parsed. [131 — Reconcile parent drops its SetDocumentState](../../../core-refinement/issues/131-reconcile-parent-drops-setdocumentstate.md) is context: after stubs attach, a container Directory that was marked Unparsed is left without `Notice.NodeParsed`.
 
@@ -34,14 +34,14 @@ The build should confirm, on the Directory Load and Save path through `GithubTra
 
 ## What to build
 
-Stop the Save path from modifying the parent Directory's parse status. A Directory's parse status changes only through an explicit parse or Load of that Directory.
+Stop the persist portion of the Save path from modifying the parent Directory's parse status. A Directory's parse status changes only through an explicit parse or Load of that Directory.
 
-1. [ ] **Parent parse status stays put** — A Save of a member File leaves its containing Directory's parse status unchanged. Parsed stays Parsed. Unparsed stays Unparsed.
+1. [ ] **Parent parse status stays put** — A Save of a member File, when the pull receives nothing into that Directory, leaves its containing Directory's parse status unchanged. Parsed stays Parsed. Unparsed stays Unparsed.
 2. [ ] **Notices stay on core** — Any Notice still goes through core. Only core issues Notices.
 3. [ ] **Client marker unchanged** — Do not change [Children indicator](../../../../src/Shared/ViewModelChildrenIndicator.fs) or the slashed-circle test named above.
 4. [ ] **Out of scope** — Do not add a rule that a Directory whose members are listed is marked Parsed. That is not this ticket.
-5. [ ] **Test** — A Save of a member File leaves the containing Directory's parse status unchanged. The client indicator tests still pass.
-6. [ ] **Received files stay marked** — The existing git Save pull test still passes: a received file is marked Unparsed.
+5. [ ] **Test** — A Save of a member File, when the pull receives nothing into that Directory, leaves the containing Directory's parse status unchanged. The client indicator tests still pass.
+6. [ ] **Received files stay marked** — The existing git Save pull test (`git Save pull marks a received file Unparsed before push`) still passes: a received file is marked Unparsed. A Save's pull still marks the containing Directory of a file it receives as added, removed, or renamed.
 
 ## See also
 
