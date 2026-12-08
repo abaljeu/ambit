@@ -2,6 +2,7 @@ module ViewModelTests
 
 open System
 open Gambol.Shared
+open Gambol.Shared.Paste
 open Gambol.Shared.ViewModel
 open Gambol.Shared.ViewModelSelection
 open GraphChildMapHelpers
@@ -2957,7 +2958,8 @@ let ``searchPickSetRoot seeds owner ingress for shared zoom-out`` () =
         Assert.Equal(ownerIndex, index)
 
 // ---------------------------------------------------------------------------
-// EditingCaretPreserve — same Editing mode ref: restore live caret after patches
+// EditingCaretPreserve — same Editing mode ref: the field caret stays through poll and sync.
+// A one-line paste stores a new Editing value at the end of the pasted text.
 // ---------------------------------------------------------------------------
 
 [<Fact>]
@@ -2997,6 +2999,11 @@ let ``EditingCaretPreserve true when stale-empty draft becomes node text`` () =
     let next = retargetEditingSelection prev
     Assert.True(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
 
+let private oneLinePasteUtf16End (at: int) (pastedLength: int) (nodeLength: int) : int =
+    match placeAfterPaste (PasteAfterRequest.OneLine(at, pastedLength, nodeLength)) with
+    | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+    | _ -> -1
+
 [<Fact>]
 let ``empty draft one-line paste keeps the caret at the end of the pasted text`` () =
     let pasted = "hello"
@@ -3008,16 +3015,46 @@ let ``empty draft one-line paste keeps the caret at the end of the pasted text``
     let nextGraph =
         Graph.setText focusId "" pasted graph
         |> ModelBuilder.requireOk "paste set text"
+    let endIndex = oneLinePasteUtf16End 0 pasted.Length pasted.Length
     let next =
         { prev with
             graph = nextGraph
-            mode = Editing (pasted, EditCaret.Utf16Index pasted.Length) }
+            mode = Editing (pasted, EditCaret.Utf16Index endIndex) }
+    Assert.Equal(pasted.Length, endIndex)
     Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
     Assert.True(ManageFocus.shouldInvoke (Some prev) next)
     match next.mode with
     | Editing (text, EditCaret.Utf16Index index) ->
         Assert.Equal(pasted, text)
         Assert.Equal(pasted.Length, index)
+    | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
+
+[<Fact>]
+let ``one-line paste of a repeated span leaves the caret at the end of that span`` () =
+    let pasted = "ab"
+    let at = 2
+    let before = "abcd"
+    let after = before.Substring(0, at) + pasted + before.Substring(at)
+    let graph, cont, ids = buildFlat [ before ]
+    let focusId = ids.[0]
+    let prev =
+        { modelWithSel graph cont 0 1 0 with
+            mode = Editing (before, EditCaret.Utf16Index at) }
+    let nextGraph =
+        Graph.setText focusId before after graph
+        |> ModelBuilder.requireOk "paste set text"
+    let endIndex = oneLinePasteUtf16End at pasted.Length after.Length
+    let next =
+        { prev with
+            graph = nextGraph
+            mode = Editing (after, EditCaret.Utf16Index endIndex) }
+    Assert.Equal("ababcd", after)
+    Assert.Equal(4, endIndex)
+    Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
+    match next.mode with
+    | Editing (text, EditCaret.Utf16Index index) ->
+        Assert.Equal(after, text)
+        Assert.Equal(4, index)
     | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
 
 [<Fact>]

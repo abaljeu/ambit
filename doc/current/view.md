@@ -26,3 +26,9 @@ The Browser view layer is the site tree, the selection span, and line rendering.
 [x] Lines are editable, capture keys, and recurse through sitenodes while they respect fold state.
 [x] Line updates are incremental on site-node replace, remove, and insert.
 [x] Line rendering lives in `src/Client/View.fs`.
+
+## Caret
+
+[x] `patchDOM` in `src/Client/View.fs` captures scroll, applies the row mutations, calls `fillMountedBlankEdit`, and calls `manageFocus` when `ManageFocus.shouldInvoke` is true.
+[x] A one-line paste stores a new Editing value at the end of the pasted text. `placeEditingCaret` in `src/Client/FocusView.fs` writes that stored index. When the paste event resets the caret, `scheduleCaretAfterPaste` writes that same index again.
+[x] A poll or sync that keeps the same Editing value leaves the live caret. `EditingCaretPreserve.shouldPreserveDomCaret` in `src/Shared/ViewModel.fs` is true, and `ManageFocus.shouldInvoke` is false.
