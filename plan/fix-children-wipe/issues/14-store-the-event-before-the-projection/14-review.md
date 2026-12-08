@@ -6,61 +6,46 @@ Ticket: [[14-store-the-event-before-the-projection-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is the squash [14: Store the event before the projection](https://github.com/abaljeu/ambit/pull/674) at `830c6c4f` on `staging`. That commit's tree matches the reviewed head `342eb199`.
-
-One `applyEvent` call stores the event, then publishes the graph. `CoreMailboxLoop.replyPosted` arms the file step and `DbAgent.writeQueuedProjection` after that store returns Ok, then replies with the stored Event id. A later mailbox turn runs the armed steps. Alan accepted that order on 2026-12-08. The ticket keeps it. `tests/Server.Tests/PersistApplyTests.fs` has no timing assert on the return.
-
-Reset order comes from [01 — The reset between Server tests can hang](plan/test-reset-hang/issues/01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md). `ServerRunRegistry.finishWorkers` stops the actor pool, unblocks and joins parse, shuts down the mailbox, then unblocks and joins persist.
-
-`PersistRequestStack.create` registers `PersistRequestStack.stop` as the persist unblock. `stop` calls `waitDeferred`, then `CompleteAdding`. `waitDeferred` returns when the pending count is 0 or the gate is closed.
-
-`CoreMailboxLoop.armMailbox` posts `CoreQueue.Shutdown`. `CoreMailboxLoop.shutdownTurn` runs `drainDeferred`, then `releaseDeferred`, then replies. `releaseDeferred` closes the gate. The mailbox stop returns after that reply. Persist unblock starts after that return, so `waitDeferred` sees the closed gate.
-
-`drainDeferred` runs each queued step on the mailbox thread before the gate closes. A step can push a persist request while the persist thread is still taking. The persist join comes after that push.
-
-`MailboxHost.dispose` calls the same shutdown, then `PersistRequestStack.stop`, on one thread. The gate closes before `waitDeferred`.
-
-`AgentRunnerFake.waitFakeStream` is outside this change. Both tests in `tests/Server.Tests/ResetBetweenTestsHangTests.fs` passed.
+The range is pull request [14: Split DbAgent and group the stamp arguments](https://github.com/abaljeu/ambit/pull/687). The head is [14: Remove timing sensitivity from DbAgent startup sweep FIFO test](https://github.com/abaljeu/ambit/commit/386c14d2d41ec9d56b313cc05b520f57f9c2c228).
 
 ## 1. Standards
 
-- **Hard.** `src/Server/Core/DbAgent.fs` grew from 695 lines to 801. [F# source](.agents/rules/fsharp-source.md) allows 800 lines or less. This change increased the file past that limit. The refactor round splits the file and keeps the same behavior.
-- **Scan.** `python3 scripts/standards-scan.py --diff 830c6c4f^` exited 1 on that file-size line. Added lines have no line over 100 characters, no tab, and no `mutable` keyword. The measure list is bindings of 40 lines or under.
-- **Judgement.** Argument Count. [Smell baseline](plan/context/SMELLS.md) flags more than four positional arguments. `Database.executeAppend` takes `connectionString`, `eventId`, `submissionId`, `json`, and `recordedAt`. `Database.stampPosted` takes `connectionString`, `stamp`, `event`, `ops`, and `state`.
+- **Scan.** `python3 scripts/standards-scan.py --diff origin/staging` exited 0. Added lines stay within 100 characters. Measured bindings in this diff stay at or under 40 lines.
+- `DbAgent.fs` is 182 lines. `DbAgentLoaded.fs` is 305 lines. `DbAgentPost.fs` is 334 lines.
+- `Database.stampPosted` and `Database.appendStampedEvent` take one `Database.EventStampHold`. `Database.executeAppend` takes one private `AppendedEvent`. `Database.appendEvent` takes four arguments.
+- No findings.
 
 ## 2. Spec
 
-- **All history kept.** `Database.clearEvents` stays on the recover path. The `events` table keeps rows at or before the checkpoint.
-- **No history at startup.** `DbAgent.loadReconciled` still calls `DbAgentHistory.reconcileStartup`. The hot window stays the suffix after the checkpoint. `Database.stampReplayed` reads that suffix and stamps `updateTime` from `recorded_at`.
-- **Old client catches up.** `DbAgent.eventsSince` still serves a Poll cursor from the hot window or the database.
-- **Read on demand.** A cursor outside the hot window still reads the database through `DbAgentHistory.eventsSince`.
-- **Decision 13 — Store the event before the projection.** `Database.appendStampedEvent` commits on its own connection inside the store step. `DbAgent.publishStoredChange` assigns `loaded.state` after that append returns Ok. A store Error returns from `DbAgent.storeThenPublish` before `publishStoredChange`. The live graph and the committed projection stay at the pre-post values.
-- **Event time.** `Database.stampPosted` and `Database.appendStampedEvent` share one `Database.EventStamp` for the submission. `events-all.sql`, `events-after.sql`, and `event-by-submission.sql` select `recorded_at`. File mode leaves the stamp unset, so apply keeps the current time. The event payload has no time field.
-- **Post returns after the store.** Process steps 16, 18, and 19. `CoreMailboxLoop.replyPosted` replies with the stored Event id. `CoreMailboxLoop.finishFileSteps` on a later turn runs the file step and `DbAgent.writeQueuedProjection`. Alan accepted the inspection of that order on 2026-12-08. ``a replayed node keeps its event time`` reads `posting.Result` after the projection hold has been entered and before the release. That test passed.
-- **One stored Change.** ``a posted Change keeps the projection revision on the stored event id`` counts Change rows. That count rises by one. `graph.revision` equals the stored event id.
-- **Extra — FileAgent acceptance id.** `FileAgent.accepted` reads `loaded.state.Value.eventId` before `FileAgent.processPostEvents` assigns `newState`. That id is the pre-post id. `DbAgent.acceptedFor` uses `pending.stateToStore.eventId`. `CoreMailboxLoop.replyPosted` replies with the stored Event id.
-- **Extra — script mode.** `scripts/check-test.sh` changes from mode `100644` to mode `100755`. The ticket leaves that script unnamed.
-- **Unnamed — EventStamp.** `Database.EventStamp` is a new public record with `submissionId` and `recordedAt`. The ticket names the `recorded_at` column and leaves the record unnamed.
+- **All history kept.** This diff leaves `Database.clearEvents` on the recover path.
+- **No history at startup.** `DbAgent.createLoaded` calls `DbAgentLoaded.loadReconciled`. That calls `DbAgentHistory.reconcileStartup`.
+- **Old client catches up.** `DbAgentPost.eventsSince` calls `DbAgentHistory.eventsSince`.
+- **Read on demand.** `DbAgentHistory.eventsSince` reads the database when the hot window misses the cursor.
+- **Decision 13 — Store the event before the projection.** `DbAgentPost.storeThenPublish` runs the store step. `DbAgentPost.publishStoredChange` assigns `loaded.state` after that store returns Ok. A store Error returns before that assignment.
+- **Unnamed — EventStampHold.** `Database.EventStampHold` is a public record with `connectionString` and `stamp`. The ticket and the spec leave that record unnamed.
 
 ## 3. Arch
 
-- No findings. Section 4 startup and poll paths stay as written. `Database.stampReplayed` runs after `DbAgentHistory.reconcileStartup`. The write order sits outside those flows.
+- No findings. Section 4 startup runs through `DbAgentLoaded.loadReconciled`. The poll path runs through `DbAgentPost.eventsSince`.
 
 ## 4. Tests
 
-- **Run.** `scripts/agent-test.sh --filter` for `ResetBetweenTestsHangTests` and the tests this ticket names, plus ``postEvent returns the stored start when that start stops at once`` and ``rebuildFromDocumentFiles aligns DB with on-disk document``. Passed 11, Failed 0, Skipped 0. Duration 10 seconds. Log: `/tmp/ticket-14-tests.log`.
-- **Reset.** ``reset between tests ends when a fake stream never completes`` and ``reset between tests names the test when a join hits its bound`` in `tests/Server.Tests/ResetBetweenTestsHangTests.fs` both passed. The fake stream ended. The bounded join named its test.
-- **Failed append.** ``a failed append leaves the projection and the graph unchanged`` in `tests/Server.Tests/PersistApplyTests.fs` checks the error text, equal `eventId`, the child absent from the live graph, equal `graph.revision`, and equal `events` row count.
-- **Revision on the stored id.** ``a posted Change keeps the projection revision on the stored event id`` checks `graph.revision` equals the stored id, and that the Change row count rose by one.
-- **Projection Error.** ``a failed projection after the stored event advances the graph and next edit writes both`` checks Ok from the first post, the live graph, the File flag, and both projection rows after the second post.
-- **Store lookup Error.** ``a store Error before the append leaves nothing for the next edit to write`` checks the pre-post `eventId`, the first child absent, and the second child projected.
-- **File-step Error.** ``a file step Error after a stored event still returns Ok`` checks Ok and the stored Event.
-- **Replay time.** ``a replayed node keeps its event time`` holds the projection write, starts a second Server, and checks the node's `updateTime` against `recorded_at`.
-- **Reload time.** ``DbAgent reload preserves node updateTime from projection`` in `tests/Server.Tests/DbAgentTests.fs` holds the projection write, checks a second Server, releases the write, and checks a third Server.
-- **Stop path.** ``postEvent returns the stored start when that start stops at once`` in `tests/Server.Tests/CoreMailboxDoorTests.fs` and ``rebuildFromDocumentFiles aligns DB with on-disk document`` in `tests/Server.Tests/DbAgentTests.fs` both passed. Both reach `PersistRequestStack.stop`.
-- **Helper.** `postBody`, `stateOf`, `addRootChild`, `requireOk`, and `fileUnderNewWorkspace` live in `tests/Server.Tests/PersistApplyTests.fs`.
-- **Helper.** `requireDbConnStr`, `resetTestDatabase`, `admittedHostDb`, `admittedCredentials`, `eventRecordedAt`, and `nodeDbTime` live in `tests/Server.Tests/TestBackend.fs`.
-- **Helper.** `DbAgent.holdProjection` lives in `src/Server/Core/DbAgent.fs`.
+- **Run.** `scripts/agent-test.sh --full` started pid 2975. `scripts/check-test.sh 2975` printed `DONE` and `/tmp/ambit-full-suite-20261208-210742.log`.
+- **Server.** Passed 825, Failed 0, Skipped 1, Total 826. Duration 3 m 52 s.
+- **Shared.** Passed 1953, Failed 0, Skipped 4, Total 1957. Duration 28 s.
+- **CloudAgents.** `scripts/agent-test.sh --full` stops after Shared. The CloudAgents run set `AMBIT_FULL_SUITE=1` and ran `dotnet test tests/CloudAgents.Tests -nodeReuse:false -p:AMBIT_FULL_SUITE=1`. Passed 62, Failed 0, Skipped 0, Total 62. Duration 1 s. Log `/tmp/ambit-cloudagents-suite.log`. Exit 0.
+- **FIFO test.** ``DbAgent serves reads while sweep buffers FIFO mutations then trims`` in `tests/Server.Tests/DbAgentTests.fs` passed inside the Server run.
+- **Gates.** `entered` and `release` are `TaskCompletionSource<unit>` with `RunContinuationsAsynchronously`. The sweep calls `entered.TrySetResult`, then blocks on `release.Task.Wait` with no time bound. The test awaits `entered.Task`, queues both posts, awaits the reads, then calls `release.TrySetResult`. The `finally` block calls `release.TrySetResult`.
+- **Delays.** That test contains no `Task.Delay`, no timed `Wait`, and no spin.
+- **Reads during the sweep.** `getStateFrom` and `CoreMailboxApi.getEventId` complete before `release`. `CoreMailboxApi.isReady` is false. The orphan remains in the graph. The revision equals `EventIdFixtures.storedId 4`. Both post tasks report `IsCompleted` false.
+- **Queue.** `Async.StartImmediate` runs `CoreDoor.postEvents` until `MailboxHost.postForReplies` posts. Both messages sit in the mailbox before the reads start. `CoreMailboxLoop.isStartupRead` serves `GraphAtEvent`, `LastEventId`, and `EventsSince`. A posted Change stays queued until the sweep returns.
+- **FIFO.** `CoreEventDispatch.appendNew` assigns `EventLog.nextId` when the mailbox stores the event. The test checks `EventId.value firstId < EventId.value secondId`.
+- **Log order.** `EventLog.append` stores newest-head. `EventLog.since` keeps that order, so `CoreMailboxApi.getEventsSince` lists the second Change ahead of the first. The test sorts those Change rows by `EventId.value`, then expects submission ids `firstSubmission` then `secondSubmission`. The compared order is store order.
+- **Trim.** After both posts, `CoreMailboxApi.isReady` is true, the orphan is absent, and both children are in the graph.
+- **Hang points.** The suite finished. A hang in this test would sit on `entered.Task`, `getStateFrom`, `CoreMailboxApi.getEventId`, or a post result.
+- **Helper.** `stateWithDetachedNode`, `host`, and `getStateFrom` live in `tests/Server.Tests/DbAgentTests.fs`.
+- **Helper.** `admittedHostDb` and `admittedChanges` live in `tests/Server.Tests/TestBackend.fs`.
+- **Helper.** `DbAgent.createForTest` lives in `src/Server/Core/DbAgent.fs`. The empty connection string makes `DbAgentPost.appendPersistedEvent` remember the event in memory.
 
 ## 5. Miss
 
@@ -70,6 +55,6 @@ Reset order comes from [01 — The reset between Server tests can hang](plan/tes
 
 "The following issues were found beyond the ticket scope.  The fixes are suggested."
 
-- **Problem.** `DbAgent.persistGraphProjection` in `src/Server/Core/DbAgent.fs` calls `Map.toList` on `newState.graph.nodes` to test emptiness. That walks every node on each projection commit.
+- **Problem.** `DbAgentPost.persistGraphProjection` calls `Map.toList` on `newState.graph.nodes` to test emptiness.
 - **Fix.** Test emptiness with `Map.isEmpty`.
-- **Accepted.** [F# source](.agents/rules/fsharp-source.md) names `Map.toList graph.nodes` as a scan to avoid. The line is outside this ticket's write order. This ticket leaves the line.
+- **Accepted.** This ticket leaves the line.
