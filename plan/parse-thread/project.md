@@ -50,3 +50,4 @@ Actual: 10h 25m
 - 2026-12-08 — Alan: [18 — A Save's pull marks received files Unparsed](issues/18-a-saves-pull-marks-received-files-unparsed/18-a-saves-pull-marks-received-files-unparsed-ticket.md) is done or obsolete; its doc landed in [PR 696](https://github.com/abaljeu/ambit/pull/696). Status `done`.
 - 2026-12-08 — Alan: [17 — Saving a member file marks its Directory Unparsed](issues/17-saving-a-member-file-marks-its-directory-unparsed/17-saving-a-member-file-marks-its-directory-unparsed-ticket.md) is done. Status `done`.
 - 2026-12-08 — Alan: cancelled; this is poll, not addressing. [04 — Browser want priority versus directory reconcile](issues/04-browser-want-priority-versus-directory-reconcile.md). Status `cancelled`.
+- 2026-12-08 — Alan: the head of this Project is 08 — Re-enable recursive update: enqueue on MarkUnparsed, the first ticket not yet coded. It cannot start until 27 — Field test the Load trial sequence is done.
