@@ -63,6 +63,8 @@ Blockers: none
 15. [x] Extend ``a failed projection after a stored event advances the graph and the next edit writes both projections``: the first post returns Ok, and its File is flagged for persistence.
 16. [x] Persist is async. The post waits only for the event store. Once the event is stored, the post returns Ok with the stored event and does not wait on the file step (`markAcceptedSpecials`, `rememberWorkspaces`); that step runs after the post returns, and an Error from it goes to the error log and never reaches the post.
 17. [x] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
+18. [ ] The projection write is async too. The post waits only for the event store, then returns Ok with the stored event. The projection write runs after the reply, in event order. A failed projection write goes to the error log and stays pending, and the next edit's projection write writes it first.
+19. [ ] Add ``a post does not wait on the projection write`` to `tests/Server.Tests/PersistApplyTests.fs`. It holds the projection write, posts a Change, and checks that the post returns Ok with the stored event before that write runs. Then it releases the write and checks that the projection holds the Change.
 
 ## Outputs
 
@@ -78,6 +80,7 @@ Blockers: none
   - ``a failed projection after a stored event advances the graph and the next edit writes both projections``
   - ``a store Error before the append leaves nothing for the next edit to write``
   - ``a file step Error after a stored event still returns Ok``
+  - ``a post does not wait on the projection write``
 
 ## Stop when
 
@@ -94,6 +97,7 @@ Blockers: none
   - `tests/Server.Tests`: ``a failed projection after a stored event advances the graph and the next edit writes both projections``
   - `tests/Server.Tests`: ``a store Error before the append leaves nothing for the next edit to write``
   - `tests/Server.Tests`: ``a file step Error after a stored event still returns Ok``
+  - `tests/Server.Tests`: ``a post does not wait on the projection write``
 [x] All executed tests pass.
 [x] Rewrite `14-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
 [x] A reader who reads only the One job line can say what the ticket builds.
