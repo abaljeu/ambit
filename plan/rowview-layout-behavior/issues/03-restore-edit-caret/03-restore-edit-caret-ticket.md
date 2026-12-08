@@ -1,5 +1,5 @@
 # 03 — Remove the dead caret restore and place the caret after a paste
-**Status**: document
+**Status**: coded
 One job: Delete the switched-off edit-caret capture and restore in `View.patchDOM`, and make a paste always leave the caret at the end of the pasted text, even when the live caret is being kept. Putting the caret back at the same saved position is not always right, so no step restores a saved position. Write the ticket per [[plan/context/ticket-rules.md]].
 
 ## Stories
