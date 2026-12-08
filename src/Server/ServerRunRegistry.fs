@@ -1,5 +1,8 @@
 namespace Gambol.Server
 
+open System.Diagnostics
+open System.Reflection
+open System.Threading
 open System.Threading.Tasks
 
 /// One registered stop for a server started in this process.
@@ -75,68 +78,177 @@ module internal ServerRunRegistry =
             tasks.Value <- []
             copy)
 
+    /// Each reset wait ends or fails. 8s matches change-processing's bound.
+    let private resetBoundMs = 8000
+
+    exception private ResetBoundHit of string
+
+    let private boundMessage testName waitingFor =
+        "reset between tests timed out in '"
+        + testName
+        + "' while waiting for "
+        + waitingFor
+
+    let private usableTestName (name: string) =
+        name <> ".ctor"
+        && name <> ".cctor"
+        && not (name.Contains "MoveNext")
+        && not (name.StartsWith "<")
+
+    let private testsMethodName (method: MethodBase) =
+        match method.DeclaringType with
+        | null -> None
+        | declared ->
+            match declared.Assembly.GetName().Name with
+            | null -> None
+            | name when name.EndsWith ".Tests" -> Some method.Name
+            | _ -> None
+
+    let private resettingTestName () =
+        let frames = StackTrace().GetFrames()
+        let rec oldest index =
+            if index < 0 then
+                "unknown test"
+            else
+                match frames.[index].GetMethod() with
+                | null -> oldest (index - 1)
+                | method ->
+                    match testsMethodName method with
+                    | Some name when usableTestName name -> name
+                    | _ -> oldest (index - 1)
+        if isNull frames || frames.Length = 0 then
+            "unknown test"
+        else
+            oldest (frames.Length - 1)
+
+    let private tryBounded testName waitingFor (stop: unit -> unit) =
+        let doneSignal = new ManualResetEventSlim(false)
+        let worker =
+            new Thread(fun () ->
+                try
+                    stop ()
+                with _ ->
+                    ()
+                doneSignal.Set() |> ignore)
+        worker.IsBackground <- true
+        worker.Name <- "gambol-reset-bound"
+        worker.Start()
+        if doneSignal.Wait resetBoundMs then
+            doneSignal.Dispose()
+            None
+        else
+            Some(boundMessage testName waitingFor)
+
     let private run
         (choose: ServerRunStop -> (unit -> unit) option)
+        (waitingFor: string)
+        (testName: string)
         (items: ServerRunStop list)
         =
         items
         |> List.choose choose
-        |> List.iter (fun stop ->
+        |> List.fold (fun hits stop ->
+            match tryBounded testName waitingFor stop with
+            | None -> hits
+            | Some message -> message :: hits) []
+        |> List.rev
+
+    let private waitOne testName (task: Task) =
+        let finished =
             try
-                stop ()
-            with _ -> ())
+                task.Wait resetBoundMs
+            with _ ->
+                true
+        if finished then
+            None
+        else
+            Some(boundMessage testName "background task")
 
     /// Abandoned appends can track a follower after the first wait starts.
-    let private waitOutstanding () =
-        let rec wait () =
+    let private waitOutstanding testName =
+        let rec wait hits =
             let pending =
                 takeTasks ()
                 |> List.filter (fun task -> not task.IsCompleted)
             if List.isEmpty pending then
-                ()
+                hits
             else
-                pending
-                |> List.iter (fun task ->
-                    try
-                        task.Wait()
-                    with _ -> ())
-                wait ()
-        wait ()
+                let next =
+                    pending
+                    |> List.fold (fun acc task ->
+                        match waitOne testName task with
+                        | None -> acc
+                        | Some message -> message :: acc) hits
+                wait next
+        wait [] |> List.rev
 
     let private restoreHosts (hosts: ServerRunStop list) =
         lock gate (fun () -> stops.Value <- hosts @ stops.Value)
 
-    /// Mailbox first, while persist can still log. Then join persist so a
-    /// late notice cannot be written after this returns.
-    let private finishWorkers (items: ServerRunStop list) =
-        run (function ServerRunStop.Pool stop -> Some stop | _ -> None) items
-        run (function
-            | ServerRunStop.ParseUnblock stop -> Some stop
-            | _ -> None) items
-        run (function ServerRunStop.ParseJoin stop -> Some stop | _ -> None) items
-        run (function ServerRunStop.Mailbox stop -> Some stop | _ -> None) items
-        run (function
-            | ServerRunStop.PersistUnblock stop -> Some stop
-            | _ -> None) items
-        run (function ServerRunStop.PersistJoin stop -> Some stop | _ -> None) items
-        waitOutstanding ()
+    let private raiseIfAny hits =
+        match hits with
+        | message :: _ -> raise (ResetBoundHit message)
+        | [] -> ()
 
-    /// Finish parse, mailbox, and persist. Host stops stay registered.
-    let drainBackground () =
+    /// Pool, parse, mailbox, then persist, so a late notice cannot follow
+    /// the persist join.
+    let private finishWorkers testName items =
+        let poolHits =
+            run (function
+                | ServerRunStop.Pool stop -> Some stop
+                | _ -> None) "actor pool stop" testName items
+        let parseUnblockHits =
+            run (function
+                | ServerRunStop.ParseUnblock stop -> Some stop
+                | _ -> None) "parse unblock" testName items
+        let parseJoinHits =
+            run (function
+                | ServerRunStop.ParseJoin stop -> Some stop
+                | _ -> None) "parse join" testName items
+        let mailboxHits =
+            run (function
+                | ServerRunStop.Mailbox stop -> Some stop
+                | _ -> None) "mailbox shutdown" testName items
+        let persistUnblockHits =
+            run (function
+                | ServerRunStop.PersistUnblock stop -> Some stop
+                | _ -> None) "persist unblock" testName items
+        let persistJoinHits =
+            run (function
+                | ServerRunStop.PersistJoin stop -> Some stop
+                | _ -> None) "persist join" testName items
+        poolHits
+        @ parseUnblockHits
+        @ parseJoinHits
+        @ mailboxHits
+        @ persistUnblockHits
+        @ persistJoinHits
+        @ waitOutstanding testName
+
+    let private drainCollect testName =
         let hosts, workers =
             takeStops ()
             |> List.partition (function
                 | ServerRunStop.Host _ -> true
                 | _ -> false)
-        finishWorkers workers
+        let hits = finishWorkers testName workers
         restoreHosts hosts
+        hits
+
+    /// Finish parse, mailbox, and persist. Host stops stay registered.
+    let drainBackground () =
+        raiseIfAny (drainCollect (resettingTestName ()))
 
     /// Stop background work, then the host. Actor bodies are cancelled.
     let stopAll () =
-        drainBackground ()
-        let items = takeStops ()
-        run (function ServerRunStop.Host stop -> Some stop | _ -> None) items
-        waitOutstanding ()
+        let testName = resettingTestName ()
+        let workerHits = drainCollect testName
+        let hostHits =
+            run (function
+                | ServerRunStop.Host stop -> Some stop
+                | _ -> None) "host stop" testName (takeStops ())
+        raiseIfAny (
+            workerHits @ hostHits @ waitOutstanding testName)
 
     /// Sleep between one-node slices.
     /// A 5-minute window at 60% CPU is 3 CPU minutes.

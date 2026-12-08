@@ -104,6 +104,7 @@
     <Compile Include="SearchActorTests.fs" />
     <Compile Include="SearchDialogTests.fs" />
     <Compile Include="QueryActorTests.fs" />
+    <Compile Include="ResetBetweenTestsHangTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

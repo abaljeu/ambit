@@ -22,6 +22,9 @@ module AgentRunner =
 
     let fakeCancelCount () = AgentRunnerFake.fakeCancelCount ()
 
+    /// How many times the fake stream has polled for stored events.
+    let fakeStreamPollCount () = AgentRunnerFake.fakeStreamPollCount ()
+
     let start
         (config: RunnerConfig)
         (prompt: string)

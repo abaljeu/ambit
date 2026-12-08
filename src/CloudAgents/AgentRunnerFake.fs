@@ -20,6 +20,8 @@ module internal AgentRunnerFake =
     let private cancelled = ref Set.empty<string * string>
     let private streamEnded = ref Set.empty<string * string>
     let private cancelCount = ref 0
+    let private pollCount = ref 0
+    let private seamGeneration = ref 0
     let private inFlight = ref 0
     let private gate = obj ()
     let private cancelPulse = new ManualResetEvent(false)
@@ -44,6 +46,8 @@ module internal AgentRunnerFake =
                 cancelled := Set.empty
                 streamEnded := Set.empty
                 cancelCount := 0
+                pollCount := 0
+                seamGeneration := !seamGeneration + 1
                 cancelPulse.Reset() |> ignore
                 true)
 
@@ -62,6 +66,7 @@ module internal AgentRunnerFake =
                     { !handler with
                         Stream = next
                         Events = Map.empty }
+                seamGeneration := !seamGeneration + 1
                 true)
 
     let private storeStream ids events =
@@ -141,6 +146,9 @@ module internal AgentRunnerFake =
     let internal fakeCancelCount () =
         lock gate (fun () -> !cancelCount)
 
+    let internal fakeStreamPollCount () =
+        lock gate (fun () -> !pollCount)
+
     let private toStartArgs config prompt repos options : StartArgs =
         { Config = config
           Prompt = prompt
@@ -185,13 +193,17 @@ module internal AgentRunnerFake =
 
     let private cancelledRun () = Error cancelledError
 
+    /// A missing MaxWaitMs still ends. Callers that pass Some keep that limit.
+    let private fakeStreamCapMs = 30000
+
     let private pastDeadline (started: DateTime) maxWaitMs =
-        match maxWaitMs with
-        | None -> false
-        | Some max ->
-            let elapsed =
-                (DateTime.UtcNow - started).TotalMilliseconds
-            elapsed > float max
+        let limit =
+            match maxWaitMs with
+            | None -> fakeStreamCapMs
+            | Some max -> max
+        let elapsed =
+            (DateTime.UtcNow - started).TotalMilliseconds
+        elapsed > float limit
 
     let private synthesizeStream (result: AgentResult) =
         if String.IsNullOrEmpty result.Text then
@@ -222,10 +234,17 @@ module internal AgentRunnerFake =
     type private FakeRun =
         { Ids: string * string
           Started: DateTime
-          MaxWaitMs: int option }
+          MaxWaitMs: int option
+          Generation: int }
+
+    let private currentGeneration () =
+        lock gate (fun () -> !seamGeneration)
+
+    let private fakeStillCurrent run =
+        lock gate (fun () -> !seamGeneration = run.Generation)
 
     let private interruption run =
-        if isCancelled run.Ids then
+        if isCancelled run.Ids || not (fakeStillCurrent run) then
             Some(RunCancelled, cancelledError)
         elif pastDeadline run.Started run.MaxWaitMs then
             Some(RunFailed "timeout", AgentError.Timeout)
@@ -239,6 +258,7 @@ module internal AgentRunnerFake =
             match streamFromStored run.Ids with
             | Some events -> Ok events
             | None ->
+                lock gate (fun () -> pollCount := !pollCount + 1)
                 Thread.Sleep fakePollMs
                 waitFakeStream run
 
@@ -287,7 +307,8 @@ module internal AgentRunnerFake =
         let run =
             { Ids = args.AgentId, args.RunId
               Started = DateTime.UtcNow
-              MaxWaitMs = args.MaxWaitMs }
+              MaxWaitMs = args.MaxWaitMs
+              Generation = currentGeneration () }
         match waitFakeStream run with
         | Error stop -> stopWith run fold fold.Seed stop
         | Ok events -> emitFakeStream run fold fold.Seed events
