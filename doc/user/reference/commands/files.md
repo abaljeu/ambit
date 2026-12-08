@@ -26,6 +26,11 @@ Keys: Ctrl+S and Ctrl+Shift+`<`. Any Mode.
 
 What it does: `Ctrl+S` and `Ctrl+Shift+<` both run Save. Plain Save runs git Save when the focus Workspace has a git remote, with or without a local mapping. ROOT uses the data directory as that repository. A Workspace with a local mapping and no git remote runs desk Save. desk Save posts the data-directory save when that save is enabled. A Workspace with no local mapping and no git remote persists the focus. When that folder has its own `.git` directory, Save commits it and leaves pull and push for a remote. The command palette lists git Save and desk Save, and each one keeps its path. A selection that spans more than one Workspace does not save.
 
+[x] git Save pulls from the remote before it pushes.
+[x] A file that arrives is Unparsed.
+[x] A new file, a removed file, or a renamed file marks the folder it enters or leaves Unparsed. A file at the top of the workspace marks the workspace Unparsed.
+[x] A changed file that stays in its folder leaves that folder Current.
+
 ## Insert…
 
 Keys: `f`. Any Mode.

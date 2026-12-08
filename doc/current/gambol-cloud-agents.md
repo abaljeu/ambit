@@ -25,3 +25,6 @@ This library talks to an external Agent.
 ## Parts
 
 [x] Each runner has a fake for tests.
+[x] `AgentRunnerFake` ends its stream when the fake changes.
+[x] `AgentRunnerFake` ends its stream at 30000 ms when `MaxWaitMs` is absent.
+[x] A passed `MaxWaitMs` stays the limit.
