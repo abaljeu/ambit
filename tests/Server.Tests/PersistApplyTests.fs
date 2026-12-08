@@ -2,6 +2,7 @@ module Gambol.Server.Tests.PersistApplyTests
 
 open System
 open System.IO
+open System.Threading
 open System.Threading.Tasks
 open Xunit
 open Gambol.Server
@@ -21,6 +22,16 @@ let private addRootChild text =
     [ Op.NewNode(childId, text)
       Op.Replace(Graph.rootId, [], [ ChildNode.owner childId ]) ]
 
+let private appendRootChild text (graph: Graph) =
+    let childId = NodeId.New()
+    let oldChildren = GraphChildren.get graph Graph.rootId
+    childId,
+    [ Op.NewNode(childId, text)
+      Op.Replace(
+          Graph.rootId,
+          oldChildren,
+          oldChildren @ [ ChildNode.owner childId ]) ]
+
 let private wireEvent submissionId ops : Ev =
     { id = EventIdFixtures.storedId 99
       submissionId = submissionId
@@ -31,10 +42,29 @@ let private wireEvent submissionId ops : Ev =
 let private eventsSince (handlers: CoreMailboxAccess) after =
     requireOk "getEventsSince" (handlers.getEventsSince after)
 
+let private keepStore (event: Ev) (_accepted: CoreChangesAccepted) =
+    Ok event
+
+let private appendStore
+    (handlers: CoreMailboxAccess)
+    (event: Ev)
+    (accepted: CoreChangesAccepted)
+    =
+    let confirmed =
+        accepted.events
+        |> List.tryFind (fun stored ->
+            stored.submissionId = event.submissionId)
+        |> Option.defaultValue event
+    handlers.appendEvent confirmed |> Result.map (fun () -> confirmed)
+
 let private applyThenAppend (handlers: CoreMailboxAccess) event =
-    let accepted = requireOk "applyEvent" (handlers.applyEvent event false)
-    Assert.Empty(eventsSince handlers (EventId.zero))
-    requireOk "appendEvent" (handlers.appendEvent event)
+    let _, accepted =
+        requireOk
+            "applyEvent"
+            (handlers.applyEvent
+                event
+                false
+                (appendStore handlers event))
     let stored = Assert.Single(eventsSince handlers (EventId.zero))
     Assert.Equal(event.submissionId, stored.submissionId)
     accepted
@@ -69,13 +99,15 @@ let ``FileAgent applyEvent marks a File Node at the later Edit id`` () =
         | Ok state ->
             Graph.addDetachedNode node state.graph
     handlers.replaceGraph (Notice.NodePersisting fileId) seeded
+    let first = editFileText 4 fileId "hello" "first"
+    let second = editFileText 5 fileId "first" "second"
     requireOk
         "first edit"
-        (handlers.applyEvent (editFileText 4 fileId "hello" "first") false)
+        (handlers.applyEvent first false (keepStore first))
     |> ignore
     requireOk
         "second edit"
-        (handlers.applyEvent (editFileText 5 fileId "first" "second") false)
+        (handlers.applyEvent second false (keepStore second))
     |> ignore
     let state = requireOk "graphAtEvent" (handlers.graphAtEvent ())
     let live = state.graph.nodes.[fileId]
@@ -178,7 +210,10 @@ let private fileHandlers () =
     (FileAgent.persist agent).handlers
 
 let private applyAction (handlers: CoreMailboxAccess) event =
-    requireOk "applyEvent" (handlers.applyEvent event false) |> ignore
+    requireOk
+        "applyEvent"
+        (handlers.applyEvent event false (keepStore event))
+    |> ignore
     requireOk "graphAtEvent" (handlers.graphAtEvent ())
 
 let private assertVersions state fileId text changed persisted =
@@ -408,3 +443,370 @@ let ``Undo pushes the document root and the persist thread writes the undone gra
         finally
             CoreMailboxApi.dispose host
     }
+
+let private execSql connStr sql = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <- sql
+    let! _ = command.ExecuteNonQueryAsync()
+    return ()
+}
+
+let private scalar connStr sql = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <- sql
+    return! command.ExecuteScalarAsync()
+}
+
+let private nodeStored connStr (nodeId: NodeId) = task {
+    let! result =
+        scalar
+            connStr
+            ("SELECT COUNT(*)::int FROM nodes WHERE id = '"
+             + nodeId.Value.ToString()
+             + "'")
+    return Convert.ToInt32 result
+}
+
+let private projectionWrites connStr = task {
+    let! result =
+        scalar
+            connStr
+            ("SELECT COALESCE(string_agg(revision::text, ',' ORDER BY id), '') "
+             + "FROM ambit_test_projection_writes")
+    match string result with
+    | "" -> return []
+    | text ->
+        return text.Split(',') |> Array.map int |> Array.toList
+}
+
+let private eventRowCount connStr = task {
+    let! result = scalar connStr "SELECT COUNT(*)::int FROM events"
+    return Convert.ToInt32 result
+}
+
+/// Persist notices are their own rows. This counts the Change row.
+let private changeRowCount connStr = task {
+    let! result =
+        scalar
+            connStr
+            ("SELECT COUNT(*)::int FROM events "
+             + "WHERE payload NOT LIKE '%\"kind\":\"notice\"%'")
+    return Convert.ToInt32 result
+}
+
+let private fixtureSql name =
+    Path.Combine(AppContext.BaseDirectory, "fixtures", name)
+    |> File.ReadAllText
+
+let private orderGuardInstall = fixtureSql "order-guard-install.sql"
+
+let private orderGuardDrop = fixtureSql "order-guard-drop.sql"
+
+let private projectionFailInstall = fixtureSql "projection-fail-install.sql"
+
+let private projectionFailDrop = fixtureSql "projection-fail-drop.sql"
+
+/// One Change that adds a Workspace and a File under it.
+let private fileUnderNewWorkspace (graph: Graph) fileName =
+    let state = { graph = graph; eventId = EventId.zero }
+    let workspaceId, workspaceOps =
+        FileNodeOps.planCreateWorkspace graph "home"
+    let withWorkspace =
+        match Op.applyAll workspaceOps state with
+        | ApplyResult.Changed next -> next.graph
+        | ApplyResult.Unchanged next -> next.graph
+        | ApplyResult.Invalid (_, error) ->
+            Assert.Fail(error)
+            graph
+    let fileId, fileOps =
+        FileNodeOps.planCreateOwnedFile
+            withWorkspace
+            workspaceId
+            fileName
+    fileId, workspaceOps @ fileOps
+
+let private hostWithAppend connStr appendEvent =
+    let persist = DbAgent.persist (DbAgent.create connStr)
+    let filling = {
+        persist with
+            handlers = {
+                persist.handlers with
+                    appendEvent = appendEvent
+            }
+    }
+    CoreMailbox.host
+        (CoreActorPool.create ())
+        filling
+        admittedCredentials
+
+/// The first post's guard lookup succeeds. The store lookup, before append, fails.
+let private hostWithFirstStoreLookup connStr =
+    let persist = DbAgent.persist (DbAgent.create connStr)
+    let original = persist.handlers.findSubmissionEvent
+    let firstId = ref None
+    let failed = ref false
+    let filling = {
+        persist with
+            handlers = {
+                persist.handlers with
+                    findSubmissionEvent = fun submissionId ->
+                        match firstId.Value, failed.Value with
+                        | None, _ ->
+                            firstId.Value <- Some submissionId
+                            original submissionId
+                        | Some id, false when id = submissionId ->
+                            failed.Value <- true
+                            Error "lookup failed"
+                        | _ -> original submissionId
+            }
+    }
+    CoreMailbox.host
+        (CoreActorPool.create ())
+        filling
+        admittedCredentials
+
+[<Fact>]
+let ``a failed append leaves the projection and the graph unchanged`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        let host =
+            hostWithAppend connStr (fun _ -> Error "append failed")
+        try
+            let childId, ops = addRootChild "failed-append"
+            let! before = stateOf host
+            let! revisionBefore = graphRevision connStr
+            let! countBefore = eventRowCount connStr
+            let! posted =
+                postBody host "Create" (EventBody.Change ops)
+            match posted with
+            | Ok _ -> Assert.Fail("expected append Error")
+            | Error error -> Assert.Contains("append failed", error)
+            let! after = stateOf host
+            let! revisionAfter = graphRevision connStr
+            let! countAfter = eventRowCount connStr
+            Assert.Equal(before.eventId, after.eventId)
+            Assert.False(after.graph.nodes.ContainsKey childId)
+            Assert.Equal(revisionBefore, revisionAfter)
+            Assert.Equal(countBefore, countAfter)
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+[<Fact>]
+let ``a posted Change keeps the projection revision on the stored event id`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        try
+            do! execSql connStr orderGuardInstall
+            let host = admittedHostDb (DbAgent.create connStr)
+            try
+                let childId, ops = addRootChild "stored-before-projection"
+                let! revisionBefore = graphRevision connStr
+                let! countBefore = changeRowCount connStr
+                let! posted =
+                    postBody host "Create" (EventBody.Change ops)
+                let stored = requireOk "post" posted
+                let! after = stateOf host
+                let! revision = graphRevision connStr
+                let! countAfter = changeRowCount connStr
+                let storedId = EventId.value stored.id
+                Assert.Equal(
+                    "stored-before-projection",
+                    after.graph.nodes.[childId].text)
+                Assert.Equal(Some storedId, revision)
+                Assert.Equal(countBefore + 1, countAfter)
+                Assert.NotEqual(revisionBefore, revision)
+            finally
+                CoreMailboxApi.dispose host
+        finally
+            execSql connStr orderGuardDrop
+            |> fun drop -> drop.GetAwaiter().GetResult()
+    }
+
+[<Fact>]
+let ``a failed projection after the stored event advances the graph and next edit writes both`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        try
+            do! execSql connStr projectionFailInstall
+            let host = admittedHostDb (DbAgent.create connStr)
+            try
+                let! initial = stateOf host
+                let fileId, opsA =
+                    fileUnderNewWorkspace initial.graph "projection-one"
+                let! revisionBefore = graphRevision connStr
+                let! posted =
+                    postBody host "Create" (EventBody.Change opsA)
+                let storedFirst = requireOk "first post" posted
+                let storedId = storedFirst.id
+                let! afterFail = stateOf host
+                let flagged = afterFail.graph.nodes.[fileId]
+                Assert.True(
+                    EventId.value afterFail.eventId >= EventId.value storedId,
+                    "live graph follows the stored event")
+                Assert.Equal(storedId, flagged.documentState.changedVersion)
+                let! logged = eventsOf host
+                let fileFlagged =
+                    logged
+                    |> List.exists (fun event ->
+                        match event.body with
+                        | EventBody.Notice (Notice.NodeUnpersisted id) ->
+                            id = fileId
+                        | _ -> false)
+                Assert.True(fileFlagged, "file flagged for persistence")
+                Assert.Equal("projection-one", flagged.text)
+                let! revisionAfterFail = graphRevision connStr
+                Assert.Equal(revisionBefore, revisionAfterFail)
+                let! storedA = nodeStored connStr fileId
+                Assert.Equal(0, storedA)
+                let! writesAfterFail = projectionWrites connStr
+                Assert.Empty(writesAfterFail)
+                let childB, opsB =
+                    appendRootChild "projection-two" afterFail.graph
+                let! second =
+                    postBody host "Create" (EventBody.Change opsB)
+                let storedSecond = requireOk "second post" second
+                let! afterSecond = stateOf host
+                let! revision = graphRevision connStr
+                let! writes = projectionWrites connStr
+                let! nodeA = nodeStored connStr fileId
+                let! nodeB = nodeStored connStr childB
+                let secondId = EventId.value storedSecond.id
+                Assert.Equal(
+                    "projection-one",
+                    afterSecond.graph.nodes.[fileId].text)
+                Assert.Equal(
+                    "projection-two",
+                    afterSecond.graph.nodes.[childB].text)
+                Assert.True(
+                    EventId.value afterSecond.eventId >= secondId,
+                    "live graph follows the second stored event")
+                Assert.Equal(Some secondId, revision)
+                Assert.Equal(1, nodeA)
+                Assert.Equal(1, nodeB)
+                Assert.Equal<int list>(
+                    [ EventId.value storedId; secondId ],
+                    writes)
+            finally
+                CoreMailboxApi.dispose host
+        finally
+            execSql connStr projectionFailDrop
+            |> fun drop -> drop.GetAwaiter().GetResult()
+    }
+
+[<Fact>]
+let ``a store Error before the append leaves nothing for the next edit to write`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        let host = hostWithFirstStoreLookup connStr
+        try
+            let childA, opsA = addRootChild "lookup-one"
+            let! before = stateOf host
+            let! posted =
+                postBody host "Create" (EventBody.Change opsA)
+            match posted with
+            | Ok _ -> Assert.Fail("expected lookup Error")
+            | Error error -> Assert.Contains("lookup failed", error)
+            let! afterFail = stateOf host
+            Assert.Equal(before.eventId, afterFail.eventId)
+            Assert.False(afterFail.graph.nodes.ContainsKey childA)
+            let childB, opsB =
+                appendRootChild "lookup-two" afterFail.graph
+            let! second =
+                postBody host "Create" (EventBody.Change opsB)
+            let storedSecond = requireOk "second post" second
+            let! afterSecond = stateOf host
+            let! revision = graphRevision connStr
+            let! nodeA = nodeStored connStr childA
+            let! nodeB = nodeStored connStr childB
+            let secondId = EventId.value storedSecond.id
+            Assert.False(afterSecond.graph.nodes.ContainsKey childA)
+            Assert.Equal(
+                "lookup-two",
+                afterSecond.graph.nodes.[childB].text)
+            Assert.Equal(Some secondId, revision)
+            Assert.Equal(0, nodeA)
+            Assert.Equal(1, nodeB)
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+[<Fact>]
+let ``a file step Error after a stored event still returns Ok`` () =
+    task {
+        let connStr = requireDbConnStr ()
+        do! resetTestDatabase connStr
+        let persist = DbAgent.persist (DbAgent.create connStr)
+        let append = persist.handlers.appendEvent
+        let filling = {
+            persist with
+                handlers = {
+                    persist.handlers with
+                        appendEvent = fun event ->
+                            match event.body with
+                            | EventBody.Notice _ ->
+                                Error "file step failed"
+                            | _ -> append event
+                }
+        }
+        let host =
+            CoreMailbox.host
+                (CoreActorPool.create ())
+                filling
+                admittedCredentials
+        try
+            let! initial = stateOf host
+            let _, ops =
+                fileUnderNewWorkspace initial.graph "file-step-error"
+            let! posted =
+                postBody host "Create" (EventBody.Change ops)
+            let stored = requireOk "post" posted
+            Assert.Equal("Create", stored.commandName)
+            Assert.True(EventId.value stored.id > 0)
+            let! _ = stateOf host
+            return ()
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+[<Fact>]
+let ``a replayed node keeps its event time`` () = task {
+    let connStr = requireDbConnStr ()
+    do! resetTestDatabase connStr
+    let entered =
+        TaskCompletionSource<unit>(
+            TaskCreationOptions.RunContinuationsAsynchronously)
+    let release =
+        TaskCompletionSource<unit>(
+            TaskCreationOptions.RunContinuationsAsynchronously)
+    let agent = DbAgent.create connStr
+    DbAgent.holdProjection agent (fun () ->
+        entered.TrySetResult() |> ignore
+        release.Task.Wait())
+    let host = admittedHostDb agent
+    try
+        let childId, ops = addRootChild "replay-time"
+        let posting =
+            postBody host "Create" (EventBody.Change ops)
+        do! entered.Task
+        let stored = requireOk "post" posting.Result
+        let! recorded = eventRecordedAt connStr stored.id
+        let replay = DbAgent.create connStr
+        let replayHost = admittedHostDb replay
+        try
+            let! state = stateOf replayHost
+            Assert.Equal(recorded, nodeDbTime state childId)
+        finally
+            CoreMailboxApi.dispose replayHost
+    finally
+        release.TrySetResult() |> ignore
+        CoreMailboxApi.dispose host
+}

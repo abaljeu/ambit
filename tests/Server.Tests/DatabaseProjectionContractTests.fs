@@ -311,6 +311,12 @@ let ``db bootstrap duplicate returns stored Change and rejects no-op`` () = task
     Assert.Equal(
         accepted.submissionId,
         Assert.Single(firstAck.events).submissionId)
+    // The projection write runs after the post reply.
+    let! fenced =
+        CoreMailboxApi.graphAtEvent agent |> Async.StartAsTask
+    match fenced with
+    | Error error -> failwith error
+    | Ok _ -> ()
     let! xminAfterFirst =
         scalar<string> connStr "SELECT xmin::text FROM graph WHERE singleton = 1"
 

@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: In the live store, Nodes lost their owned child lists in three kinds of Workspace (graph-only, git-backed, desktop-mapped). Only some Nodes were hit. The UI showed each one as a filled circle: Parsed with an empty child list. [[evidence/investigation-report.md]] ranks the candidate causes; [[evidence/event-log-queries.sql]] (Q0–Q18) confirms which one actually fired.
-Updated: 2026-12-06
+Updated: 2026-12-07
 Started: 2026-11-23
 
 ## Goal
@@ -59,6 +59,7 @@ The tickets, in order, are in [[slices.md]].
 10. **History is unlimited and loads on demand** — Alan, 2026-11-29, revising Decision 9: the fixed `WindowSize` history length is replaced by unlimited history length. The database holds all events. They are not loaded at startup. Events load on demand when the client or the server needs history. A client on an old version polls saying "pull from 576", and the response includes all changes since 576. When the requested events are not already in the server's in-memory hot window, the server queries the database for them. This needs a new dynamic server database read path. A client behind the window is therefore no longer Stale for that reason alone. Ticket [10 — Fixed history window at startup](issues/10-fixed-history-window-at-startup.md) is revised to match.
 11. **Read errors.log beside a live writer** — Alan, 2026-12-06: the fix for reading `errors.log` while a writer holds it belongs in this Project, which added the log. Ticket [12 — Read errors.log beside a live writer](issues/12-read-errors-log-beside-a-live-writer.md), Status `defined`.
 12. **Program version in the error log** — Alan, 2026-12-06: errors.log lines carry no program version, so a log cannot be matched to the build that wrote it. Each time the server process starts, it appends one `START` line to `<dataDir>/SYSTEM/errors.log` holding the program version. The version is the git commit the server was published from, stamped at publish. No other errors.log line changes. Ticket [13 — Program version in the error log](issues/13-program-version-in-error-log/13-program-version-in-error-log-ticket.md), Status `defined`.
+13. **Store the event before the projection** — Alan, 2026-12-07: the startup-sweep investigation is dropped. The event is written to the event log before the change is applied, so a crash or a failed append can never leave the graph or the projection ahead of the log. Ticket 14 — Store the event before the projection.
 
 ## See also
 

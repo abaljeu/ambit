@@ -229,38 +229,61 @@ let ``DbAgent new process loads state from projection and changes after post`` (
 let ``DbAgent reload preserves node updateTime from projection`` () = task {
     let connStr = requireDbConnStr ()
     do! resetTestDatabase connStr
+    let entered = TaskCompletionSource<unit>()
+    let release = TaskCompletionSource<unit>()
     let agent1 = DbAgent.create connStr
-    let! state0 = getState agent1 |> Async.StartAsTask
-    let rootId = state0.graph.root
-    let childId = NodeId.New()
-
-    let change =
-        { id = EventId.zero
-          submissionId = Guid.NewGuid()
-          authority = Authority "Browser"
-          commandName = ""
-          body = EventBody.Change
-            [ Op.NewNode(childId, "stamped")
-              Op.Replace(rootId, [], [ ChildNode.owner childId ]) ] }
-
-    let! postResult =
-        CoreDoor.postEvents
-            (admittedChanges (host agent1))
-            ((encodeChangeBatch [ change ]))
-        |> Async.StartAsTask
-
-    match postResult with
-    | Error e -> Assert.Fail($"postChange: {e}")
-    | Ok _ -> ()
-
-    let! state1 = getState agent1 |> Async.StartAsTask
-    let stored = state1.graph.nodes.[childId].updateTime
-    Assert.True(stored > NodeUpdateTime.missing)
-
-    let agent2 = DbAgent.create connStr
-    let! state2 = getState agent2 |> Async.StartAsTask
-    let reloaded = state2.graph.nodes.[childId].updateTime
-    Assert.Equal(NodeUpdateTime.toDbPrecision stored, reloaded)
+    DbAgent.holdProjection agent1 (fun () ->
+        entered.TrySetResult() |> ignore
+        release.Task.Wait())
+    let host1 = admittedHostDb agent1
+    try
+        let! state0 = getStateFrom host1 |> Async.StartAsTask
+        let rootId = state0.graph.root
+        let childId = NodeId.New()
+        let change =
+            { id = EventId.zero
+              submissionId = Guid.NewGuid()
+              authority = Authority "Browser"
+              commandName = ""
+              body = EventBody.Change
+                [ Op.NewNode(childId, "stamped")
+                  Op.Replace(rootId, [], [ ChildNode.owner childId ]) ] }
+        let posting =
+            CoreDoor.postEvents
+                (admittedChanges host1)
+                (encodeChangeBatch [ change ])
+            |> Async.StartAsTask
+        do! entered.Task
+        let accepted =
+            match posting.Result with
+            | Ok value -> value
+            | Error error ->
+                Assert.Fail($"postChange: {error}")
+                Unchecked.defaultof<_>
+        let! recorded = eventRecordedAt connStr accepted.eventId
+        let replay = DbAgent.create connStr
+        let replayHost = admittedHostDb replay
+        try
+            let! replayed = getStateFrom replayHost |> Async.StartAsTask
+            Assert.Equal(recorded, nodeDbTime replayed childId)
+        finally
+            CoreMailboxApi.dispose replayHost
+        release.TrySetResult() |> ignore
+        let! live = getStateFrom host1 |> Async.StartAsTask
+        Assert.Equal(recorded, nodeDbTime live childId)
+        let! revision = graphRevision connStr
+        Assert.Equal(Some(EventId.value accepted.eventId), revision)
+        let landed = DbAgent.create connStr
+        let landedHost = admittedHostDb landed
+        try
+            let! fromProjection =
+                getStateFrom landedHost |> Async.StartAsTask
+            Assert.Equal(recorded, nodeDbTime fromProjection childId)
+        finally
+            CoreMailboxApi.dispose landedHost
+    finally
+        release.TrySetResult() |> ignore
+        CoreMailboxApi.dispose host1
 }
 
 [<Fact>]
@@ -304,11 +327,28 @@ let ``DbAgent change fails and state is unchanged when DB goes away after startu
         |> fun t -> t.GetAwaiter().GetResult()
 }
 
+let private settleWindow = TimeSpan.FromSeconds(2.0)
+
+/// A stuck log read still hits the settle failure. The read does not wait past the window.
+let private readBeforeDeadline (readLog: unit -> Task<Ev list>) (started: DateTime) = task {
+    let remaining = settleWindow - (DateTime.UtcNow - started)
+    if remaining <= TimeSpan.Zero then
+        Assert.Fail("ROOT persist notices did not settle")
+    use cancel = new CancellationTokenSource()
+    let read = readLog ()
+    let wait = Task.Delay(remaining, cancel.Token)
+    let! winner = Task.WhenAny(read, wait)
+    cancel.Cancel()
+    if not (Object.ReferenceEquals(winner, read)) then
+        Assert.Fail("ROOT persist notices did not settle")
+    return! read
+}
+
 /// Waits until ROOT persist notices stop arriving.
 let rec private settleRootPersisted (readLog: unit -> Task<Ev list>) (previous: int) (started: DateTime) : Task<unit> = task {
-    let! events = readLog ()
+    let! events = readBeforeDeadline readLog started
     do! Task.Delay(30)
-    let! again = readLog ()
+    let! again = readBeforeDeadline readLog started
     let rootPersisted =
         again
         |> List.exists (fun event ->
@@ -322,7 +362,7 @@ let rec private settleRootPersisted (readLog: unit -> Task<Ev list>) (previous: 
         && again.Length = previous
     if quiet then
         return ()
-    elif DateTime.UtcNow - started > TimeSpan.FromSeconds(2.0) then
+    elif DateTime.UtcNow - started > settleWindow then
         Assert.Fail("ROOT persist notices did not settle")
     else
         return! settleRootPersisted readLog again.Length started

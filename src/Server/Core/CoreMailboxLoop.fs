@@ -8,6 +8,7 @@ module internal CoreMailboxLoop =
 
     type MailboxContext = CoreMailboxEvents.MailboxContext
     type Started = CoreMailboxEvents.Started
+    type private LaterStep = CoreMailboxEvents.LaterStep
     module EventLog = Gambol.Shared.EventLog
 
     let private reportDispatchException
@@ -101,20 +102,114 @@ module internal CoreMailboxLoop =
                 order = Order.Change(ops, ChangeOrigin.Edit) }
         MailboxLog.eventFromPlacedOrder (EventId.zero) edited
 
+    /// Armed on the store turn. Run on the next turn that did not store.
+    /// Claiming waits until that turn starts, so stop does not wait for it.
+    let private armFileStep (context: MailboxContext) run =
+        context.laterArmed.Value <- true
+        context.laterSteps.Add { ready = false; run = run }
+
+    let private logFileStepError (context: MailboxContext) error =
+        context.onError "file step" error (exn error)
+
+    let private promoteWaiting (queue: ResizeArray<LaterStep>) =
+        let waiting = List.ofSeq queue
+        queue.Clear()
+        waiting
+        |> List.iter (fun step ->
+            queue.Add { step with ready = true })
+
+    let private runReadySteps (context: MailboxContext) (queue: ResizeArray<LaterStep>) =
+        let ready, waiting =
+            queue
+            |> List.ofSeq
+            |> List.partition (fun step -> step.ready)
+        queue.Clear()
+        waiting
+        |> List.iter (fun step ->
+            queue.Add { step with ready = true })
+        ready
+        |> List.iter (fun step ->
+            try
+                try
+                    match step.run () with
+                    | Error error -> logFileStepError context error
+                    | Ok () -> ()
+                with ex ->
+                    logFileStepError context ex.Message
+            finally
+                context.noteDeferred false)
+
+    /// Count steps this turn will finish. The count is what stop waits on.
+    let private claimReady (context: MailboxContext) =
+        let ready =
+            context.laterSteps
+            |> Seq.filter (fun step -> step.ready)
+            |> Seq.length
+        context.deferredClaim.Value <- ready
+        for _ in 1 .. ready do
+            context.noteDeferred true
+
+    let private releaseClaim (context: MailboxContext) =
+        let claimed = context.deferredClaim.Value
+        context.deferredClaim.Value <- 0
+        for _ in 1 .. claimed do
+            context.noteDeferred false
+
+    /// The post's follow-up read replies before this runs.
+    let private finishFileSteps (context: MailboxContext) =
+        let queue = context.laterSteps
+        if context.laterArmed.Value then
+            context.laterArmed.Value <- false
+            releaseClaim context
+            promoteWaiting queue
+        else
+            context.deferredClaim.Value <- 0
+            runReadySteps context queue
+
+    /// Shutdown is the last turn. Run every queued step, then close the gate.
+    let private drainDeferred (context: MailboxContext) =
+        context.laterArmed.Value <- false
+        let queue = context.laterSteps
+        let waiting = List.ofSeq queue
+        queue.Clear()
+        waiting
+        |> List.iter (fun step ->
+            queue.Add { step with ready = true }
+            context.noteDeferred true)
+        context.deferredClaim.Value <- 0
+        runReadySteps context queue
+
+    let private shutdownTurn
+        (context: MailboxContext)
+        (reply: AsyncReplyChannel<unit>)
+        =
+        try
+            drainDeferred context
+        finally
+            context.releaseDeferred ()
+            reply.Reply()
+
     let private replyPosted
         (context: MailboxContext)
         (caller: Caller)
         (reply: AsyncReplyChannel<Result<EventId, string>>)
         (event: Ev)
         =
+        let schedule step =
+            armFileStep context (fun () ->
+                CoreEventDispatch.runFileStep step)
         match
-            CoreEventDispatch.postEvent
+            CoreEventDispatch.postEventDeferringFile
                 (CoreMailboxEvents.eventDispatchContext context)
                 caller
                 event
+                schedule
         with
         | Error err -> reply.Reply(Error err)
-        | Ok (stored, _) -> reply.Reply(Ok stored.id)
+        | Ok (stored, _) ->
+            armFileStep context (fun () ->
+                context.persist.writeProjection ())
+            reply.Reply(Ok stored.id)
 
     let private replyEdit
         (context: MailboxContext)
@@ -360,15 +455,22 @@ module internal CoreMailboxLoop =
         (item: CoreQueue)
         =
         match item with
-        | CoreQueue.Public message -> dispatchMailbox context message
-        | CoreQueue.Notice (Notice.ActorStopped (actorNodeId, result)) ->
-            logActorStopped context actorNodeId result
-        | CoreQueue.Notice msg ->
-            logPostedNotice context msg
-        | CoreQueue.DropAuthority stopped ->
-            Session.removeAuthority stopped
         | CoreQueue.Shutdown reply ->
-            reply.Reply()
+            shutdownTurn context reply
+        | _ ->
+            claimReady context
+            match item with
+            | CoreQueue.Public message ->
+                dispatchMailbox context message
+            | CoreQueue.Notice
+                (Notice.ActorStopped (actorNodeId, result)) ->
+                logActorStopped context actorNodeId result
+            | CoreQueue.Notice msg ->
+                logPostedNotice context msg
+            | CoreQueue.DropAuthority stopped ->
+                Session.removeAuthority stopped
+            | CoreQueue.Shutdown _ -> ()
+            finishFileSteps context
 
     let private failedPersist (persist: CoreMailboxAccess) error : CoreMailboxAccess = {
         graphAtEvent = persist.graphAtEvent
@@ -377,7 +479,8 @@ module internal CoreMailboxLoop =
         getEventLog = persist.getEventLog
         findSubmissionEvent = persist.findSubmissionEvent
         appendEvent = fun _ -> Error error
-        applyEvent = fun _ _ -> Error error
+        applyEvent = fun _ _ _ -> Error error
+        writeProjection = fun () -> Ok ()
         replaceGraph = persist.replaceGraph
         noteDiffDone = ignore
         noteParsed = persist.noteParsed
@@ -443,7 +546,12 @@ module internal CoreMailboxLoop =
           restartTip = restartTip
           eventLogSeedError = seedError
           coreChanges = ref None
-          session = session },
+          session = session
+          laterSteps = ResizeArray<LaterStep>()
+          laterArmed = ref false
+          deferredClaim = ref 0
+          noteDeferred = persist.noteDeferred
+          releaseDeferred = persist.releaseDeferred },
         reported
 
     let private armMailbox
@@ -491,7 +599,7 @@ module internal CoreMailboxLoop =
             let! item = inbox.Receive()
             match item with
             | CoreQueue.Shutdown reply ->
-                reply.Reply()
+                shutdownTurn context reply
             | other ->
                 dispatchItem context other
                 return! pump context inbox
@@ -539,7 +647,7 @@ module internal CoreMailboxLoop =
                 let! item = inbox.Receive()
                 match item with
                 | CoreQueue.Shutdown reply ->
-                    reply.Reply()
+                    shutdownTurn context reply
                 | other ->
                     let failed = failedPersist context.persist error
                     dispatchItem { context with persist = failed } other

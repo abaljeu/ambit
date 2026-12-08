@@ -265,13 +265,6 @@ module internal CoreEventDispatch =
                     List.iter context.persist.pushPersist ids)
         | _ -> Ok ()
 
-    let private persist (context: Context) (completed: Ev) (skipFile: bool) =
-        match Ev.ops completed with
-        | None -> Ok None
-        | Some _ ->
-            context.persist.applyEvent completed skipFile
-            |> Result.map Some
-
     let private store context accepted completed =
         let confirmed =
             match accepted with
@@ -302,10 +295,57 @@ module internal CoreEventDispatch =
             true
         | _ -> false
 
+    /// applyEvent calls store. Ok is the stored event and the acceptance.
+    let private persist
+        (context: Context)
+        (completed: Ev)
+        (skipFile: bool)
+        =
+        context.persist.applyEvent
+            completed
+            skipFile
+            (fun accepted -> store context (Some accepted) completed)
+
+    type internal FileStep = {
+        context: Context
+        skipFile: bool
+        completed: Ev
+        accepted: CoreChangesAccepted option
+    }
+
+    let private makeFileStep context skip completed accepted : FileStep = {
+        context = context
+        skipFile = skip
+        completed = completed
+        accepted = accepted
+    }
+
+    let internal runFileStep (step: FileStep) =
+        markAcceptedSpecials
+            step.context
+            step.skipFile
+            step.completed
+            step.accepted
+
+    let private afterPersist (step: FileStep) stored =
+        runFileStep step
+        |> Result.map (fun () -> stored, step.accepted)
+
+    /// defer schedules the file step. The caller replies, then runs it.
+    let private deliverFileStep defer (step: FileStep) stored =
+        match defer with
+        | Some schedule ->
+            schedule step
+            Ok(stored, step.accepted)
+        | None -> afterPersist step stored
+
+    /// An event with ops stores inside applyEvent.
+    /// An event without ops stores here. The projection commits after the append.
     let private persistNew
         (context: Context)
         (caller: Caller)
         (event: Ev)
+        defer
         =
         if event.id <> EventId.zero then
             Error "posted EventId must be zero"
@@ -315,22 +355,45 @@ module internal CoreEventDispatch =
             | Error error -> Error error
             | Ok completed ->
                 let skip = skipsFileWrite completed
-                match persist context completed skip with
-                | Error error -> Error error
-                | Ok accepted ->
-                    match store context accepted completed with
+                match Ev.ops completed with
+                | None ->
+                    match store context None completed with
                     | Error error -> Error error
                     | Ok stored ->
-                        markAcceptedSpecials
-                            context skip completed accepted
-                        |> Result.map (fun () -> stored, accepted)
+                        deliverFileStep
+                            defer
+                            (makeFileStep context skip completed None)
+                            stored
+                | Some _ ->
+                    match persist context completed skip with
+                    | Error error -> Error error
+                    | Ok(stored, accepted) ->
+                        deliverFileStep
+                            defer
+                            (makeFileStep
+                                context
+                                skip
+                                completed
+                                (Some accepted))
+                            stored
+
+    let private postPrepared context caller event defer =
+        match tryStored context event.submissionId with
+        | Error error -> Error error
+        | Ok (Some existing) -> Ok(existing, None)
+        | Ok None -> persistNew context caller event defer
 
     let postEvent
         (context: Context)
         (caller: Caller)
         (event: Ev)
         : Result<Ev * CoreChangesAccepted option, string> =
-        match tryStored context event.submissionId with
-        | Error error -> Error error
-        | Ok (Some existing) -> Ok(existing, None)
-        | Ok None -> persistNew context caller event
+        postPrepared context caller event None
+
+    let internal postEventDeferringFile
+        (context: Context)
+        (caller: Caller)
+        (event: Ev)
+        schedule
+        =
+        postPrepared context caller event (Some schedule)

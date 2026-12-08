@@ -115,6 +115,44 @@ let requireDbConnStr () =
 let resetTestDatabase (connStr: string) : Task<unit> =
     ServerTestReset.resetBetweenTests connStr
 
+let private dbTime (value: obj) =
+    match value with
+    | :? DateTime as time -> NodeUpdateTime.toDbPrecision time
+    | :? DateTimeOffset as time ->
+        NodeUpdateTime.toDbPrecision time.UtcDateTime
+    | other ->
+        failwith $"recorded_at came back as {other.GetType().Name}"
+
+/// events.recorded_at for one event, at database precision.
+let eventRecordedAt (connStr: string) (eventId: EventId) = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <-
+        "SELECT recorded_at FROM events WHERE event_id = @id"
+    command.Parameters.AddWithValue("id", EventId.value eventId) |> ignore
+    let! result = command.ExecuteScalarAsync()
+    return dbTime result
+}
+
+/// The graph singleton revision. None when that row is absent.
+let graphRevision (connStr: string) = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <-
+        "SELECT revision FROM graph WHERE singleton = 1"
+    let! result = command.ExecuteScalarAsync()
+    if isNull result || result = box DBNull.Value then
+        return None
+    else
+        return Some(Convert.ToInt32 result)
+}
+
+/// A node's updateTime at database precision.
+let nodeDbTime (state: GraphAtEvent) (nodeId: NodeId) =
+    NodeUpdateTime.toDbPrecision state.graph.nodes.[nodeId].updateTime
+
 let newTempDir () =
     let dir = Path.Combine(Path.GetTempPath(), $"gambol-test-{Guid.NewGuid()}")
     Directory.CreateDirectory(dir) |> ignore
@@ -204,7 +242,14 @@ let cannedHandlers
               |> Ok
       findSubmissionEvent = fun _ -> Ok None
       appendEvent = fun _ -> Ok ()
-      applyEvent = apply
+      applyEvent = fun event graphOnly store ->
+          match apply event graphOnly with
+          | Error error -> Error error
+          | Ok accepted ->
+              match store accepted with
+              | Error error -> Error error
+              | Ok stored -> Ok(stored, accepted)
+      writeProjection = fun () -> Ok ()
       replaceGraph = fun _ _ -> ()
       noteDiffDone = ignore
       noteParsed = ignore
@@ -219,7 +264,9 @@ let private cannedFilling readState eventsSince apply : PersistFilling =
       isReady = fun () -> true
       dispose = ignore
       until = None
-      bindPersistFinished = ignore }
+      bindPersistFinished = ignore
+      noteDeferred = ignore
+      releaseDeferred = ignore }
 
 /// Mailbox whose reads and apply are supplied by the test.
 let hostCanned

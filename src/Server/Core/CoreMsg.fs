@@ -51,8 +51,15 @@ type CoreMailboxAccess = {
         System.Guid -> Result<Ev option, string>
     appendEvent:
         Ev -> Result<unit, string>
+    /// Store step runs after the effect and the in-memory apply, before the graph is published.
+    /// Ok is the stored event and the acceptance.
     applyEvent:
-        Ev -> bool -> Result<CoreChangesAccepted, string>
+        Ev
+            -> bool
+            -> (CoreChangesAccepted -> Result<Ev, string>)
+            -> Result<Ev * CoreChangesAccepted, string>
+    /// One queued projection write. Ok leaves a failed write pending.
+    writeProjection: unit -> Result<unit, string>
     replaceGraph: Notice -> Graph -> unit
     noteDiffDone: NodeId -> unit
     noteParsed: NodeId -> unit
@@ -71,4 +78,8 @@ type internal PersistFilling = {
     dispose: unit -> unit
     until: Async<Result<unit, string>> option
     bindPersistFinished: (Notice -> unit) -> unit
+    /// True claims one step a live turn will finish. False marks it finished.
+    noteDeferred: bool -> unit
+    /// The mailbox has stopped. stop must not wait past this.
+    releaseDeferred: unit -> unit
 }

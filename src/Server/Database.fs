@@ -94,7 +94,13 @@ module Database =
 
     type EventRow =
         { event_id: int
-          payload: string }
+          payload: string
+          recorded_at: DateTime }
+
+    type EventStamp = {
+        submissionId: Guid
+        recordedAt: DateTime
+    }
 
     type GraphSingletonRow =
         { root_id: Guid
@@ -131,11 +137,12 @@ module Database =
                 CssClass.empty
 
 
-    let appendEvent
+    let private executeAppend
         (connectionString: string)
         (eventId: int)
         (submissionId: Guid)
         (json: string)
+        (recordedAt: DateTime)
         : Task =
         task {
             use conn = getConnection connectionString
@@ -145,9 +152,122 @@ module Database =
                     appendEventSql,
                     {| event_id = eventId
                        submission_id = submissionId
-                       payload = json |})
+                       payload = json
+                       recorded_at = recordedAt |})
             return ()
         }
+
+    let appendEvent
+        (connectionString: string)
+        (eventId: int)
+        (submissionId: Guid)
+        (json: string)
+        : Task =
+        executeAppend
+            connectionString
+            eventId
+            submissionId
+            json
+            (NodeUpdateTime.now ())
+
+    let private stampNode (time: DateTime) (nodeId: NodeId) (graph: Graph) =
+        match Map.tryFind nodeId graph.nodes with
+        | None -> graph
+        | Some node ->
+            let stamped = NodeUpdateTime.withStamp time node
+            { graph with nodes = Map.add nodeId stamped graph.nodes }
+
+    let private stampOp (time: DateTime) (graph: Graph) (op: Op) =
+        match op with
+        | Op.NewNode(nodeId, _) -> stampNode time nodeId graph
+        | Op.NewSpecialNode(nodeId, _, _) -> stampNode time nodeId graph
+        | Op.SetText(nodeId, _, _) -> stampNode time nodeId graph
+        | Op.SetClasses(nodeId, _, _) -> stampNode time nodeId graph
+        | Op.SetName(nodeId, _, _) -> stampNode time nodeId graph
+        | Op.Replace(parentId, _, _) -> stampNode time parentId graph
+        | Op.SetUpdateTime _ -> graph
+
+    let private stampOps (time: DateTime) (ops: Op list) (state: GraphAtEvent) =
+        { state with graph = List.fold (stampOp time) state.graph ops }
+
+    let private rememberStamp
+        (stamp: EventStamp option ref)
+        (event: Ev)
+        (time: DateTime)
+        =
+        stamp.Value <-
+            Some {
+                submissionId = event.submissionId
+                recordedAt = time
+            }
+
+    /// Database apply uses one clock reading for the node and recorded_at.
+    let stampPosted
+        (connectionString: string)
+        (stamp: EventStamp option ref)
+        (event: Ev)
+        (ops: Op list)
+        (state: GraphAtEvent)
+        =
+        if String.IsNullOrWhiteSpace connectionString then
+            state
+        else
+            let time = NodeUpdateTime.now ()
+            rememberStamp stamp event time
+            stampOps time ops state
+
+    let private takeStamp (stamp: EventStamp option ref) (event: Ev) =
+        match stamp.Value with
+        | Some held when held.submissionId = event.submissionId ->
+            stamp.Value <- None
+            held.recordedAt
+        | _ -> NodeUpdateTime.now ()
+
+    let appendStampedEvent
+        (connectionString: string)
+        (stamp: EventStamp option ref)
+        (persisted: Ev)
+        =
+        executeAppend
+            connectionString
+            (EventId.value persisted.id)
+            persisted.submissionId
+            (EventLogFile.encodeEvent persisted)
+            (takeStamp stamp persisted)
+        |> Async.AwaitTask
+        |> Async.RunSynchronously
+
+    let private nextApplied (event: Ev) (result: ApplyResult) =
+        let state =
+            match result with
+            | ApplyResult.Changed next -> next
+            | ApplyResult.Unchanged next -> next
+            | ApplyResult.Invalid(next, _) -> next
+        { state with eventId = event.id }
+
+    let private consStamp
+        (row: EventRow)
+        (event: Ev)
+        (result: ApplyResult)
+        stamps
+        =
+        match result, Ev.ops event with
+        | ApplyResult.Changed _, Some ops -> (row.recorded_at, ops) :: stamps
+        | _ -> stamps
+
+    let private foldStamp (cursor, stamps) (row: EventRow) =
+        match EventLogFile.decodeEvent row.payload with
+        | Error _ -> cursor, stamps
+        | Ok event ->
+            let result =
+                match event.body with
+                | EventBody.Notice _ -> ApplyResult.Unchanged cursor
+                | _ -> Ev.apply event cursor
+            nextApplied event result, consStamp row event result stamps
+
+    let private stampsFor (before: GraphAtEvent) (rows: EventRow list) =
+        let _, stamps = List.fold foldStamp (before, []) rows
+        List.rev stamps
 
     let clearEvents (connectionString: string) : Task =
         task {
@@ -181,6 +301,26 @@ module Database =
                     {| after = afterEventId |})
             return rows |> Seq.toList
         }
+
+    /// Replay stamps each applied node from that event's recorded_at.
+    let stampReplayed
+        (connectionString: string)
+        (before: GraphAtEvent)
+        (finalState: GraphAtEvent)
+        =
+        if String.IsNullOrWhiteSpace connectionString then
+            finalState
+        else
+            let rows =
+                getEventsAfter
+                    connectionString
+                    (EventId.value before.eventId)
+                |> Async.AwaitTask
+                |> Async.RunSynchronously
+            stampsFor before rows
+            |> List.fold
+                (fun state (time, ops) -> stampOps time ops state)
+                finalState
 
     let getEvents (connectionString: string) : Task<EventRow list> =
         task {

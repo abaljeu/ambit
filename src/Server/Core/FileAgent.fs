@@ -108,7 +108,8 @@ module FileAgent =
         loaded
         (events: Ev list)
         graphOnly
-        : Result<CoreChangesAccepted, string> =
+        store
+        : Result<Ev * CoreChangesAccepted, string> =
         if events.IsEmpty then
             Error "changes must not be empty"
         else
@@ -116,11 +117,22 @@ module FileAgent =
             | Error err -> Error err
             | Ok (newState, confirmations, externalChanges) ->
                 let preGraph = loaded.state.Value.graph
-                match validatePostChange loaded graphOnly preGraph newState.graph with
+                match
+                    validatePostChange
+                        loaded
+                        graphOnly
+                        preGraph
+                        newState.graph
+                with
                 | Error err -> Error err
                 | Ok () ->
-                    loaded.state.Value <- newState
-                    Ok(accepted loaded confirmations externalChanges)
+                    let result =
+                        accepted loaded confirmations externalChanges
+                    match store result with
+                    | Error err -> Error err
+                    | Ok event ->
+                        loaded.state.Value <- newState
+                        Ok(event, result)
 
     let private coreMailboxAccess loaded : CoreMailboxAccess = {
         graphAtEvent = fun () -> Ok loaded.state.Value
@@ -147,10 +159,11 @@ module FileAgent =
                 loaded.persistedEventLog.Value <-
                     EventLog.restore [ event ] loaded.persistedEventLog.Value
                 loaded.state.Value <-
-                    { loaded.state.Value with eventId = event.id }
+                    Ev.withLiveIdWhenNoOps loaded.state.Value event
                 Ok ()
-        applyEvent = fun event graphOnly ->
-            processPostEvents loaded [ event ] graphOnly
+        applyEvent = fun event graphOnly store ->
+            processPostEvents loaded [ event ] graphOnly store
+        writeProjection = fun () -> Ok ()
         replaceGraph = fun _notice graph ->
             loaded.state.Value <-
                 { loaded.state.Value with graph = graph }
@@ -236,8 +249,10 @@ module FileAgent =
         let stopPersist = startPersist loaded dependencies
         let capturedInitialState = loaded.state.Value
         eventStream.Seek(0L, SeekOrigin.End) |> ignore
-        let onError operation context ex =
-            dependencies.appendException operation context ex
+        let onError operation detail ex =
+            if operation = "file step" then
+                ErrorLog.append dataDir "FILE-STEP" detail
+            dependencies.appendException operation detail ex
         let formatError operation =
             $"Internal server error in FileAgent {operation} (dataDir={dataDir})."
         { filling =
@@ -251,8 +266,9 @@ module FileAgent =
                     eventStream.Flush()
                     eventStream.Dispose()
               until = None
-              bindPersistFinished =
-                fun post -> loaded.persistFinished.Value <- Some post }
+              bindPersistFinished = fun post -> loaded.persistFinished.Value <- Some post
+              noteDeferred = PersistRequestStack.noteBound loaded.stack
+              releaseDeferred = PersistRequestStack.releaseBound loaded.stack }
           initialState = capturedInitialState }
 
     let create (dataDir: string) : FileAgent =

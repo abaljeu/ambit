@@ -44,7 +44,8 @@ let private accessors
       getEventLog = fun () -> Ok EventLog.empty
       findSubmissionEvent = fun _ -> Ok None
       appendEvent = fun _ -> Ok ()
-      applyEvent = fun _ _ -> Error "unused"
+      applyEvent = fun _ _ _ -> Error "unused"
+      writeProjection = fun () -> Ok ()
       replaceGraph =
         fun _ graph ->
             graphAtEvent.Value <- { graphAtEvent.Value with graph = graph }
@@ -61,7 +62,9 @@ let private filling state snaps : PersistFilling =
       isReady = fun () -> true
       dispose = fun () -> ()
       until = None
-      bindPersistFinished = ignore }
+      bindPersistFinished = ignore
+      noteDeferred = ignore
+      releaseDeferred = ignore }
 
 let private requireState label result =
     match result with
