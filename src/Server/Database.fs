@@ -102,6 +102,12 @@ module Database =
         recordedAt: DateTime
     }
 
+    /// Connection plus the stamp held from apply until the append.
+    type EventStampHold = {
+        connectionString: string
+        stamp: EventStamp option ref
+    }
+
     type GraphSingletonRow =
         { root_id: Guid
           revision: int }
@@ -137,12 +143,16 @@ module Database =
                 CssClass.empty
 
 
+    type private AppendedEvent = {
+        eventId: int
+        submissionId: Guid
+        json: string
+        recordedAt: DateTime
+    }
+
     let private executeAppend
         (connectionString: string)
-        (eventId: int)
-        (submissionId: Guid)
-        (json: string)
-        (recordedAt: DateTime)
+        (row: AppendedEvent)
         : Task =
         task {
             use conn = getConnection connectionString
@@ -150,10 +160,10 @@ module Database =
             let! _ =
                 conn.ExecuteAsync(
                     appendEventSql,
-                    {| event_id = eventId
-                       submission_id = submissionId
-                       payload = json
-                       recorded_at = recordedAt |})
+                    {| event_id = row.eventId
+                       submission_id = row.submissionId
+                       payload = row.json
+                       recorded_at = row.recordedAt |})
             return ()
         }
 
@@ -165,10 +175,10 @@ module Database =
         : Task =
         executeAppend
             connectionString
-            eventId
-            submissionId
-            json
-            (NodeUpdateTime.now ())
+            { eventId = eventId
+              submissionId = submissionId
+              json = json
+              recordedAt = NodeUpdateTime.now () }
 
     let private stampNode (time: DateTime) (nodeId: NodeId) (graph: Graph) =
         match Map.tryFind nodeId graph.nodes with
@@ -203,18 +213,24 @@ module Database =
 
     /// Database apply uses one clock reading for the node and recorded_at.
     let stampPosted
-        (connectionString: string)
-        (stamp: EventStamp option ref)
+        (hold: EventStampHold)
         (event: Ev)
         (ops: Op list)
         (state: GraphAtEvent)
         =
-        if String.IsNullOrWhiteSpace connectionString then
+        if String.IsNullOrWhiteSpace hold.connectionString then
             state
         else
             let time = NodeUpdateTime.now ()
-            rememberStamp stamp event time
+            rememberStamp hold.stamp event time
             stampOps time ops state
+
+    let eventStampHold
+        (connectionString: string)
+        (stamp: EventStamp option ref)
+        : EventStampHold =
+        { connectionString = connectionString
+          stamp = stamp }
 
     let private takeStamp (stamp: EventStamp option ref) (event: Ev) =
         match stamp.Value with
@@ -223,17 +239,13 @@ module Database =
             held.recordedAt
         | _ -> NodeUpdateTime.now ()
 
-    let appendStampedEvent
-        (connectionString: string)
-        (stamp: EventStamp option ref)
-        (persisted: Ev)
-        =
+    let appendStampedEvent (hold: EventStampHold) (persisted: Ev) =
         executeAppend
-            connectionString
-            (EventId.value persisted.id)
-            persisted.submissionId
-            (EventLogFile.encodeEvent persisted)
-            (takeStamp stamp persisted)
+            hold.connectionString
+            { eventId = EventId.value persisted.id
+              submissionId = persisted.submissionId
+              json = EventLogFile.encodeEvent persisted
+              recordedAt = takeStamp hold.stamp persisted }
         |> Async.AwaitTask
         |> Async.RunSynchronously
 

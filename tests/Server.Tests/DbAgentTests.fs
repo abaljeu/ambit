@@ -115,50 +115,114 @@ let ``DbAgent startup sweeps and trims unreachable persisted nodes before ready`
 [<Fact>]
 let ``DbAgent serves reads while sweep buffers FIFO mutations then trims`` () = task {
     let initialState, orphanId = stateWithDetachedNode ()
-    use entered = new ManualResetEventSlim(false)
-    use release = new ManualResetEventSlim(false)
+    let entered =
+        TaskCompletionSource<unit>(
+            TaskCreationOptions.RunContinuationsAsynchronously)
+    let release =
+        TaskCompletionSource<unit>(
+            TaskCreationOptions.RunContinuationsAsynchronously)
     let sweep (_: Graph) =
-        entered.Set()
-        release.Wait()
+        entered.TrySetResult() |> ignore
+        release.Task.Wait()
         Ok [ orphanId.Value ]
     let agent = DbAgent.createForTest initialState sweep
     let mailbox = host agent
-    Assert.True(entered.Wait(1000), "Expected startup sweep to begin.")
-    Assert.False(CoreMailboxApi.isReady mailbox)
+    try
+        do! entered.Task
+        Assert.False(CoreMailboxApi.isReady mailbox)
 
-    let stateTask = getStateFrom mailbox |> Async.StartAsTask
-    let revisionTask = CoreMailboxApi.getEventId mailbox |> Async.StartAsTask
-    let firstPost =
-        CoreDoor.postEvents (admittedChanges mailbox) ((emptyChange ()))
-        |> Async.StartAsTask
-    let secondPost =
-        CoreDoor.postEvents (admittedChanges mailbox) ((emptyChange ()))
-        |> Async.StartAsTask
-    do! Task.Delay(100)
-    Assert.True(stateTask.IsCompleted)
-    Assert.True(revisionTask.IsCompleted)
-    Assert.False(firstPost.IsCompleted)
-    Assert.False(secondPost.IsCompleted)
-    let! beforeState = stateTask
-    let! beforeRevision = revisionTask
-    Assert.False(CoreMailboxApi.isReady mailbox)
-    Assert.True(beforeState.graph.nodes.ContainsKey orphanId)
-    Assert.Equal(EventIdFixtures.storedId 4, beforeRevision)
-    release.Set()
+        let rootId = initialState.graph.root
+        let firstChild = NodeId.New()
+        let secondChild = NodeId.New()
+        let firstSubmission = Guid.NewGuid()
+        let secondSubmission = Guid.NewGuid()
+        let change submissionId childId text =
+            [ { id = EventId.zero
+                submissionId = submissionId
+                authority = Authority "Browser"
+                commandName = ""
+                body =
+                    EventBody.Change
+                        [ Op.NewNode(childId, text)
+                          Op.Replace(
+                              rootId, [], [ ChildNode.owner childId ]) ] } ]
+        let queuePost events =
+            let doneSource =
+                TaskCompletionSource<Result<CoreChangesAccepted, string>>(
+                    TaskCreationOptions.RunContinuationsAsynchronously)
+            Async.StartImmediate(
+                async {
+                    try
+                        let! result =
+                            CoreDoor.postEvents
+                                (admittedChanges mailbox)
+                                events
+                        doneSource.TrySetResult result |> ignore
+                    with ex ->
+                        doneSource.TrySetException ex |> ignore
+                })
+            doneSource.Task
 
-    let! secondResult = secondPost
-    Assert.True(firstPost.IsCompleted, "Expected first queued mutation to complete first.")
-    let! firstResult = firstPost
-    match firstResult with
-    | Error error -> Assert.Contains("Unchanged submission is rejected.", error)
-    | Ok _ -> Assert.Fail("Expected invalid first mutation to fail.")
-    match secondResult with
-    | Error error -> Assert.Contains("Unchanged submission is rejected.", error)
-    | Ok _ -> Assert.Fail("Expected invalid buffered mutation to fail.")
-    let! afterState = getStateFrom mailbox |> Async.StartAsTask
-    Assert.True(CoreMailboxApi.isReady mailbox)
-    Assert.False(afterState.graph.nodes.ContainsKey orphanId)
-    Assert.True(CoreMailboxApi.isReady mailbox)
+        let firstPost =
+            queuePost (change firstSubmission firstChild "first-buffered")
+        let secondPost =
+            queuePost (change secondSubmission secondChild "second-buffered")
+        let! beforeState = getStateFrom mailbox |> Async.StartAsTask
+        let! beforeRevision =
+            CoreMailboxApi.getEventId mailbox |> Async.StartAsTask
+        Assert.False(CoreMailboxApi.isReady mailbox)
+        Assert.True(beforeState.graph.nodes.ContainsKey orphanId)
+        Assert.Equal(EventIdFixtures.storedId 4, beforeRevision)
+        Assert.False(firstPost.IsCompleted)
+        Assert.False(secondPost.IsCompleted)
+        release.TrySetResult() |> ignore
+
+        let! firstResult = firstPost
+        let! secondResult = secondPost
+        let storedChangeId label (result: Result<CoreChangesAccepted, string>) =
+            match result with
+            | Error error ->
+                Assert.Fail(label + ": " + error)
+                EventId.zero
+            | Ok accepted ->
+                match
+                    accepted.events
+                    |> List.tryFind (fun event ->
+                        match event.body with
+                        | EventBody.Change _ -> true
+                        | _ -> false)
+                with
+                | Some event -> event.id
+                | None ->
+                    Assert.Fail(label + ": expected a stored Change")
+                    EventId.zero
+        let firstId = storedChangeId "first post" firstResult
+        let secondId = storedChangeId "second post" secondResult
+        Assert.True(
+            EventId.value firstId < EventId.value secondId,
+            "Expected the mailbox to store the first queued mutation first.")
+
+        let! afterState = getStateFrom mailbox |> Async.StartAsTask
+        Assert.True(CoreMailboxApi.isReady mailbox)
+        Assert.False(afterState.graph.nodes.ContainsKey orphanId)
+        Assert.True(afterState.graph.nodes.ContainsKey firstChild)
+        Assert.True(afterState.graph.nodes.ContainsKey secondChild)
+        let! logged =
+            CoreMailboxApi.getEventsSince mailbox beforeRevision
+            |> Async.StartAsTask
+        let storedOrder =
+            logged
+            |> List.choose (fun event ->
+                match event.body with
+                | EventBody.Change _ -> Some (event.submissionId, event.id)
+                | _ -> None)
+            |> List.sortBy (fun (_, id) -> EventId.value id)
+            |> List.map fst
+        Assert.Equal<Guid list>(
+            [ firstSubmission; secondSubmission ],
+            storedOrder)
+    finally
+        release.TrySetResult() |> ignore
 }
 
 [<Fact>]

@@ -207,32 +207,25 @@ module internal GrokBotFake =
 
     let private waitUntil
         (args: GrokBotStreamArgs)
-        fromStream
+        streamGeneration
         tryReady
         =
         let started = DateTime.UtcNow
-        let generation = currentGeneration ()
         let rec loop () =
             match
                 loopStop
-                    started fromStream args.SessionId args.MaxWaitMs
+                    started
+                    streamGeneration
+                    args.SessionId
+                    args.MaxWaitMs
             with
             | Some stop -> stop
             | None ->
-                match
-                    loopStop
-                        started
-                        generation
-                        args.SessionId
-                        args.MaxWaitMs
-                with
-                | Some stop -> stop
+                match tryReady () with
+                | Some ready -> ready
                 | None ->
-                    match tryReady () with
-                    | Some ready -> ready
-                    | None ->
-                        pollSleep args.PollIntervalMs
-                        loop ()
+                    pollSleep args.PollIntervalMs
+                    loop ()
         loop ()
 
     let private stepFakeEvent (outcome, state) fold ev =
