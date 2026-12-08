@@ -1,6 +1,6 @@
 # 01 — The reset between Server tests can hang
 
-**Status:** doc
+**Status:** done
 **Type:** bug-fixing
 **Blocked by:** None — can start immediately
 
