@@ -306,15 +306,18 @@ module internal CoreEventDispatch =
             skipFile
             (fun accepted -> store context (Some accepted) completed)
 
-    let private afterPersist context skip completed accepted stored =
-        markAcceptedSpecials context skip completed accepted
-        |> Result.map (fun () -> stored, accepted)
-
     type internal FileStep = {
         context: Context
         skipFile: bool
         completed: Ev
         accepted: CoreChangesAccepted option
+    }
+
+    let private makeFileStep context skip completed accepted : FileStep = {
+        context = context
+        skipFile = skip
+        completed = completed
+        accepted = accepted
     }
 
     let internal runFileStep (step: FileStep) =
@@ -324,26 +327,17 @@ module internal CoreEventDispatch =
             step.completed
             step.accepted
 
+    let private afterPersist (step: FileStep) stored =
+        runFileStep step
+        |> Result.map (fun () -> stored, step.accepted)
+
     /// defer schedules the file step. The caller replies, then runs it.
-    let private deliverFileStep
-        defer
-        context
-        skip
-        completed
-        accepted
-        stored
-        =
+    let private deliverFileStep defer (step: FileStep) stored =
         match defer with
         | Some schedule ->
-            schedule {
-                context = context
-                skipFile = skip
-                completed = completed
-                accepted = accepted
-            }
-            Ok(stored, accepted)
-        | None ->
-            afterPersist context skip completed accepted stored
+            schedule step
+            Ok(stored, step.accepted)
+        | None -> afterPersist step stored
 
     /// An event with ops stores inside applyEvent.
     /// An event without ops stores here. The projection commits after the append.
@@ -367,17 +361,20 @@ module internal CoreEventDispatch =
                     | Error error -> Error error
                     | Ok stored ->
                         deliverFileStep
-                            defer context skip completed None stored
+                            defer
+                            (makeFileStep context skip completed None)
+                            stored
                 | Some _ ->
                     match persist context completed skip with
                     | Error error -> Error error
                     | Ok(stored, accepted) ->
                         deliverFileStep
                             defer
-                            context
-                            skip
-                            completed
-                            (Some accepted)
+                            (makeFileStep
+                                context
+                                skip
+                                completed
+                                (Some accepted))
                             stored
 
     let private postPrepared context caller event defer =

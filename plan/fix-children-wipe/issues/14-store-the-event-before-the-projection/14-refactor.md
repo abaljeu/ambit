@@ -8,51 +8,62 @@ Arch: [Unlimited event history architecture](../../arch.md)
 
 Review: [14 — Store the event before the projection](14-review.md)
 
-Check: pass
+STOP: full suite still running; not the waitFakeStream hang.
 
 ## 1. Change
 
-[x] `CoreEventDispatch.persist` returns the stored event from `applyEvent` with the acceptance.
-[x] `DbAgent.storeThenPublish` pairs that event with the acceptance from `DbAgent.publishStoredChange`.
-[x] `FileAgent.processPostEvents` returns that pair after it assigns the new graph.
-[x] `cannedHandlers` in `tests/Server.Tests/TestBackend.fs` returns that pair.
-[x] `Ev.withLiveIdWhenNoOps` sets the live event id when the event has no ops.
-[x] `DbAgent.appendPersistedEvent` and the `appendEvent` field in `FileAgent.coreMailboxAccess` call `Ev.withLiveIdWhenNoOps`.
-[x] `LoadedPersist.rememberQueue` holds the remember list for that agent.
-[x] `MailboxContext.laterSteps` holds the file-step queue. `MailboxContext.laterArmed` marks the store turn.
-[x] `orderGuardInstall`, `orderGuardDrop`, `projectionFailInstall`, and `projectionFailDrop` read SQL files in `tests/Server.Tests/fixtures`.
-[x] `DbAgent.persistGraphProjection` keeps the `Map.toList` emptiness test. The review keeps that line for a later ticket.
-[x] One `applyEvent` call still runs the effect, applies the graph in a local value, stores the event, then stores the graph.
+[x] `makeFileStep` builds a `FileStep`.
+[x] `deliverFileStep` takes that `FileStep`.
+[x] `afterPersist` takes that `FileStep` and calls `runFileStep`.
+[x] The post path returns the stored event with the acceptance.
+[x] `TestBackend.eventRecordedAt`, `TestBackend.graphRevision`, and `TestBackend.nodeDbTime` are the shared readers. `dbTime` stays private in `tests/Server.Tests/TestBackend.fs`.
+[x] `tests/Server.Tests/PersistApplyTests.fs` uses those readers. Its private copies are gone.
+[x] `tests/Server.Tests/DbAgentTests.fs` uses those readers. Its private copies are gone.
+[x] `Database.executeAppend` has five arguments.
+[x] `Database.stampPosted` has five arguments.
 
 ## 2. Hard finding
 
-[x] The order-guard scripts and the projection-failure scripts live in `tests/Server.Tests/fixtures`.
-[x] ``a failed projection after a stored event advances the graph and the next edit writes both projections`` is the Outputs name. That name is 101 characters. The `let` line in `tests/Server.Tests/PersistApplyTests.fs` is 114 characters.
+[x] The review Hard finding is the `let` line of the failed-projection test in `tests/Server.Tests/PersistApplyTests.fs`.
+[x] That `let` line is ``a failed projection after the stored event advances the graph and next edit writes both``.
+[x] That `let` line is 100 characters.
+[x] The ticket and `14-build.md` use that name.
 
 ## 3. Suite
 
-[x] `scripts/agent-test.sh --filter FullyQualifiedName~PersistApplyTests|FullyQualifiedName~CoreLoopNoticeTests|FullyQualifiedName~PersistThreadTests|FullyQualifiedName~CoreMailboxDoorTests|FullyQualifiedName~Issue41CoreMailboxTests server` passed 88, failed 0, skipped 0.
-[x] `scripts/check-test.sh 4352` printed `DONE` and `/tmp/ambit-full-suite-20261208-123819.log`.
-[x] Server passed 815, failed 0, skipped 1, total 816.
-[x] The Server skip is ``Change.upload structure persistence preserves existing file mtime``.
-[x] Shared passed 1952, failed 0, skipped 4, total 1956.
+[x] The focused filter `PersistApplyTests|DbAgentTests|CoreLoopNoticeTests|PersistThreadTests|CoreMailboxDoorTests|DatabaseProjectionContractTests` passed 107, failed 0, skipped 0.
+[x] The full suite is running. Parent pid 4398 is `bash -c full_suite`. Child pid 4403 is `dotnet test`. Child pids 4429, 4430, and 4431 are MSBuild. Child pid 4514 is vstest. Child pid 4527 is testhost.
+[x] The log `/tmp/ambit-full-suite-20261208-181428.log` is 991 bytes. Its mtime is 2026-12-08 18:14:31 UTC.
+[x] `pg_stat_activity` on `gambol_test` shows server background processes. It shows no client query.
+[x] The live test is ``postEvent returns the stored start when that start stops at once`` in `tests/Server.Tests/CoreMailboxDoorTests.fs`. `dumpobjgcrefs` on the live `withHost` box names that body.
+[x] `CoreMailboxDoorTests.withHost` is inside `finally` on `CoreMailboxApi.dispose`.
+[x] Two `dotnet-stack report -p 4527` samples name the same frames. The suite pids stay running.
 
-The Shared skips are
+Test thread, OS thread `0x12ba`, LWP 4794:
 
-- ``reuses existing owned path without duplicating``
-- ``planServerFilePresentOps transitions only matching absent files``
-- ``listForPush without git still returns walk``
-- ``recover silently drops a stale Replace and freezes the parent's children empty``
+```
+System.Threading.Monitor.Wait
+Gambol.Server.PersistRequestStack.waitDeferred
+Gambol.Server.PersistRequestStack.stop
+Gambol.Server.FileAgentModule.startPersist
+Gambol.Server.FileAgentModule.createWithDependencies
+Gambol.Server.MailboxHostModule.dispose
+Gambol.Server.CoreMailboxApi.dispose
+Gambol.Server.Tests.CoreMailboxDoorTests.withHost
+```
+
+Persist thread `gambol-persist`, OS thread `0x12b8`, LWP 4792:
+
+```
+System.Threading.Monitor.Wait
+System.Collections.Concurrent.BlockingCollection.Take
+Gambol.Server.PersistRequestStack.takeUntilStop
+Gambol.Server.FileAgentModule.join
+Gambol.Server.PersistThread.loop
+```
+
+`dotnet-stack` produced those names. `gdb -batch -ex "thread apply all bt" -p 4527` then `detach` produced native `libcoreclr` frames. A search of the managed stacks for `AgentRunnerFake.waitFakeStream` returns no frame.
 
 ## 4. Scan
 
-[x] `python3 scripts/standards-scan.py --diff origin/staging` exited 1.
-[x] The scan printed `tests/Server.Tests/PersistApplyTests.fs:641 LONG (114)`.
-[x] That line is the Outputs name in section 2.
-[x] `Ev.withLiveIdWhenNoOps` is 5 lines.
-[x] `CoreEventDispatch.persist` is 10 lines.
-[x] `DbAgent.storeThenPublish` is 7 lines.
-[x] `DbAgent.publishStoredChange` is 19 lines.
-[x] `DbAgent.processPostEvents` is 22 lines.
-[x] `FileAgent.processPostEvents` is 30 lines.
-[x] `src/Server/Core/DbAgent.fs` is 792 lines.
+[x] `python3 scripts/standards-scan.py --diff origin/staging` exited 0.

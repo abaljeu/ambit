@@ -225,41 +225,6 @@ let ``DbAgent new process loads state from projection and changes after post`` (
 }
 
 
-let private dbTime (value: obj) =
-    match value with
-    | :? DateTime as time -> NodeUpdateTime.toDbPrecision time
-    | :? DateTimeOffset as time ->
-        NodeUpdateTime.toDbPrecision time.UtcDateTime
-    | other ->
-        failwith $"recorded_at came back as {other.GetType().Name}"
-
-let private recordedAt (connStr: string) (eventId: EventId) = task {
-    use conn = Database.getConnection connStr
-    do! conn.OpenAsync()
-    use command = conn.CreateCommand()
-    command.CommandText <-
-        "SELECT recorded_at FROM events WHERE event_id = @id"
-    command.Parameters.AddWithValue("id", EventId.value eventId) |> ignore
-    let! result = command.ExecuteScalarAsync()
-    return dbTime result
-}
-
-let private graphRevision (connStr: string) = task {
-    use conn = Database.getConnection connStr
-    do! conn.OpenAsync()
-    use command = conn.CreateCommand()
-    command.CommandText <-
-        "SELECT revision FROM graph WHERE singleton = 1"
-    let! result = command.ExecuteScalarAsync()
-    if isNull result || result = box DBNull.Value then
-        return None
-    else
-        return Some(Convert.ToInt32 result)
-}
-
-let private nodeTime (state: GraphAtEvent) (nodeId: NodeId) =
-    NodeUpdateTime.toDbPrecision state.graph.nodes.[nodeId].updateTime
-
 [<Fact>]
 let ``DbAgent reload preserves node updateTime from projection`` () = task {
     let connStr = requireDbConnStr ()
@@ -295,17 +260,17 @@ let ``DbAgent reload preserves node updateTime from projection`` () = task {
             | Error error ->
                 Assert.Fail($"postChange: {error}")
                 Unchecked.defaultof<_>
-        let! recorded = recordedAt connStr accepted.eventId
+        let! recorded = eventRecordedAt connStr accepted.eventId
         let replay = DbAgent.create connStr
         let replayHost = admittedHostDb replay
         try
             let! replayed = getStateFrom replayHost |> Async.StartAsTask
-            Assert.Equal(recorded, nodeTime replayed childId)
+            Assert.Equal(recorded, nodeDbTime replayed childId)
         finally
             CoreMailboxApi.dispose replayHost
         release.TrySetResult() |> ignore
         let! live = getStateFrom host1 |> Async.StartAsTask
-        Assert.Equal(recorded, nodeTime live childId)
+        Assert.Equal(recorded, nodeDbTime live childId)
         let! revision = graphRevision connStr
         Assert.Equal(Some(EventId.value accepted.eventId), revision)
         let landed = DbAgent.create connStr
@@ -313,7 +278,7 @@ let ``DbAgent reload preserves node updateTime from projection`` () = task {
         try
             let! fromProjection =
                 getStateFrom landedHost |> Async.StartAsTask
-            Assert.Equal(recorded, nodeTime fromProjection childId)
+            Assert.Equal(recorded, nodeDbTime fromProjection childId)
         finally
             CoreMailboxApi.dispose landedHost
     finally

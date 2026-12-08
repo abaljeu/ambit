@@ -60,7 +60,7 @@ Blockers: none
 12. [x] Once the event is stored, the post runs the file step (`markAcceptedSpecials`, `rememberWorkspaces`) whether or not the projection write succeeds. A changed File graph is flagged for persistence regardless of the database.
 13. [x] A projection write failure is not an error. The post returns Ok with the stored event. This holds for the post's own projection and for the pending projection the next edit writes first. Only an Error before or during the event store fails the post.
 14. [x] In ``a posted Change keeps the projection revision on the stored event id``, check that the `events` row count rose by exactly one, instead of filtering rows by the stored id.
-15. [x] Extend ``a failed projection after a stored event advances the graph and the next edit writes both projections``: the first post returns Ok, and its File is flagged for persistence.
+15. [x] Extend ``a failed projection after the stored event advances the graph and next edit writes both``: the first post returns Ok, and its File is flagged for persistence.
 16. [x] Persist is async. The post waits only for the event store. Once the event is stored, the post returns Ok with the stored event and does not wait on the file step (`markAcceptedSpecials`, `rememberWorkspaces`); that step runs after the post returns, and an Error from it goes to the error log and never reaches the post.
 17. [x] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
 18. [x] The projection write is async too. The post waits only for the event store, then returns Ok with the stored event. The projection write runs after the reply, in event order. A failed projection write goes to the error log and stays pending, and the next edit's projection write writes it first.
@@ -82,7 +82,7 @@ Blockers: none
 [x] `tests/Server.Tests/PersistApplyTests.fs` — add these tests:
   - ``a failed append leaves the projection and the graph unchanged``
   - ``a posted Change keeps the projection revision on the stored event id``
-  - ``a failed projection after a stored event advances the graph and the next edit writes both projections``
+  - ``a failed projection after the stored event advances the graph and next edit writes both``
   - ``a store Error before the append leaves nothing for the next edit to write``
   - ``a file step Error after a stored event still returns Ok``
   - ``a replayed node keeps its event time``
@@ -99,7 +99,7 @@ Blockers: none
 [x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``a failed append leaves the projection and the graph unchanged``
   - `tests/Server.Tests`: ``a posted Change keeps the projection revision on the stored event id``
-  - `tests/Server.Tests`: ``a failed projection after a stored event advances the graph and the next edit writes both projections``
+  - `tests/Server.Tests`: ``a failed projection after the stored event advances the graph and next edit writes both``
   - `tests/Server.Tests`: ``a store Error before the append leaves nothing for the next edit to write``
   - `tests/Server.Tests`: ``a file step Error after a stored event still returns Ok``
   - `tests/Server.Tests`: ``a replayed node keeps its event time``

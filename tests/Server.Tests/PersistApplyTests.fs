@@ -461,15 +461,6 @@ let private scalar connStr sql = task {
     return! command.ExecuteScalarAsync()
 }
 
-let private projectionRevision connStr = task {
-    let! result =
-        scalar connStr "SELECT revision FROM graph WHERE singleton = 1"
-    if isNull result || result = box DBNull.Value then
-        return None
-    else
-        return Some(Convert.ToInt32 result)
-}
-
 let private nodeStored connStr (nodeId: NodeId) = task {
     let! result =
         scalar
@@ -588,7 +579,7 @@ let ``a failed append leaves the projection and the graph unchanged`` () =
         try
             let childId, ops = addRootChild "failed-append"
             let! before = stateOf host
-            let! revisionBefore = projectionRevision connStr
+            let! revisionBefore = graphRevision connStr
             let! countBefore = eventRowCount connStr
             let! posted =
                 postBody host "Create" (EventBody.Change ops)
@@ -596,7 +587,7 @@ let ``a failed append leaves the projection and the graph unchanged`` () =
             | Ok _ -> Assert.Fail("expected append Error")
             | Error error -> Assert.Contains("append failed", error)
             let! after = stateOf host
-            let! revisionAfter = projectionRevision connStr
+            let! revisionAfter = graphRevision connStr
             let! countAfter = eventRowCount connStr
             Assert.Equal(before.eventId, after.eventId)
             Assert.False(after.graph.nodes.ContainsKey childId)
@@ -616,13 +607,13 @@ let ``a posted Change keeps the projection revision on the stored event id`` () 
             let host = admittedHostDb (DbAgent.create connStr)
             try
                 let childId, ops = addRootChild "stored-before-projection"
-                let! revisionBefore = projectionRevision connStr
+                let! revisionBefore = graphRevision connStr
                 let! countBefore = changeRowCount connStr
                 let! posted =
                     postBody host "Create" (EventBody.Change ops)
                 let stored = requireOk "post" posted
                 let! after = stateOf host
-                let! revision = projectionRevision connStr
+                let! revision = graphRevision connStr
                 let! countAfter = changeRowCount connStr
                 let storedId = EventId.value stored.id
                 Assert.Equal(
@@ -639,7 +630,7 @@ let ``a posted Change keeps the projection revision on the stored event id`` () 
     }
 
 [<Fact>]
-let ``a failed projection after a stored event advances the graph and the next edit writes both projections`` () =
+let ``a failed projection after the stored event advances the graph and next edit writes both`` () =
     task {
         let connStr = requireDbConnStr ()
         do! resetTestDatabase connStr
@@ -650,7 +641,7 @@ let ``a failed projection after a stored event advances the graph and the next e
                 let! initial = stateOf host
                 let fileId, opsA =
                     fileUnderNewWorkspace initial.graph "projection-one"
-                let! revisionBefore = projectionRevision connStr
+                let! revisionBefore = graphRevision connStr
                 let! posted =
                     postBody host "Create" (EventBody.Change opsA)
                 let storedFirst = requireOk "first post" posted
@@ -671,7 +662,7 @@ let ``a failed projection after a stored event advances the graph and the next e
                         | _ -> false)
                 Assert.True(fileFlagged, "file flagged for persistence")
                 Assert.Equal("projection-one", flagged.text)
-                let! revisionAfterFail = projectionRevision connStr
+                let! revisionAfterFail = graphRevision connStr
                 Assert.Equal(revisionBefore, revisionAfterFail)
                 let! storedA = nodeStored connStr fileId
                 Assert.Equal(0, storedA)
@@ -683,7 +674,7 @@ let ``a failed projection after a stored event advances the graph and the next e
                     postBody host "Create" (EventBody.Change opsB)
                 let storedSecond = requireOk "second post" second
                 let! afterSecond = stateOf host
-                let! revision = projectionRevision connStr
+                let! revision = graphRevision connStr
                 let! writes = projectionWrites connStr
                 let! nodeA = nodeStored connStr fileId
                 let! nodeB = nodeStored connStr childB
@@ -733,7 +724,7 @@ let ``a store Error before the append leaves nothing for the next edit to write`
                 postBody host "Create" (EventBody.Change opsB)
             let storedSecond = requireOk "second post" second
             let! afterSecond = stateOf host
-            let! revision = projectionRevision connStr
+            let! revision = graphRevision connStr
             let! nodeA = nodeStored connStr childA
             let! nodeB = nodeStored connStr childB
             let secondId = EventId.value storedSecond.id
@@ -786,25 +777,6 @@ let ``a file step Error after a stored event still returns Ok`` () =
             CoreMailboxApi.dispose host
     }
 
-let private dbTime (value: obj) =
-    match value with
-    | :? DateTime as time -> NodeUpdateTime.toDbPrecision time
-    | :? DateTimeOffset as time ->
-        NodeUpdateTime.toDbPrecision time.UtcDateTime
-    | other ->
-        failwith $"recorded_at came back as {other.GetType().Name}"
-
-let private recordedAt (connStr: string) (eventId: EventId) = task {
-    use conn = Database.getConnection connStr
-    do! conn.OpenAsync()
-    use command = conn.CreateCommand()
-    command.CommandText <-
-        "SELECT recorded_at FROM events WHERE event_id = @id"
-    command.Parameters.AddWithValue("id", EventId.value eventId) |> ignore
-    let! result = command.ExecuteScalarAsync()
-    return dbTime result
-}
-
 [<Fact>]
 let ``a replayed node keeps its event time`` () = task {
     let connStr = requireDbConnStr ()
@@ -826,15 +798,12 @@ let ``a replayed node keeps its event time`` () = task {
             postBody host "Create" (EventBody.Change ops)
         do! entered.Task
         let stored = requireOk "post" posting.Result
-        let! recorded = recordedAt connStr stored.id
+        let! recorded = eventRecordedAt connStr stored.id
         let replay = DbAgent.create connStr
         let replayHost = admittedHostDb replay
         try
             let! state = stateOf replayHost
-            Assert.Equal(
-                recorded,
-                NodeUpdateTime.toDbPrecision
-                    state.graph.nodes.[childId].updateTime)
+            Assert.Equal(recorded, nodeDbTime state childId)
         finally
             CoreMailboxApi.dispose replayHost
     finally

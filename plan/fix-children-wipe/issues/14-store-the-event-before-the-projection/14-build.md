@@ -26,13 +26,13 @@ The posted Change is one row. Persist notices are other rows. Those notices are 
 
 - ``a failed append leaves the projection and the graph unchanged`` in `tests/Server.Tests/PersistApplyTests.fs`
 - ``a posted Change keeps the projection revision on the stored event id`` in `tests/Server.Tests/PersistApplyTests.fs`
-- ``a failed projection after a stored event advances the graph and the next edit writes both projections`` in `tests/Server.Tests/PersistApplyTests.fs`
+- ``a failed projection after the stored event advances the graph and next edit writes both`` in `tests/Server.Tests/PersistApplyTests.fs`
 - ``a store Error before the append leaves nothing for the next edit to write`` in `tests/Server.Tests/PersistApplyTests.fs`
 - ``a file step Error after a stored event still returns Ok`` in `tests/Server.Tests/PersistApplyTests.fs`
 
 ``a posted Change keeps the projection revision on the stored event id`` counts Change rows. The count rises by one. Notice rows from the file step stay out of that count.
 
-``a failed projection after a stored event advances the graph and the next edit writes both projections`` expects Ok from the first post. The File `changedVersion` is the stored event id, and the log holds `NodeUnpersisted` for that File.
+``a failed projection after the stored event advances the graph and next edit writes both`` expects Ok from the first post. The File `changedVersion` is the stored event id, and the log holds `NodeUnpersisted` for that File.
 
 ``a file step Error after a stored event still returns Ok`` makes the Notice append return Error. The post returns Ok with the stored Change.
 
