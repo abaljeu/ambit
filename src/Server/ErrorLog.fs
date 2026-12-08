@@ -60,7 +60,7 @@ module ErrorLog =
     let appendDbConnectionFallback (dataDir: string option) (message: string) =
         appendForDataDir dataDir "DB-CONNECTION-FALLBACK" message
 
-    /// `DbAgent.startupPrelude` sweep exception, sweep Error, or failed reload.
+    /// `DbAgentLoaded.startupPrelude` sweep exception, sweep Error, or failed reload.
     let appendStartupSweepFailure (dataDir: string option) (message: string) =
         appendForDataDir dataDir "STARTUP-SWEEP-FAILURE" message
 
