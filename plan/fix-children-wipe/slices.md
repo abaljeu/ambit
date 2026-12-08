@@ -4,7 +4,7 @@ One line per ticket, in order.
 
 | # | Name | Status |
 |---|---|---|
-| 01 | [Run the event-log queries](issues/01-run-event-log-queries.md) | ready-for-human |
+| 01 | [Run the event-log queries](issues/01-run-event-log-queries.md) | done |
 | 02 | [Recover the lost children](issues/02-recover-children.md) | not needed |
 | 03 | [Guard DirectoryReconcile against a missing folder](issues/03-reconcile-missing-folder-guard.md) | pending confirmation from 01 |
 | 04 | [Guard Save on an Unparsed Node](issues/04-save-unparsed-guard.md) | coded |
