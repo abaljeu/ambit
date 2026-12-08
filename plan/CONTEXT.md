@@ -15,8 +15,7 @@ No Project folder counts as started without its map.
 
 ## Routing
 
-- You want the step elements: [[context/project-work.md]]
-- You want the stage of a Project: `plan/<slug>/project.md`
+- You want the step elements, whether a Project is finished, and its next ticket: [[context/project-work.md]]
 - You want the Roadmap: [[roadmap/]]
 
 ## Project CONTEXT.md
