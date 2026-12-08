@@ -20,6 +20,8 @@ module internal GrokBotFake =
     let private results = ref Map.empty<string, AgentStatus>
     let private cancelled = ref Set.empty<string>
     let private cancelCount = ref 0
+    let private pollCount = ref 0
+    let private seamGeneration = ref 0
     let private inFlight = ref 0
     let private gate = obj ()
     let private cancelPulse = new ManualResetEvent(false)
@@ -43,6 +45,8 @@ module internal GrokBotFake =
                 results := Map.empty
                 cancelled := Set.empty
                 cancelCount := 0
+                pollCount := 0
+                seamGeneration := !seamGeneration + 1
                 cancelPulse.Reset() |> ignore
                 true)
 
@@ -61,6 +65,7 @@ module internal GrokBotFake =
                     { !handler with
                         Stream = next
                         Events = Map.empty }
+                seamGeneration := !seamGeneration + 1
                 true)
 
     let private storeStream sessionId events =
@@ -143,6 +148,13 @@ module internal GrokBotFake =
     let internal fakeCancelCount () =
         lock gate (fun () -> !cancelCount)
 
+    let internal fakeStreamPollCount () =
+        lock gate (fun () -> !pollCount)
+
+    let private pollSleep (intervalMs: int) =
+        lock gate (fun () -> pollCount := !pollCount + 1)
+        Thread.Sleep intervalMs
+
     let internal wakeFake f (args: GrokBotWakeArgs) =
         ThreadPool.QueueUserWorkItem(fun _ ->
             withFlight (fun () ->
@@ -162,27 +174,65 @@ module internal GrokBotFake =
         Error(
             ApiError("cancelled", "Grok Bot oneshot was cancelled"))
 
-    let private pastDeadline (started: DateTime) maxWaitMs =
-        match maxWaitMs with
-        | None -> false
-        | Some max ->
-            let elapsed =
-                (DateTime.UtcNow - started).TotalMilliseconds
-            elapsed > float max
+    /// A missing MaxWaitMs still ends. Callers that pass Some keep that limit.
+    let private fakeStreamCapMs = 2000
 
-    let private waitUntil (args: GrokBotStreamArgs) tryReady =
+    let private pastDeadline (started: DateTime) maxWaitMs =
+        let limit =
+            match maxWaitMs with
+            | None -> fakeStreamCapMs
+            | Some max -> max
+        let elapsed =
+            (DateTime.UtcNow - started).TotalMilliseconds
+        elapsed > float limit
+
+    let private currentGeneration () =
+        lock gate (fun () -> !seamGeneration)
+
+    let private stillCurrent generation =
+        lock gate (fun () -> !seamGeneration = generation)
+
+    let private loopStop
+        (started: DateTime)
+        generation
+        sessionId
+        maxWaitMs
+        =
+        if not (stillCurrent generation) || isCancelled sessionId then
+            Some(cancelledRun ())
+        elif pastDeadline started maxWaitMs then
+            Some(Error AgentError.Timeout)
+        else
+            None
+
+    let private waitUntil
+        (args: GrokBotStreamArgs)
+        fromStream
+        tryReady
+        =
         let started = DateTime.UtcNow
+        let generation = currentGeneration ()
         let rec loop () =
-            if pastDeadline started args.MaxWaitMs then
-                Error AgentError.Timeout
-            elif isCancelled args.SessionId then
-                cancelledRun ()
-            else
-                match tryReady () with
-                | Some ready -> ready
+            match
+                loopStop
+                    started fromStream args.SessionId args.MaxWaitMs
+            with
+            | Some stop -> stop
+            | None ->
+                match
+                    loopStop
+                        started
+                        generation
+                        args.SessionId
+                        args.MaxWaitMs
+                with
+                | Some stop -> stop
                 | None ->
-                    Thread.Sleep args.PollIntervalMs
-                    loop ()
+                    match tryReady () with
+                    | Some ready -> ready
+                    | None ->
+                        pollSleep args.PollIntervalMs
+                        loop ()
         loop ()
 
     let private stepFakeEvent (outcome, state) fold ev =
@@ -197,8 +247,8 @@ module internal GrokBotFake =
             | AssistantText _ -> outcome
         outcome, state
 
-    let private finishFromStatus args state fold =
-        waitUntil args (fun () ->
+    let private finishFromStatus args generation state fold =
+        waitUntil args generation (fun () ->
             match tryGet args.SessionId with
             | Some(Finished result) ->
                 let state =
@@ -243,12 +293,14 @@ module internal GrokBotFake =
         (fold: StreamFold<'a>)
         =
         let started = DateTime.UtcNow
+        let generation = currentGeneration ()
         let rec loop index outcome state =
-            if pastDeadline started args.MaxWaitMs then
-                Error AgentError.Timeout
-            elif isCancelled args.SessionId then
-                cancelledRun ()
-            else
+            match
+                loopStop
+                    started generation args.SessionId args.MaxWaitMs
+            with
+            | Some stop -> stop
+            | None ->
                 match eventAt args.SessionId index with
                 | Some(Choice1Of2 err) -> err
                 | Some(Choice2Of2 ev) ->
@@ -267,11 +319,11 @@ module internal GrokBotFake =
                         | Some true ->
                             loop index outcome state
                         | Some false ->
-                            finishFromStatus args state fold
+                            finishFromStatus args generation state fold
                         | None ->
-                            Thread.Sleep args.PollIntervalMs
+                            pollSleep args.PollIntervalMs
                             loop index outcome state
                     | _ ->
-                        Thread.Sleep args.PollIntervalMs
+                        pollSleep args.PollIntervalMs
                         loop index outcome state
         loop 0 None fold.Seed
