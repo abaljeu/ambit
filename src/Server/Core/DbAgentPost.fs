@@ -46,8 +46,9 @@ module internal DbAgentPost =
                     let applied = Ev.withOps event appliedOps
                     let nextState =
                         Database.stampPosted
-                            loaded.connectionString
-                            loaded.eventStamp
+                            (Database.eventStampHold
+                                loaded.connectionString
+                                loaded.eventStamp)
                             event
                             appliedOps
                             { s' with eventId = event.id }
@@ -279,7 +280,10 @@ module internal DbAgentPost =
     let private writePersistedEvent (loaded: LoadedPersist) (persisted: Ev) =
         try
             Database.appendStampedEvent
-                loaded.connectionString loaded.eventStamp persisted
+                (Database.eventStampHold
+                    loaded.connectionString
+                    loaded.eventStamp)
+                persisted
             rememberPersistedEvent loaded persisted
             Ok ()
         with ex ->
