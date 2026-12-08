@@ -1,6 +1,6 @@
 # 17 — Saving a member file marks its Directory Unparsed
 
-**Status:** build
+**Status:** review
 **Type:** coding
 **Blocked by:** None — can start immediately
 
@@ -32,11 +32,11 @@ The build confirms that no `Notice.NodeUnparsed` is posted for a node a persist 
 
 Make the persist operation follow the rules above.
 
-1. [ ] **Parent parse status stays put** — A persist of a member File leaves its containing Directory's parse status unchanged. Parsed stays Parsed. Unparsed stays Unparsed.
-2. [ ] **Notices stay on core** — Any Notice still goes through core. Only core issues Notices.
-3. [ ] **Client marker unchanged** — Do not change [Children indicator](../../../../src/Shared/ViewModelChildrenIndicator.fs) or the slashed-circle test named above.
-4. [ ] **Out of scope** — Do not add a rule that a Directory whose members are listed is marked Parsed. That is not this ticket.
-5. [ ] **Test** — A persist of a member File, existing or new, leaves the containing Directory's parse status unchanged. The client indicator tests still pass.
+1. [x] **Parent parse status stays put** — A persist of a member File leaves its containing Directory's parse status unchanged. Parsed stays Parsed. Unparsed stays Unparsed.
+2. [x] **Notices stay on core** — Any Notice still goes through core. Only core issues Notices.
+3. [x] **Client marker unchanged** — Do not change [Children indicator](../../../../src/Shared/ViewModelChildrenIndicator.fs) or the slashed-circle test named above.
+4. [x] **Out of scope** — Do not add a rule that a Directory whose members are listed is marked Parsed. That is not this ticket.
+5. [x] **Test** — A persist of a member File, existing or new, leaves the containing Directory's parse status unchanged. The client indicator tests still pass.
 
 ## See also
 

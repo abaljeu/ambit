@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: A continuous Server parse thread turns file-shaped disk into Graph, takes priority from Browser wants, and emits Changes. A continuous persist thread turns Graph into disk. Both add Notice through the mailbox private function. The core loop sets the axes.
-Updated: 2026-12-03
+Updated: 2026-12-08
 Started: 2026-09-28
 Actual: 10h 25m
 
@@ -43,3 +43,4 @@ Actual: 10h 25m
 - 2026-10-15 — [16 — One document state](issues/16-one-document-state.md) is `cancelled`. The one-record DocumentState shape is not the plan. The parse fact stays the parse axis. The missing server file is the File Node bool `noServerFile` on [core-refinement architecture](../core-refinement/arch.md). Stage stays build.
 - 2026-12-03 — [17 — Saving a member file marks its Directory Unparsed](issues/17-saving-a-member-file-marks-its-directory-unparsed/17-saving-a-member-file-marks-its-directory-unparsed-ticket.md) is `build`. A Save of a member file must not change its containing Directory Node's parse status. Parse status changes only through an explicit parse or Load of that Directory. Residency and parse status are distinct fields. Context: [131 — Reconcile parent drops its SetDocumentState](../core-refinement/issues/131-reconcile-parent-drops-setdocumentstate.md). Stage stays build.
 - 2026-12-08 — [18 — A Save's pull marks received files Unparsed](issues/18-a-saves-pull-marks-received-files-unparsed/18-a-saves-pull-marks-received-files-unparsed-ticket.md) is `build`. The pull portion of a Save marks each received file Unparsed, and marks the containing Directory Node Unparsed for an added or removed file. Ticket 17 covers the persist portion. Stage stays build.
+- 2026-12-08 — [17 — Saving a member file marks its Directory Unparsed](issues/17-saving-a-member-file-marks-its-directory-unparsed/17-saving-a-member-file-marks-its-directory-unparsed-ticket.md) is `review`. Persist of a member file, existing or new, leaves the containing Directory's parse status and residency unchanged. The persist path posts no `Notice.NodeUnparsed`. Stage stays build.
