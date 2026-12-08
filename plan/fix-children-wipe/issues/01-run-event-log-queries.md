@@ -22,6 +22,6 @@ Alan runs the queries in [[evidence/event-log-queries.sql]] (Q0–Q18, every sta
 
 ## Result
 
-Alan ran the queries twice. [[../evidence/results/README.md]] maps both result files to their queries. The 2026-11-24 run covers Q0–Q18. The 2026-12-08 rerun stops after Q10: Q11 reads an unset `psql` variable, which would abort the rest (likely, not confirmed), so Q14–Q18 have not run against events 27785 to 29375.
+Alan ran the queries twice. [[../evidence/results/README.md]] maps both result files to their queries. The 2026-11-24 run covers Q0–Q18. The complete 2026-12-08 rerun also covers Q0–Q18, after Alan set `\set issue07` first. It replaced an earlier 2026-12-08 capture that stopped after Q10.
 
-[[../project.md]] "Candidate causes, ranked" and "Affected nodes" now carry the verdicts, and [[../evidence/investigation-report.md]] section 9 holds the evidence. In short: Save on an Unparsed Node is confirmed and is the only real loss; Run is ruled out; reconcile and Upload stubs are not seen in the log.
+[[../project.md]] "Candidate causes, ranked" and "Affected nodes" carry the verdicts, and [[../evidence/investigation-report.md]] section 9 holds the evidence. In short: Save on an Unparsed Node is confirmed and is the only proven loss; Run is ruled out; Upload stubs are not seen. One Directory, `bentley` in life, is Parsed and empty in the rerun, and no result set shows the event that emptied it. Rank 1, reconcile against a missing folder, fits it best.

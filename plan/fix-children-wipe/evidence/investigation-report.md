@@ -122,14 +122,14 @@ How the reconcile path looks instead (Q14/Q15):
 
 ## 9. Ranking (checked against the query results)
 
-Sources: [[results/results.txt]] (run 2026-11-24, Q0–Q18, log to event 27784) and [[results/results-2026-12-08.txt]] (rerun, Q0–Q10 only, log to event 29375). [[results/README.md]] maps each result set to its query. Ranks keep their numbers because tickets 03 and 05 cite them. The Verdict column is the new part.
+Sources: [[results/results.txt]] (run 2026-11-24, Q0–Q18, log to event 27784) and [[results/results-2026-12-08.txt]] (complete rerun, Q0–Q18, log to event 29375). [[results/README.md]] maps each result set to its query. Ranks keep their numbers because tickets 03 and 05 cite them. The Verdict column is the new part.
 
 | Rank | Path | Verdict | Evidence |
 |---|---|---|---|
-| 1 | Load → reconcile against a missing or case-mismatched folder (section 2) | Not seen in the log. The code path stays, so [03 — Guard DirectoryReconcile against a missing folder](../issues/03-reconcile-missing-folder-guard.md) is hardening | Q14, Q9, Q17, Q3, Q16 |
+| 1 | Load → reconcile against a missing or case-mismatched folder (section 2) | Not proven. One Directory, `bentley`, fits this path and no other candidate (see "`bentley`" below), but no result set shows the event that emptied it | Q14, Q9, Q17, Q3, Q16, Q13 |
 | 2 | Run on the affected node itself | Ruled out | Q18, Q7, Q8 |
 | 3 | Save on an Unparsed focus | Confirmed. It is the only real loss | Q8, Q16, Q6 |
-| 4 | Upload stubs created Parsed | Not seen in W1 and W2. One open lead (see "Open" below) | Q10, Q5, Q6 |
+| 4 | Upload stubs created Parsed | Not seen. None of the created nodes in Q10 or Q13 is a Directory stub with command Load | Q10, Q5, Q6, Q13 |
 | 5 | Chunked partial apply | Failures seen, no list emptied | Q8 |
 | 6 | Run hitting a node other than its focus | Ruled out | Q18 |
 
@@ -143,13 +143,14 @@ The log holds events 21595 (2026-10-02 09:18 EDT) to 27784 (2026-11-22 11:57 EST
 - **No reconcile removed a Workspace, Directory, or File child.** Q14 lists every removal from a Workspace, the Workspaces node, TRASH, and the issue 07 parent: 14 events, all authority Browser (Indent, Outdent, Delete, and one Undo). None is authority Parse. Q17 lists every child removed from a Workspace: 12 events, all Browser. Each removed child is an unnamed Normal node, and one of them no longer exists.
 - **One Parse change shrank a list in W1 and W2.** Q9 event 26225 took a node with an empty name from 9 children to 0 and moved those 9 to TRASH. It is the re-parse of life `AGENTS.md` (nodeParsing event 26224, nodeParsed event 26226). A File or Directory is never nameless, so this is an outline edit inside a file, not a folder listing. The other 14 Parse changes that start from a non-empty list only grow it.
 - **TRASH holds no reconcile-trashed Directory from W1 or W2.** Q3 shows 200 of 601 entries (626 in the rerun). Four are not Normal nodes: `adam-castle-wetech.md`, `skills`, `prompts`, and `logs`. They are dated July to September 2026, and each kept its children.
-- **No Directory or Workspace is a "filled circle" hit.** Q16 returns five hit nodes. All five are Files: issue 07, three `.gitkeep` files, and `novatek.md`.
+- **In the complete rerun, one Directory is a "filled circle" hit.** Q16 returns six hit nodes: five Files (issue 07, three `.gitkeep` files, and `novatek.md`) and the Directory `bentley` (see "`bentley`" below). The 2026-11-24 run listed only the five Files.
 - **Q15 proves nothing.** It pairs each removal with any Load, startActor, or actorOrder within 50 events before it, whatever node that order named. Every Q14 removal is a Browser edit regardless of its pairing.
-- **The Nov 15 and Nov 22 `church` rows are unexplained.** Q15 lists two removals from the directory `church` (events 25139 and 27695). Q14 does not watch that parent, and Q18 does not list either event, so neither is an actor post or a Delete, Exec, or Run command. The results do not name the command.
+- **The `church` removals are Browser Indents.** Q15 lists four removals from the directory `church` (`c657ea2e`): events 25139, 27695, 27827, and 29206. For the last three, Q13 shows the event itself is a Browser change, command Indent. An Indent moves a child under its sibling, so the parent's direct list gets shorter without the child being lost. Q13 starts on Nov 19, so event 25139 (Nov 15) has no row there. Q18 does not list 25139, so it is not an Actor post or a Delete, Exec, or Run command. Event 25139 is unexplained by the results.
+- **The Q15 `bentley` rows are a different node.** Q15 lists two removals from a node named `bentley` (`b6a15248`), events 28093 and 28174. Q13 shows both are Browser Indents. That node is not the Directory `bentley` (`7552d913`) under `companies`.
 
 ### Rank 2 and rank 6: Run — ruled out
 
-- Q18 lists 24 removals. All are authority Browser and command Delete. None has an Actor authority, and `removed_orphaned` is 0 in all 24. `removed_in_trash` is 1 in 21 of them and 0 in the three from Nov 5.
+- Q18 lists 47 removals in the complete rerun (24 in the 2026-11-24 run). All 47 are authority Browser and command Delete. None has an Actor authority, and `removed_orphaned` is 0 in all 47. The 23 new rows are all on Normal outline nodes, and each removes 1 or 2 children.
 - Only those three Nov 5 rows (events 25061, 25066, and 25067: two Deletes and an Undo) have a startActor within 200 events before them. Its start focus is ROOT, and `target_is_start_focus` is false. They are not a Run.
 - Q13 shows an `ai` actor start in W2 (event 27406, 16:40:51 EST). No Q18 row follows it.
 - Q8 shows 80 Actor change orders in W1 and W2. None removed a child, because Q18 would list it.
@@ -169,15 +170,28 @@ Q8 events 27360 to 27364 on issue 07 (`60b56102-56a8-4fda-9da1-21f345235e3c`), 2
 
 Two Loads failed with "change processing timed out". On life (Nov 20), Q8 events 26212 to 26216 are five parseFailed notices at 09:58:45 EST, then an actorStopped with result failed (event 26217). On ambit (Nov 21), the `github-load` started at 13:36:03 EST ends in an actorStopped with result failed at 13:45:13 (event 26929), with no Parse change at all. No result set names the five life nodes, so their state now is unknown. No list was emptied.
 
-### Rerun on 2026-12-08 (Q0–Q10)
+### Complete rerun on 2026-12-08 (Q0–Q18)
 
 - Q0 and Q2: revision 29363. LAPS has 15 children (14 before), ambit 32 (31), life 23 (20). No Workspace was emptied.
-- Q3: TRASH grew from 601 to 626. The 25 new entries are all unnamed Normal nodes with 0 to 2 children, dated Nov 30 to Dec 7.
+- Q3: TRASH grew from 601 to 626. The 25 new entries are all unnamed Normal nodes with 0 to 2 children, dated Nov 30 to Dec 7. The Directory `bentley` is not among the newest 200.
 - Q5: the directory `positioning` is now Unparsed with 31 children. It was Parsed with 30.
-- Q6: 9 nodes against 8. The new one is `bentley`, a Directory under `companies`, last updated 2026-10-12 17:29:59 EDT. It is now Parsed with no children, and the first run did not list it.
+- Q6 and Q16: the Directory `bentley` (`7552d913`, under `companies` in life) is Parsed with no children. The 2026-11-24 run did not list it.
+- Q11: 10 rows for issue 07. It shows the same sequence as Q8 (events 27360 to 27364), then a Parse change at event 27374 that holds only SetUpdateTime, so it changed no content.
+- Q14: 14 rows, the same as 2026-11-24. No removal from a Workspace, the Workspaces node, TRASH, or the issue 07 parent after event 27391.
+- Q15: 18 rows, 4 new. They are the `church` and `bentley` rows covered under rank 1.
+- Q17: 12 rows. The only change is where one LAPS child now sits (event 25286), and that child is a Normal node.
+- Q18: 47 rows, all Browser Delete, none orphaned.
+
+### `bentley`
+
+- **What is known.** `bentley` (`7552d913`) is a Directory under `companies` (`b1fa59d6`) in life. Its row was last updated 2026-10-12 17:29:59 EDT. It is Parsed with no children on 2026-12-08, and Q16 pairs it with 30 sibling Directories that still have children.
+- **It was not Parsed and empty on 2026-11-24.** Q6 lists every Parsed Directory, File, or Workspace with no children. `bentley` is not in the 2026-11-24 Q6, so on that date it had children, or it was Unparsed.
+- **Two Browser Loads of it left no Parse change.** Q13 shows Browser Load orders on `7552d913` at events 27895 and 27896 (Dec 1, 10:57:32 and 10:58:12 EST). No Parse change follows them before the next event, 27972. Other Loads on Dec 1 are followed within a second by a Parse change, such as event 27973 then 27976. The log records no Parse change after these two Loads, so they did not write a child list for `bentley`.
+- **Its last event is a git Load of life.** Q16 gives `bentley`'s last event as 28648 (Dec 3, 10:32:50 EST). Event 28648 is a Parse change with authority Actor, 23 seconds after a `github-load` start on life (event 28647). It creates the Directory `tessonics` and holds a Replace on `companies`. The payload is cut at 400 characters, so the result set does not show whether `bentley` left the `companies` list. Q6 shows it still under `companies`.
+- **Verdict.** No result set shows a Replace that removed `bentley`'s children. Q15, which lists a shortening Replace on any Directory, has no row for `7552d913`. Of the candidates, rank 1 fits best: a reconcile after a git Load, with an empty folder listing. Ranks 2 and 6 (Run) are ruled out by Q18 and Q7. Rank 4 (Upload stub) does not fit an existing Directory whose row dates from Oct 12. Rank 3 is a Save on a File focus.
+- **What would settle it.** A per-node history for `7552d913`, like Q11 for issue 07, would show the event that emptied it. None of Q0–Q18 is a per-node history for `bentley`.
 
 ### Open
 
-- **`bentley` is a possible rank 4 or rank 1 case.** Q6 shows it Parsed and empty now, but no result set shows what made it so. Q11 through Q18 have not run against events 27785 to 29375.
-- **Q11 needs `\set issue07 '60b56102-56a8-4fda-9da1-21f345235e3c'` before it runs**, or it stops the rest of the run.
+- **Event 25139 on `church`.** See rank 1.
 - **Q6 also lists** ambit `AGENTS.md` (last updated Sep 27), `x` (a Workspace, empty since 2026-08-10), and five files last updated Jul 25: `2026-05-19.md`, three `.gitkeep` files, and `novatek.md`. None changed in W1 or W2. Only the disk can say whether those files are empty.
