@@ -16,7 +16,7 @@ Alan's decision on the two Save cases:
 
 - **Update to an existing file** — The Directory does not change, so the Save has no reason to mark it Unparsed.
 - **New file** — Saving a new file is a persist operation, and it changes the Directory. Persist operations still do not mark anything Unparsed.
-- **General rule** — Persist operations do not mark anything Unparsed. A file that a Save's pull receives from the remote is not a persist operation, and it is still marked Unparsed under [Parse thread architecture](../../arch.md) story path 18 item 5. Only an explicit parse or Load of the Directory changes its parse status.
+- **General rule** — Persist operations do not mark anything Unparsed. Files that arrive from the remote are still marked Unparsed by the pull, under [Parse thread architecture](../../arch.md) story path 18 items 5 and 6.
 - **Pulled-file mark** — The Save path is a persist operation, so it is exempt from the containing-Directory mark in [Parse thread architecture](../../arch.md) story path 18 item 6. That mark stays for a git Load pull.
 
 That a Load of the Directory did not clear the marker is consistent with Unparsed already being stored. Load marks its subject Unparsed at the entry point ([15 — Load marks its subject Unparsed at the entry point](../15-load-marks-its-subject-unparsed-at-the-entry-point.md)), so a Load does not by itself restore Parsed. [131 — Reconcile parent drops its SetDocumentState](../../../core-refinement/issues/131-reconcile-parent-drops-setdocumentstate.md) is context: after stubs attach, a container Directory that was marked Unparsed is left without `Notice.NodeParsed`.
