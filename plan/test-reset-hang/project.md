@@ -1,6 +1,6 @@
 # Test reset hang
 
-Stage: doc
+Stage: build
 Summary: The Server test suite sometimes hangs in the reset between tests, with `AgentRunnerFake.waitFakeStream` on the stack. Find the cause, make the reset unable to wait forever, and add a test that would have caught it.
 Updated: 2026-12-08
 
@@ -9,7 +9,10 @@ Updated: 2026-12-08
 - 2026-12-08 — Opened with [01 — The reset between Server tests can hang](issues/01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md), Status `build`.
 - 2026-12-08 — 01 — The reset between Server tests can hang, Status `review`. The build recorded the cause. The full suite item stays open.
 - 2026-12-08 — 01 — The reset between Server tests can hang, Status `doc`. Alan decided the timeout message names the wait. The reset returns that failure as a Result.
+- 2026-12-08 — Added [02 — The Grok Bot fake can poll forever after a reset](issues/02-grok-bot-fake-can-poll-forever-after-a-reset/02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md), Status `build`. The Grok Bot fake has the same cleared-fake polling flaw that 01 fixed in the agent runner fake.
 
 ## Tickets
 
 - [01 — The reset between Server tests can hang](issues/01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md) Status `doc`.
+- [02 — The Grok Bot fake can poll forever after a reset](issues/02-grok-bot-fake-can-poll-forever-after-a-reset/02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md) Status `build`.
+
