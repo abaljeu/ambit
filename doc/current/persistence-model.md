@@ -6,6 +6,7 @@ See Also:
 
 - [Multi-client sync](sync-mvp.md)
 - [Db agent](db-agents.md)
+- [Mailbox](mailbox.md) — post reply and the later turn
 - [Parse and persist](parse-persist.md) — persist thread and Core file access
 - [Error log](error-log.md)
 
@@ -43,7 +44,7 @@ The database is the permanent store of graph and event info.
 
 ### PostgreSQL schema
 
-[x] Event row: one row in `events` is one stored Event. `event_id` is the event id. `submission_id` is unique. `payload` is the Event JSON. [Database](src/Server/Database.fs) `appendEvent`.
+[x] Event row: one row in `events` is one stored Event. `event_id` is the event id. `submission_id` is unique. `payload` is the Event JSON. [Database](src/Server/Database.fs) `appendStampedEvent`.
 
 ```sql
 CREATE TABLE events (
@@ -56,6 +57,15 @@ CREATE TABLE events (
 CREATE UNIQUE INDEX idx_events_submission_id
     ON events (submission_id);
 ```
+
+[x] `recorded_at`: [append-event.sql](src/Server/Sql/append-event.sql) stores the time `Database.stampPosted` chose for that submission.
+[x] Database `updateTime`: `Database.stampPosted` stamps each touched node with that time. [Db agent loaded](src/Server/Core/DbAgentLoaded.fs) `loadReconciled` calls `Database.stampReplayed`, and a replay uses that time.
+[x] File `updateTime`: an empty connection string leaves `Database.stampPosted` unset, and apply keeps the current time.
+[x] Readers return `recorded_at`:
+
+- [events-all.sql](src/Server/Sql/events-all.sql)
+- [events-after.sql](src/Server/Sql/events-after.sql)
+- [event-by-submission.sql](src/Server/Sql/event-by-submission.sql)
 
 [x] `Database.getEventsAfter` returns every `events` row with `event_id` greater than the argument, in ascending `event_id` order.
 [x] Checkpoint: a loaded projection uses `graph.revision` as its event id. `DbAgentHistory.reconcileStartup` in [Db agent history](src/Server/Core/DbAgentHistory.fs) reads rows after that id. `Database.getMaxEventId` supplies `nextId`.
@@ -89,11 +99,14 @@ CREATE TABLE nodes (
     text            TEXT        NOT NULL,
     name            TEXT        NULL,
     kind            TEXT        NOT NULL DEFAULT 'normal',
-    css_classes     JSONB       NOT NULL
+    css_classes     JSONB       NOT NULL,
+    update_time     TIMESTAMPTZ NOT NULL
 );
 ```
 
 [x] `css_classes`: the same ordered list as `CssClasses`. An example value is the JSON `["amb-row-owned"]`.
+
+[x] `update_time`: `TIMESTAMPTZ`, `Node.updateTime`.
 
 [x] node_children row: each row is one `Model.ChildNode` in the `children` list of `parent_id`, in list order. `child_id` is `ChildNode.id`. `ownership` maps `ChildNode.ref`: `'owner'` is `Owner`, and `'ref'` is `Ref`.
 
@@ -115,7 +128,9 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Correlated files: a directory tree under `DataDir` holds persisted artifacts that map to graph nodes. Those nodes are workspace, directory, and file document roots.
 
-[x] Database first: each accepted change commits to the database first. The server then writes or updates the correlated on-disk artifacts for the affected documents. After each accepted change, the server updates the database projection and auto-persists those artifacts under `DataDir` for the affected document roots. [Workspace file persistence](doc/roadmap/workspace-file-persistence.md).
+[x] Event before projection: `Database.appendStampedEvent` commits the `events` row on its own connection. [Db agent post](src/Server/Core/DbAgentPost.fs) `publishStoredChange` assigns the live graph after that commit returns Ok. A store Error returns from `DbAgentPost.storeThenPublish` before that assignment. The live graph and the committed projection stay at the pre-post values.
+
+[x] Pending projection: a failed projection write keeps that `PendingProjection`. The next edit writes that pending projection first. A later failure keeps it pending. `DbAgentPost.writeQueuedProjection`.
 
 [x] Post-receive stubs: after a successful Git receive, the server may inspect added paths and submit ordinary graph Changes that create missing Directory and File stubs. It does not parse file contents. The accepted graph Change stays authoritative. [Lazy load](doc/roadmap/lazy-load.md).
 
@@ -137,7 +152,7 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Touched rows: the planner derives distinct touched node ids and replaced parent ids from the accepted, persistence-enriched changes. It then reads the complete final node rows and ordered child rows from the applied graph.
 
-[x] Projection transaction: the transaction upserts only those nodes. It deletes and reinserts children only for replaced parents. It advances the singleton revision in the same transaction as the appended change log.
+[x] Projection transaction: the transaction upserts only those nodes. It deletes and reinserts children only for replaced parents. It advances the singleton `revision` in that transaction.
 
 [x] No-op writes: duplicate and unchanged submissions issue no projection writes.
 

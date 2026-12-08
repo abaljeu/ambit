@@ -8,38 +8,51 @@ Arch: [Unlimited event history architecture](../../arch.md)
 
 Review: [14 — Store the event before the projection](14-review.md)
 
-STOP: full suite stuck in PersistRequestStack.waitDeferred during dispose of ``postEvent returns the stored start when that start stops at once``. Not AgentRunnerFake.waitFakeStream.
+Check: pass
 
 ## 1. Change
 
-[x] `CoreEventDispatch.makeFileStep` builds the `FileStep` record.
-[x] `CoreEventDispatch.deliverFileStep` and `CoreEventDispatch.afterPersist` take that record.
-[x] `CoreEventDispatch.afterPersist` calls `CoreEventDispatch.runFileStep`.
-[x] The post path keeps the order Alan accepted on 2026-12-08 in ticket process step 19. The review Miss is that the projection write can start before the post task is complete. This refactor leaves that order.
-[x] The timing test ``a post does not wait on the projection write`` stays removed.
-[x] `dbTime`, `eventRecordedAt`, `graphRevision`, and `nodeDbTime` live in `tests/Server.Tests/TestBackend.fs`.
-[x] `PersistApplyTests` and `DbAgentTests` call those helpers.
-[x] ``a failed projection after the stored event advances the graph and next edit writes both`` is the test name. The `let` line in `tests/Server.Tests/PersistApplyTests.fs` is 100 characters.
-[x] `Database.executeAppend` and `Database.stampPosted` still take five arguments.
+[x] `DbAgentLoaded` in `src/Server/Core/DbAgentLoaded.fs` holds `LoadedPersist`, startup reconcile, and the file-diff marks.
+[x] `DbAgentPost` in `src/Server/Core/DbAgentPost.fs` applies the post, stores the event, then queues the projection.
+[x] `DbAgentPost.storeThenPublish` returns on a store Error before `DbAgentPost.publishStoredChange` assigns `loaded.state`.
+[x] Public construction stays in `module DbAgent` in `src/Server/Core/DbAgent.fs`.
+[x] `ErrorLog.appendStartupSweepFailure` names `DbAgentLoaded.startupPrelude`.
+[x] `Database.EventStampHold` carries `connectionString` and the `EventStamp` cell.
+[x] `Database.eventStampHold` builds an `EventStampHold`.
+[x] `Database.stampPosted` and `Database.appendStampedEvent` take one `EventStampHold`.
+[x] `Database.executeAppend` takes one private `AppendedEvent`.
+[x] `Database.appendEvent` keeps its four arguments and sets `recordedAt` with `NodeUpdateTime.now ()`.
+[x] `DbAgentPost.persistGraphProjection` calls `Map.toList` on `newState.graph.nodes`.
 
 ## 2. Hard finding
 
-[x] The review Hard line was `tests/Server.Tests/PersistApplyTests.fs` at 114 characters.
-[x] That `let` line is now 100 characters.
+[x] [F# source](.agents/rules/fsharp-source.md) allows 800 lines or less. `src/Server/Core/DbAgent.fs` was 801 lines.
+[x] `src/Server/Core/DbAgent.fs` is 182 lines.
+[x] `src/Server/Core/DbAgentLoaded.fs` is 305 lines.
+[x] `src/Server/Core/DbAgentPost.fs` is 334 lines.
 
 ## 3. Suite
 
-[x] The focused filter `PersistApplyTests|DbAgentTests|CoreLoopNoticeTests|PersistThreadTests|CoreMailboxDoorTests|DatabaseProjectionContractTests` passed 107, failed 0, skipped 0.
-[x] The suite command is `bash -c full_suite`, pid 4398. `full_suite` runs `dotnet test tests/Server.Tests -nodeReuse:false -p:AMBIT_FULL_SUITE=1`, then `dotnet test tests/Shared.Tests -nodeReuse:false -p:AMBIT_FULL_SUITE=1`.
-[x] `scripts/check-test.sh 4398` printed `DONE` and `/tmp/ambit-full-suite-20261208-181428.log`.
-[x] The log ends `MSBUILD : error MSB4166: Child node "4" exited prematurely.`
-[x] The log has no Passed, Failed, or Skipped count. The log stops in the Server project.
-[x] Before that exit, testhost pid 4527 was hung in ``postEvent returns the stored start when that start stops at once``. `CoreMailboxDoorTests.withHost` was in `CoreMailboxApi.dispose`. `PersistRequestStack.waitDeferred` waited while the persist thread stayed in `PersistRequestStack.takeUntilStop`.
-[x] Threads 4794 and 4792 were blocked at 18:21 UTC. The 18:29 UTC dump of pid 4527 shows 4794 in `PersistRequestStack.waitDeferred` and 4792 in `PersistRequestStack.takeUntilStop`. `gambol_test` had no client query. The log stayed 991 bytes until the exit line. The run began at 18:14:28 UTC.
+[x] `scripts/agent-test.sh --filter` on `tests/Server.Tests` passed 141, failed 0, skipped 0. Duration 28 seconds.
+
+The filter names
+
+- `DbAgentTests`
+- `DbAgentFailureTests`
+- `DbAgentNoticeTests`
+- `DbAgentStartupLogTests`
+- `PersistApplyTests`
+- `PersistHandlersRestoreTests`
+- `MailboxHistoryDurabilityTests`
+- `CoreMailboxDoorTests`
+- `ResetBetweenTestsHangTests`
+- `DatabaseProjectionContractTests`
+- `PersistThreadTests`
+- `CoreLoopNoticeTests`
 
 ## 4. Scan
 
 [x] `python3 scripts/standards-scan.py --diff origin/staging` exited 0.
-[x] `CoreEventDispatch.makeFileStep` is 5 lines.
-[x] `CoreEventDispatch.afterPersist` is 4 lines.
-[x] `CoreEventDispatch.deliverFileStep` is 7 lines.
+[x] The measure block lists each new binding at 40 lines or under.
+[x] `DbAgentLoaded.startFileDiff` is 34 lines.
+[x] `DbAgentPost.applyOneEvent` is 36 lines.

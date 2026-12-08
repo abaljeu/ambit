@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: In the live store, Nodes lost their owned child lists in three kinds of Workspace (graph-only, git-backed, desktop-mapped). Only some Nodes were hit. The UI showed each one as a filled circle: Parsed with an empty child list. [[evidence/investigation-report.md]] ranks the candidate causes; [[evidence/event-log-queries.sql]] (Q0–Q18) confirms which one actually fired.
-Updated: 2026-12-07
+Updated: 2026-12-08
 Started: 2026-11-23
 
 ## Goal
