@@ -8,7 +8,7 @@ Arch: [Unlimited event history architecture](../../arch.md)
 
 Review: [14 — Store the event before the projection](14-review.md)
 
-Check: fail: Server pid 4398 ended with MSBUILD MSB4166 and the log has no Passed, Failed, or Skipped count. The testhost hung in ``postEvent returns the stored start when that start stops at once``.
+STOP: full suite stuck in PersistRequestStack.waitDeferred during dispose of ``postEvent returns the stored start when that start stops at once``. Not AgentRunnerFake.waitFakeStream.
 
 ## 1. Change
 
