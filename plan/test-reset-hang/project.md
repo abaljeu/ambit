@@ -19,9 +19,10 @@ Updated: 2026-12-08
 - 2026-12-08 — 03 — Our cancel stops the live Cursor stream, Status `review`. A cancelled run token ends a silent live Cursor stream with `Error "cancelled"`. The project stays open. Stage stays `refactor`.
 - 2026-12-08 — 03 — Our cancel stops the live Cursor stream, Status `refactor`. The review found no spec miss. `CursorHttp.deadlineSource` links the run token with the deadline. The `serviceBaseUrl` ref stays for the refactor step.
 - 2026-12-08 — 03 — Our cancel stops the live Cursor stream, Status `doc`. `StreamArgs.ServiceBaseUrl` holds the service address. `None` selects `https://api.cursor.com/v1`. The linked source is `cancelAndDeadlineSource`. The project stays open. Stage is `doc`.
+- 2026-12-08 — 03 — Our cancel stops the live Cursor stream, Status `done`. The document step records `StreamArgs.CancelToken`, `StreamArgs.ServiceBaseUrl` (`None` selects `https://api.cursor.com/v1`), `CursorHttp.cancelAndDeadlineSource`, and `Error "cancelled"` before `Error "timeout"`. Alan has not tried the program.
 
 ## Tickets
 
 - [01 — The reset between Server tests can hang](issues/01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md) Status `done`.
 - [02 — The Grok Bot fake can poll forever after a reset](issues/02-grok-bot-fake-can-poll-forever-after-a-reset/02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md) Status `done`.
-- [03 — Our cancel stops the live Cursor stream](issues/03-our-cancel-stops-the-live-cursor-stream/03-our-cancel-stops-the-live-cursor-stream-ticket.md) Status `doc`.
+- [03 — Our cancel stops the live Cursor stream](issues/03-our-cancel-stops-the-live-cursor-stream/03-our-cancel-stops-the-live-cursor-stream-ticket.md) Status `done`.

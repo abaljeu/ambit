@@ -1,6 +1,6 @@
 # 03 — Our cancel stops the live Cursor stream
 
-**Status:** doc
+**Status:** done
 **Type:** bug-fixing
 **Blocked by:** None — can start immediately
 
