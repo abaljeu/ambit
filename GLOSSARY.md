@@ -165,6 +165,10 @@ _Avoid_: web API, REST, `/ambit` (those are HTTP Adapters that may call Core API
 The name of one Agent.
 _Avoid_: Cursor Cloud Agents (as this name), AI Agent (as this name)
 
+**cursor**:
+The on-screen visual marker that the person sees and moves. A display thing, not a data concept. Lowercase **cursor** is this marker; capitalized **Cursor** is the Agent.
+_Avoid_: cursor (for a position in the event sequence; say event pointer)
+
 **Directory File**:
 The `.amb` document that belongs to a Directory Node or Workspace Node (root `.amb` or `DirName/.amb`). It is that node's document artifact, not a File Node child. The `.amb` format can hold a total graph. The program does not use it for the whole graph. Cold bootstrap that reads only Directory Files leaves other File Nodes Unparsed until Parse.
 _Avoid_: Marker (for this concept), marker file, directory marker, amb marker, marker-only load (prefer Directory-File-only / Directory File cold load)
@@ -200,6 +204,10 @@ _Avoid_: Action (when lifecycle Events are included), audit record, Change (for 
 **event id**:
 The unique ordered position of an Event in EventLog. The one serial type (`EventId`). Field, JSON key, and Core door follow this term (`eventId`, `getEventId`).
 _Avoid_: Revision, EventPosition, version, change id, Change.id, getRevision
+
+**event pointer**:
+The internal position in the event sequence that marks the current Event. It is held as an **event id**. Undo and rollback use it, and so do Poll, Load, and catch-up. Every Poll, Load, and catch-up position comes from the GraphAtEvent's event id or a later one.
+_Avoid_: cursor (for this position), poll cursor, load cursor
 
 **EventLog**:
 The server's Event sequence. Same type on client and server.
