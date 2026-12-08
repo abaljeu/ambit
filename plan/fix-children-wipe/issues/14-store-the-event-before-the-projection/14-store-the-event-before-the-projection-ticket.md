@@ -1,5 +1,5 @@
 # 14 — Store the event before the projection
-**Status**: coded
+**Status**: refactor
 One job: The Server writes each event to the log before it commits the projection. A failed append leaves the projection and the graph unchanged. Alan's write-order rule, Decision 13 in [Fix children wipe](../../project.md), is the reason.
 
 Type: bug-fixing
