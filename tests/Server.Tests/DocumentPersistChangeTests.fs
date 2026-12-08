@@ -305,3 +305,60 @@ let ``validatePathMoves refuses rename of non-allowlisted SYSTEM file`` () =
             "system directory write refused",
             msg,
             StringComparison.OrdinalIgnoreCase)
+
+let private withParse (graph: Graph) (id: NodeId) (state: ParseState) =
+    Graph.setParseState id state graph |> requireOk "parse"
+
+let private childIds (graph: Graph) (id: NodeId) =
+    Graph.children graph id |> List.map (fun child -> child.id)
+
+let private assertDirectoryUnchanged
+    (before: Graph)
+    (after: Graph)
+    (dirId: NodeId)
+    (fileId: NodeId)
+    =
+    Assert.Equal(before.nodes.[dirId].parseState, after.nodes.[dirId].parseState)
+    Assert.Equal(before.nodes.[fileId].parseState, after.nodes.[fileId].parseState)
+    Assert.Equal(Loaded, GraphChildren.status after dirId)
+    Assert.Equal<NodeId list>(childIds before dirId, childIds after dirId)
+
+[<Fact>]
+let ``persist of an existing member file leaves the Directory parse status`` () =
+    let run (state: ParseState) =
+        let dataDir = newTempDir ()
+        let graph0, _, dirId, fileId, bodyId = graphWithNestedDocs ()
+        let graph = withParse graph0 dirId state
+        DocumentPersistWrite.writeAllDocuments dataDir graph
+        |> requireOk "write"
+        |> ignore
+        let post =
+            Graph.setText bodyId "body" "edited" graph |> requireOk "edit"
+        let result =
+            DocumentPersistChange.persistGraphChange dataDir graph post
+            |> requireOk "persistGraphChange"
+        assertDirectoryUnchanged post result.graph dirId fileId
+        DocumentPersistChange.persistNode dataDir result.graph fileId
+        |> requireOk "persistNode"
+        |> ignore
+        assertDirectoryUnchanged post result.graph dirId fileId
+        let path = artifactFullPath dataDir graph fileId
+        Assert.Contains("edited", File.ReadAllText path)
+    run ParseState.Parsed
+    run ParseState.Unparsed
+
+[<Fact>]
+let ``persist of a new member file leaves the Directory parse status`` () =
+    let run (state: ParseState) =
+        let dataDir = newTempDir ()
+        let graph0, _, dirId, fileId, _ = graphWithNestedDocs ()
+        let graph = withParse graph0 dirId state
+        let path = artifactFullPath dataDir graph fileId
+        Assert.False(File.Exists path)
+        DocumentPersistChange.persistNode dataDir graph fileId
+        |> requireOk "persistNode"
+        |> ignore
+        Assert.True(File.Exists path)
+        assertDirectoryUnchanged graph graph dirId fileId
+    run ParseState.Parsed
+    run ParseState.Unparsed

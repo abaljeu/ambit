@@ -2,11 +2,11 @@
 
 Spec: [spec](spec.md)
 Updated: 2026-10-11
-Sequence: module-build
+Sequence: [CONTEXT](CONTEXT.md)
 
 Core stacks, axes, locks, and the mailbox stay [core-refinement architecture](../core-refinement/arch.md) and [core-refinement map](../core-refinement/map.md). Notice on the one mailbox queue stays [core-refinement architecture](../core-refinement/arch.md) §10 Core loop. This architecture is the Parse product delta only. A `[x]` hop is already true in code, or it is a Core door this Project cites and does not build. Open Core build stays on that architecture and on [Core](../../doc/current/core.md). A `[ ]` hop is Directory reconcile work.
 
-Sequence is module-build. Directory reconcile is in code. Story paths that only cite Core do not add modules. Tests for this Project cross Directory reconcile. They do not start the mailbox, the workspace lock, or the persist thread.
+The step sequence is in [CONTEXT](CONTEXT.md). Directory reconcile is in code. Story paths that only cite Core do not add modules. Tests for this Project cross Directory reconcile. They do not start the mailbox, the workspace lock, or the persist thread.
 
 ## 1. Story paths
 
@@ -83,6 +83,7 @@ Sequence is module-build. Directory reconcile is in code. Story paths that only 
     4. [x] **Two discovery functions** — `discoverArtifactRelatives` stays recursive for cold bootstrap through `readAllDocuments`. `discoverImmediateMembers` returns the direct files and the child directories for the Load reconciles. There is no new positional argument. Ticket: [10 — Add discoverImmediateMembers](issues/10-add-discover-immediate-members.md).
     5. [x] **Received files** — A git pull marks each file it received Unparsed, at any depth. The git changed list does not drive discovery otherwise. Home: [core-refinement architecture](../core-refinement/arch.md) §5 **git pull finish**. Ticket: [12 — Git pull marks each received file Unparsed](issues/12-git-pull-marks-each-received-file-unparsed.md).
     6. [x] **Containing Directory** — When a pulled file is added or removed, the pull marks its containing Directory Node Unparsed. A renamed file marks the Directory Node it leaves and the Directory Node it enters. When the containing Directory Node is absent, the pull marks the nearest ancestor Directory Node that exists. A file at the top of the workspace uses the Workspace Node. A modified file leaves its containing Directory Node Current. Ticket: [13 — Git pull marks containing Directories Unparsed](issues/13-git-pull-marks-containing-directories-unparsed.md).
+    7. [ ] **Persist does not mark Unparsed** — A persist operation, including a Save of a new or an existing member file, does not mark any node Unparsed that it wrote, and does not mark any Directory Node Unparsed. Only the persist portion of a Save is exempt from item 6's Directory mark. The pull portion of a Save still marks the files it receives, and their containing Directories, Unparsed under items 5 and 6. Only an explicit parse or Load of a Directory changes its parse status. Ticket: [17 — Saving a member file marks its Directory Unparsed](issues/17-saving-a-member-file-marks-its-directory-unparsed/17-saving-a-member-file-marks-its-directory-unparsed-ticket.md).
 
 19. **Two locks stand together**
     1. [x] **Handoff** — The git-pull handoff stands.
@@ -98,7 +99,7 @@ Sequence is module-build. Directory reconcile is in code. Story paths that only 
 
 22. **Add Notice**
     1. [x] **Parse thread** — On finish the parse thread adds Notice NodeParsed through the private function. It does not edit the graph axes.
-    2. [x] **Persist thread** — On finish the persist thread adds Notice SnapshotDone through the private function. It does not edit the graph axes. This Project does not design the persist write body.
+    2. [x] **Persist thread** — On finish the persist thread adds Notice NodePersisted through the private function. It does not edit the graph axes. This Project does not design the persist write body.
     3. [x] **Core loop** — The mailbox has one queue. A private function adds Notice. The queue puller in [Core mailbox load](../../src/Server/Core/CoreMailboxLoad.fs) hands `CoreQueue.Notice` to `applyNotice`. NodeParsed sets Parsed only through `GraphMutate.setParseState`. PersistState stays unchanged. SnapshotDone sets Persisted only through `GraphMutate.setPersistState`.
     4. [x] **Not an Op** — Notice is not an Op. `Op.SetPersistState` is not a writer. `Op.SetDocumentState` is not the writer of the parsed axis. `CoreMailbox.postEvents` and `CoreMailbox.postGraphOnly` do not carry Notice.
     5. [x] **Type home** — [core-refinement architecture](../core-refinement/arch.md) §10 Core loop.
