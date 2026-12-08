@@ -2999,6 +2999,11 @@ let ``EditingCaretPreserve true when stale-empty draft becomes node text`` () =
     let next = retargetEditingSelection prev
     Assert.True(EditingCaretPreserve.shouldPreserveDomCaret (Some prev) next)
 
+let private oneLinePasteUtf16End (at: int) (pastedLength: int) (nodeLength: int) : int =
+    match placeAfterPaste (PasteAfterRequest.OneLine(at, pastedLength, nodeLength)) with
+    | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
+    | _ -> -1
+
 [<Fact>]
 let ``empty draft one-line paste keeps the caret at the end of the pasted text`` () =
     let pasted = "hello"
@@ -3010,13 +3015,7 @@ let ``empty draft one-line paste keeps the caret at the end of the pasted text``
     let nextGraph =
         Graph.setText focusId "" pasted graph
         |> ModelBuilder.requireOk "paste set text"
-    let endIndex =
-        match
-            placeAfterPaste (
-                PasteAfterRequest.OneLine(0, pasted.Length, pasted.Length))
-        with
-        | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
-        | _ -> -1
+    let endIndex = oneLinePasteUtf16End 0 pasted.Length pasted.Length
     let next =
         { prev with
             graph = nextGraph
@@ -3044,13 +3043,7 @@ let ``one-line paste of a repeated span leaves the caret at the end of that span
     let nextGraph =
         Graph.setText focusId before after graph
         |> ModelBuilder.requireOk "paste set text"
-    let endIndex =
-        match
-            placeAfterPaste (
-                PasteAfterRequest.OneLine(at, pasted.Length, after.Length))
-        with
-        | PasteAfter.EditFocus (EditCaret.Utf16Index index) -> index
-        | _ -> -1
+    let endIndex = oneLinePasteUtf16End at pasted.Length after.Length
     let next =
         { prev with
             graph = nextGraph
