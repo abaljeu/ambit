@@ -265,7 +265,8 @@ let private cannedFilling readState eventsSince apply : PersistFilling =
       dispose = ignore
       until = None
       bindPersistFinished = ignore
-      noteDeferred = ignore }
+      noteDeferred = ignore
+      releaseDeferred = ignore }
 
 /// Mailbox whose reads and apply are supplied by the test.
 let hostCanned

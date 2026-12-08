@@ -559,7 +559,8 @@ let private hostWithHandlers (handlers: CoreMailboxAccess) =
           dispose = ignore
           until = None
           bindPersistFinished = ignore
-          noteDeferred = ignore }
+          noteDeferred = ignore
+          releaseDeferred = ignore }
         admittedCredentials
 
 let private acceptPosted (event: Ev) (_graphOnly: bool) =

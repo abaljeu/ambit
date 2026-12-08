@@ -78,6 +78,8 @@ type internal PersistFilling = {
     dispose: unit -> unit
     until: Async<Result<unit, string>> option
     bindPersistFinished: (Notice -> unit) -> unit
-    /// True arms one deferred step. False marks that step finished.
+    /// True claims one step a live turn will finish. False marks it finished.
     noteDeferred: bool -> unit
+    /// The mailbox has stopped. stop must not wait past this.
+    releaseDeferred: unit -> unit
 }

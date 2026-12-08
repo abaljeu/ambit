@@ -15,6 +15,7 @@ module PersistRequestStack =
 
     type private DeferredGate = {
         pending: int ref
+        closed: bool ref
         sync: obj
     }
 
@@ -36,9 +37,11 @@ module PersistRequestStack =
             gates.Add(
                 stack,
                 { pending = ref 0
+                  closed = ref false
                   sync = obj () }))
 
-    /// Armed deferred work is true. Finished deferred work is false.
+    /// A live turn claims a step with true. Finished work is false.
+    /// Armed work that no turn has claimed does not count.
     let noteDeferred stack armed =
         match gateOf stack with
         | None -> ()
@@ -60,15 +63,34 @@ module PersistRequestStack =
         | None -> ()
         | Some stack -> noteDeferred stack armed
 
+    /// The mailbox will not run another turn. stop must not wait.
+    let releaseDeferred stack () =
+        match gateOf stack with
+        | None -> ()
+        | Some gate ->
+            lock gate.sync (fun () ->
+                gate.closed.Value <- true
+                System.Threading.Monitor.PulseAll gate.sync)
+
+    /// Close the holder's gate. No stack is a no-op.
+    let releaseBound
+        (holder: PersistRequest BlockingCollection option ref)
+        ()
+        =
+        match holder.Value with
+        | None -> ()
+        | Some stack -> releaseDeferred stack ()
+
     let private waitDeferred stack =
         match gateOf stack with
         | None -> ()
         | Some gate ->
             lock gate.sync (fun () ->
-                while gate.pending.Value > 0 do
+                while gate.pending.Value > 0 && not gate.closed.Value do
                     System.Threading.Monitor.Wait gate.sync |> ignore)
 
-    /// Stop after deferred steps have queued. takeUntilStop then returns None.
+    /// Stop after claimed steps finish. A closed gate is not waited on.
+    /// takeUntilStop then returns None.
     let stop (stack: BlockingCollection<PersistRequest>) =
         waitDeferred stack
         try

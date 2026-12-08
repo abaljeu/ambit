@@ -61,10 +61,14 @@ These readers select `recorded_at` onto `Database.EventRow`:
 
 ## Settle
 
-``rebuildFromDocumentFiles aligns DB with on-disk document`` calls `PersistRequestStack.stop`, then reads the log. The post reply and the deferred steps share the events-since turn. `PersistRequestStack.stop` waits until those steps have queued, then completes the stack. A push after that completion drops the request. `settleRootPersisted` bounds each log read by the 2 second window.
+`PersistRequestStack.stop` waits for steps a live mailbox turn has claimed. The events-since turn claims those steps before it replies, so they push before the stack completes. Armed steps that no turn has claimed do not block `stop`.
+
+Shutdown runs every queued step, then closes the gate, before `stop`. A closed gate is not waited on. A push after the stack completes drops the request.
+
+``rebuildFromDocumentFiles aligns DB with on-disk document`` calls `PersistRequestStack.stop`, then reads the log. `settleRootPersisted` bounds each log read by the 2 second window.
 
 ## Check
 
-`scripts/agent-test.sh --filter FullyQualifiedName~PersistApplyTests server` passed 15, failed 0, skipped 0.
+`scripts/agent-test.sh --filter` for ``postEvent returns the stored start when that start stops at once``, ``rebuildFromDocumentFiles aligns DB with on-disk document``, `PersistApplyTests`, and `DbAgentTests` passed 39, failed 0, skipped 0.
 
 Check: pass
