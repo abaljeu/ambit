@@ -44,7 +44,7 @@ A GitHub squash merge drops the id unless the merged commit message keeps `rev N
 
 ## Relation
 
-This Project is independent of [11 — Unlimited history on demand](plan/fix-children-wipe/issues/11-unlimited-history-on-demand.md). Ticket 11 changes how older events are read from the database. It does not change how commits are written.
+This Project is independent of [11 — Unlimited history on demand](plan/done/fix-children-wipe/issues/11-unlimited-history-on-demand.md). Ticket 11 changes how older events are read from the database. It does not change how commits are written.
 
 Related homes, kept as references rather than this ticket's folder:
 
