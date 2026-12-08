@@ -45,6 +45,7 @@ Sources: [Parse thread map](map.md) Destination, Notes, and Decisions so far (20
 20. **Structure-match is ready to code later** — As a builder, I want structure-match Directory Load recorded as clear enough for later coding, so that a later coding ticket can build it.
 21. **Axes stay on Core** — As a builder, I want Client Load on Directory to mark the Directory Node Unparsed under [core-refinement architecture](../core-refinement/arch.md) §5 item 8, so that this spec uses the locked axis write.
 22. **Add Notice** — As a builder, I want the parse thread and the persist thread to add Notice through the mailbox private function, so that the core loop sets Parsed only after parse and Persisted only after persist.
+23. **Save leaves Directory parse status** — As a person, I want a Save of a member file to leave its Directory Node's parse status unchanged, so that only an explicit parse or Load changes it.
 
 ## 4. Out of Scope
 
