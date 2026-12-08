@@ -225,42 +225,100 @@ let ``DbAgent new process loads state from projection and changes after post`` (
 }
 
 
+let private dbTime (value: obj) =
+    match value with
+    | :? DateTime as time -> NodeUpdateTime.toDbPrecision time
+    | :? DateTimeOffset as time ->
+        NodeUpdateTime.toDbPrecision time.UtcDateTime
+    | other ->
+        failwith $"recorded_at came back as {other.GetType().Name}"
+
+let private recordedAt (connStr: string) (eventId: EventId) = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <-
+        "SELECT recorded_at FROM events WHERE event_id = @id"
+    command.Parameters.AddWithValue("id", EventId.value eventId) |> ignore
+    let! result = command.ExecuteScalarAsync()
+    return dbTime result
+}
+
+let private graphRevision (connStr: string) = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <-
+        "SELECT revision FROM graph WHERE singleton = 1"
+    let! result = command.ExecuteScalarAsync()
+    if isNull result || result = box DBNull.Value then
+        return None
+    else
+        return Some(Convert.ToInt32 result)
+}
+
+let private nodeTime (state: GraphAtEvent) (nodeId: NodeId) =
+    NodeUpdateTime.toDbPrecision state.graph.nodes.[nodeId].updateTime
+
 [<Fact>]
 let ``DbAgent reload preserves node updateTime from projection`` () = task {
     let connStr = requireDbConnStr ()
     do! resetTestDatabase connStr
+    let entered = TaskCompletionSource<unit>()
+    let release = TaskCompletionSource<unit>()
     let agent1 = DbAgent.create connStr
-    let! state0 = getState agent1 |> Async.StartAsTask
-    let rootId = state0.graph.root
-    let childId = NodeId.New()
-
-    let change =
-        { id = EventId.zero
-          submissionId = Guid.NewGuid()
-          authority = Authority "Browser"
-          commandName = ""
-          body = EventBody.Change
-            [ Op.NewNode(childId, "stamped")
-              Op.Replace(rootId, [], [ ChildNode.owner childId ]) ] }
-
-    let! postResult =
-        CoreDoor.postEvents
-            (admittedChanges (host agent1))
-            ((encodeChangeBatch [ change ]))
-        |> Async.StartAsTask
-
-    match postResult with
-    | Error e -> Assert.Fail($"postChange: {e}")
-    | Ok _ -> ()
-
-    let! state1 = getState agent1 |> Async.StartAsTask
-    let stored = state1.graph.nodes.[childId].updateTime
-    Assert.True(stored > NodeUpdateTime.missing)
-
-    let agent2 = DbAgent.create connStr
-    let! state2 = getState agent2 |> Async.StartAsTask
-    let reloaded = state2.graph.nodes.[childId].updateTime
-    Assert.Equal(NodeUpdateTime.toDbPrecision stored, reloaded)
+    DbAgent.holdProjection agent1 (fun () ->
+        entered.TrySetResult() |> ignore
+        release.Task.Wait())
+    let host1 = admittedHostDb agent1
+    try
+        let! state0 = getStateFrom host1 |> Async.StartAsTask
+        let rootId = state0.graph.root
+        let childId = NodeId.New()
+        let change =
+            { id = EventId.zero
+              submissionId = Guid.NewGuid()
+              authority = Authority "Browser"
+              commandName = ""
+              body = EventBody.Change
+                [ Op.NewNode(childId, "stamped")
+                  Op.Replace(rootId, [], [ ChildNode.owner childId ]) ] }
+        let posting =
+            CoreDoor.postEvents
+                (admittedChanges host1)
+                (encodeChangeBatch [ change ])
+            |> Async.StartAsTask
+        do! entered.Task
+        let accepted =
+            match posting.Result with
+            | Ok value -> value
+            | Error error ->
+                Assert.Fail($"postChange: {error}")
+                Unchecked.defaultof<_>
+        let! recorded = recordedAt connStr accepted.eventId
+        let replay = DbAgent.create connStr
+        let replayHost = admittedHostDb replay
+        try
+            let! replayed = getStateFrom replayHost |> Async.StartAsTask
+            Assert.Equal(recorded, nodeTime replayed childId)
+        finally
+            CoreMailboxApi.dispose replayHost
+        release.TrySetResult() |> ignore
+        let! live = getStateFrom host1 |> Async.StartAsTask
+        Assert.Equal(recorded, nodeTime live childId)
+        let! revision = graphRevision connStr
+        Assert.Equal(Some(EventId.value accepted.eventId), revision)
+        let landed = DbAgent.create connStr
+        let landedHost = admittedHostDb landed
+        try
+            let! fromProjection =
+                getStateFrom landedHost |> Async.StartAsTask
+            Assert.Equal(recorded, nodeTime fromProjection childId)
+        finally
+            CoreMailboxApi.dispose landedHost
+    finally
+        release.TrySetResult() |> ignore
+        CoreMailboxApi.dispose host1
 }
 
 [<Fact>]

@@ -828,3 +828,59 @@ let ``a post does not wait on the projection write`` () =
             release.TrySetResult() |> ignore
             CoreMailboxApi.dispose host
     }
+
+let private dbTime (value: obj) =
+    match value with
+    | :? DateTime as time -> NodeUpdateTime.toDbPrecision time
+    | :? DateTimeOffset as time ->
+        NodeUpdateTime.toDbPrecision time.UtcDateTime
+    | other ->
+        failwith $"recorded_at came back as {other.GetType().Name}"
+
+let private recordedAt (connStr: string) (eventId: EventId) = task {
+    use conn = Database.getConnection connStr
+    do! conn.OpenAsync()
+    use command = conn.CreateCommand()
+    command.CommandText <-
+        "SELECT recorded_at FROM events WHERE event_id = @id"
+    command.Parameters.AddWithValue("id", EventId.value eventId) |> ignore
+    let! result = command.ExecuteScalarAsync()
+    return dbTime result
+}
+
+[<Fact>]
+let ``a replayed node keeps its event time`` () = task {
+    let connStr = requireDbConnStr ()
+    do! resetTestDatabase connStr
+    let entered =
+        TaskCompletionSource<unit>(
+            TaskCreationOptions.RunContinuationsAsynchronously)
+    let release =
+        TaskCompletionSource<unit>(
+            TaskCreationOptions.RunContinuationsAsynchronously)
+    let agent = DbAgent.create connStr
+    DbAgent.holdProjection agent (fun () ->
+        entered.TrySetResult() |> ignore
+        release.Task.Wait())
+    let host = admittedHostDb agent
+    try
+        let childId, ops = addRootChild "replay-time"
+        let posting =
+            postBody host "Create" (EventBody.Change ops)
+        do! entered.Task
+        let stored = requireOk "post" posting.Result
+        let! recorded = recordedAt connStr stored.id
+        let replay = DbAgent.create connStr
+        let replayHost = admittedHostDb replay
+        try
+            let! state = stateOf replayHost
+            Assert.Equal(
+                recorded,
+                NodeUpdateTime.toDbPrecision
+                    state.graph.nodes.[childId].updateTime)
+        finally
+            CoreMailboxApi.dispose replayHost
+    finally
+        release.TrySetResult() |> ignore
+        CoreMailboxApi.dispose host
+}

@@ -65,9 +65,9 @@ Blockers: none
 17. [x] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
 18. [x] The projection write is async too. The post waits only for the event store, then returns Ok with the stored event. The projection write runs after the reply, in event order. A failed projection write goes to the error log and stays pending, and the next edit's projection write writes it first.
 19. [x] Add ``a post does not wait on the projection write`` to `tests/Server.Tests/PersistApplyTests.fs`. It holds the projection write, posts a Change, and checks that the post returns Ok with the stored event before that write runs. Then it releases the write and checks that the projection holds the Change.
-20. [ ] In database mode, a node's `updateTime` comes from its event's time, held in the existing `events.recorded_at` column (Alan 2026-12-08). The post picks the time once, and `append-event.sql` writes it into `recorded_at` instead of letting the column default to NOW(). The Database event readers (`events-all.sql`, `events-after.sql`, `event-by-submission.sql`) also select `recorded_at` and expose it as the event's time. The live apply and a replay of that event both stamp the node with it, so two Servers that apply the same event give the node the same `updateTime`. No schema migration, and no time field in the event payload. File mode keeps stamping with the current time, since its log holds no time.
-21. [ ] Change ``DbAgent reload preserves node updateTime from projection`` in `tests/Server.Tests/DbAgentTests.fs` so it holds whether or not the queued projection write has landed when the second Server starts.
-22. [ ] Add ``a replayed node keeps its event time`` to `tests/Server.Tests/PersistApplyTests.fs`. It posts a NewNode, holds the projection write, starts a second Server that replays the event, and checks that the node's `updateTime` equals the event's `recorded_at`.
+20. [x] In database mode, a node's `updateTime` comes from its event's time, held in the existing `events.recorded_at` column (Alan 2026-12-08). The post picks the time once, and `append-event.sql` writes it into `recorded_at` instead of letting the column default to NOW(). The Database event readers (`events-all.sql`, `events-after.sql`, `event-by-submission.sql`) also select `recorded_at` and expose it as the event's time. The live apply and a replay of that event both stamp the node with it, so two Servers that apply the same event give the node the same `updateTime`. No schema migration, and no time field in the event payload. File mode keeps stamping with the current time, since its log holds no time.
+21. [x] Change ``DbAgent reload preserves node updateTime from projection`` in `tests/Server.Tests/DbAgentTests.fs` so it holds whether or not the queued projection write has landed when the second Server starts.
+22. [x] Add ``a replayed node keeps its event time`` to `tests/Server.Tests/PersistApplyTests.fs`. It posts a NewNode, holds the projection write, starts a second Server that replays the event, and checks that the node's `updateTime` equals the event's `recorded_at`.
 
 ## Outputs
 
@@ -76,8 +76,8 @@ Blockers: none
 [x] `src/Server/Core/CoreMsg.fs`
 [x] `src/Server/Core/FileAgent.fs`
 [x] `src/Server/Core/CoreMailboxLoop.fs`
-[ ] `src/Server/Database.fs` and `src/Server/Sql/append-event.sql`, `events-all.sql`, `events-after.sql`, `event-by-submission.sql`: the event's time from `recorded_at`
-[ ] `tests/Server.Tests/DbAgentTests.fs`: ``DbAgent reload preserves node updateTime from projection``
+[x] `src/Server/Database.fs` and `src/Server/Sql/append-event.sql`, `events-all.sql`, `events-after.sql`, `event-by-submission.sql`: the event's time from `recorded_at`
+[x] `tests/Server.Tests/DbAgentTests.fs`: ``DbAgent reload preserves node updateTime from projection``
 [x] `tests/Server.Tests/TestBackend.fs`, `tests/Server.Tests/PersistThreadTests.fs`, `tests/Server.Tests/CoreLoopNoticeTests.fs`: the new `applyEvent` argument
 [x] `tests/Server.Tests/PersistApplyTests.fs` — add these tests:
   - ``a failed append leaves the projection and the graph unchanged``

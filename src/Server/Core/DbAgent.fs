@@ -43,16 +43,18 @@ module DbAgent =
         rememberQueue: PendingProjection list ref
         projectionQueue: PendingProjection list ref
         projectionHold: (unit -> unit) ref
+        eventStamp: Database.EventStamp option ref
     }
 
     let private loadReconciled (loaded: LoadedPersist) =
+        let before = loaded.state.Value
         let state, log =
             DbAgentHistory.reconcileStartup
                 loaded.connectionString
                 loaded.liveSaveDataDir
-                loaded.state.Value
+                before
         loaded.eventLog.Value <- log
-        loaded.state.Value <- state
+        loaded.state.Value <- Database.stampReplayed loaded.connectionString before state
 
     let private loadInitialState
         (dataDir: string option)
@@ -87,7 +89,8 @@ module DbAgent =
           stack = ref None
           rememberQueue = ref []
           projectionQueue = ref []
-          projectionHold = ref (fun () -> ()) }
+          projectionHold = ref (fun () -> ())
+          eventStamp = ref None }
 
     let private trimDeletedIds loaded deletedIds =
         let deletedNodeIds = deletedIds |> List.map NodeId
@@ -173,12 +176,15 @@ module DbAgent =
                 | ApplyResult.Unchanged _ ->
                     Error "Unchanged submission is rejected."
                 | ApplyResult.Changed s' ->
-                    let nextState = { s' with eventId = event.id }
                     let applied = Ev.withOps event appliedOps
-                    Ok(
-                        nextState,
-                        applied :: confirmations,
-                        externalChanges || amended)
+                    let nextState =
+                        Database.stampPosted
+                            loaded.connectionString
+                            loaded.eventStamp
+                            event
+                            appliedOps
+                            { s' with eventId = event.id }
+                    Ok(nextState, applied :: confirmations, externalChanges || amended)
 
     let private applyBatch loaded (graphOnly: bool) events =
         try
@@ -482,15 +488,9 @@ module DbAgent =
             EventLog.restore [ persisted ] loaded.eventLog.Value
 
     let private writePersistedEvent loaded (persisted: Ev) =
-        let n = EventId.value persisted.id
         try
-            Database.appendEvent
-                loaded.connectionString
-                n
-                persisted.submissionId
-                (EventLogFile.encodeEvent persisted)
-            |> Async.AwaitTask
-            |> Async.RunSynchronously
+            Database.appendStampedEvent
+                loaded.connectionString loaded.eventStamp persisted
             rememberPersistedEvent loaded persisted
             Ok ()
         with ex ->

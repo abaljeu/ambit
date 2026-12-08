@@ -41,8 +41,24 @@ The posted Change is one row. Persist notices are other rows. Those notices are 
 
 ``db bootstrap duplicate returns stored Change and rejects no-op`` in `tests/Server.Tests/DatabaseProjectionContractTests.fs` reads `graph.xmin` after `CoreMailboxApi.graphAtEvent`. That call waits until the queued projection has committed.
 
+## Event time
+
+In database mode `Database.stampPosted` reads `NodeUpdateTime.now` once. That reading stamps the nodes the applied ops touch. `Database.appendStampedEvent` writes that same reading into `events.recorded_at`.
+
+These readers select `recorded_at` onto `Database.EventRow`:
+
+- `events-all.sql`
+- `events-after.sql`
+- `event-by-submission.sql`
+
+`Database.stampReplayed` applies that time to the nodes when a second Server replays the event. File mode does not set the stamp, so apply keeps the current time.
+
+``DbAgent reload preserves node updateTime from projection`` holds the projection write, starts a second Server, then releases the write and starts a third Server. Both reloads match `recorded_at`.
+
+``a replayed node keeps its event time`` holds the projection write, starts a second Server, and checks the node's `updateTime` against `recorded_at`.
+
 ## Check
 
-`scripts/agent-test.sh --filter` for `PersistApplyTests`, `DatabaseProjectionContractTests`, and ``DbAgent new process loads state from projection and changes after post`` passed 26, failed 0, skipped 0.
+`scripts/agent-test.sh --filter` for `PersistApplyTests`, `DbAgentTests`, `DbAgentStartupLogTests`, and `DatabaseProjectionContractTests` passed 53, failed 0, skipped 0.
 
 Check: pass
