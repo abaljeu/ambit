@@ -79,6 +79,8 @@
     <Compile Include="DatabaseProjection.fs" />
     <Compile Include="Core\DbAgentStartupLog.fs" />
     <Compile Include="Core\DbAgentHistory.fs" />
+    <Compile Include="Core\DbAgentLoaded.fs" />
+    <Compile Include="Core\DbAgentPost.fs" />
     <Compile Include="Core\DbAgent.fs" />
     <Compile Include="Core\CoreMailbox.fs" />
     <Compile Include="DatabaseSetup.fs" />
