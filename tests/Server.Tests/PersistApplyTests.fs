@@ -57,7 +57,7 @@ let private appendStore
     handlers.appendEvent confirmed |> Result.map (fun () -> confirmed)
 
 let private applyThenAppend (handlers: CoreMailboxAccess) event =
-    let accepted =
+    let _, accepted =
         requireOk
             "applyEvent"
             (handlers.applyEvent
@@ -506,66 +506,17 @@ let private changeRowCount connStr = task {
     return Convert.ToInt32 result
 }
 
-let private orderGuardInstall =
-    "CREATE OR REPLACE FUNCTION ambit_test_event_before_projection() "
-    + "RETURNS trigger LANGUAGE plpgsql AS $$ "
-    + "DECLARE rev integer; "
-    + "BEGIN "
-    + "SELECT revision INTO rev FROM graph WHERE singleton = 1; "
-    + "IF rev IS NOT NULL AND rev >= NEW.event_id THEN "
-    + "RAISE EXCEPTION "
-    + "'projection revision % is at or past event %', rev, NEW.event_id; "
-    + "END IF; "
-    + "RETURN NEW; "
-    + "END $$; "
-    + "DROP TRIGGER IF EXISTS ambit_test_event_before_projection ON events; "
-    + "CREATE TRIGGER ambit_test_event_before_projection "
-    + "BEFORE INSERT ON events FOR EACH ROW "
-    + "EXECUTE PROCEDURE ambit_test_event_before_projection()"
+let private fixtureSql name =
+    Path.Combine(AppContext.BaseDirectory, "fixtures", name)
+    |> File.ReadAllText
 
-let private orderGuardDrop =
-    "DROP TRIGGER IF EXISTS ambit_test_event_before_projection ON events; "
-    + "DROP FUNCTION IF EXISTS ambit_test_event_before_projection()"
+let private orderGuardInstall = fixtureSql "order-guard-install.sql"
 
-let private projectionFailInstall =
-    "DROP TRIGGER IF EXISTS ambit_test_fail_first_projection ON graph; "
-    + "DROP TRIGGER IF EXISTS ambit_test_log_projection ON graph; "
-    + "DROP FUNCTION IF EXISTS ambit_test_fail_first_projection(); "
-    + "DROP FUNCTION IF EXISTS ambit_test_log_projection(); "
-    + "DROP TABLE IF EXISTS ambit_test_projection_writes; "
-    + "DROP SEQUENCE IF EXISTS ambit_test_projection_fail_seq; "
-    + "CREATE SEQUENCE ambit_test_projection_fail_seq; "
-    + "CREATE TABLE ambit_test_projection_writes ("
-    + "id serial PRIMARY KEY, revision int NOT NULL); "
-    + "CREATE FUNCTION ambit_test_fail_first_projection() "
-    + "RETURNS trigger LANGUAGE plpgsql AS $$ "
-    + "BEGIN "
-    + "IF nextval('ambit_test_projection_fail_seq') = 1 THEN "
-    + "RAISE EXCEPTION 'projection failed'; "
-    + "END IF; "
-    + "RETURN NEW; "
-    + "END $$; "
-    + "CREATE FUNCTION ambit_test_log_projection() "
-    + "RETURNS trigger LANGUAGE plpgsql AS $$ "
-    + "BEGIN "
-    + "INSERT INTO ambit_test_projection_writes (revision) "
-    + "VALUES (NEW.revision); "
-    + "RETURN NEW; "
-    + "END $$; "
-    + "CREATE TRIGGER ambit_test_fail_first_projection "
-    + "BEFORE INSERT OR UPDATE ON graph "
-    + "FOR EACH ROW EXECUTE PROCEDURE ambit_test_fail_first_projection(); "
-    + "CREATE TRIGGER ambit_test_log_projection "
-    + "AFTER INSERT OR UPDATE ON graph "
-    + "FOR EACH ROW EXECUTE PROCEDURE ambit_test_log_projection()"
+let private orderGuardDrop = fixtureSql "order-guard-drop.sql"
 
-let private projectionFailDrop =
-    "DROP TRIGGER IF EXISTS ambit_test_fail_first_projection ON graph; "
-    + "DROP TRIGGER IF EXISTS ambit_test_log_projection ON graph; "
-    + "DROP FUNCTION IF EXISTS ambit_test_fail_first_projection(); "
-    + "DROP FUNCTION IF EXISTS ambit_test_log_projection(); "
-    + "DROP TABLE IF EXISTS ambit_test_projection_writes; "
-    + "DROP SEQUENCE IF EXISTS ambit_test_projection_fail_seq"
+let private projectionFailInstall = fixtureSql "projection-fail-install.sql"
+
+let private projectionFailDrop = fixtureSql "projection-fail-drop.sql"
 
 /// One Change that adds a Workspace and a File under it.
 let private fileUnderNewWorkspace (graph: Graph) fileName =

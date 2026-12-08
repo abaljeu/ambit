@@ -41,6 +41,11 @@ module internal CoreMailboxEvents =
         shutdown: unit -> unit
     }
 
+    type LaterStep = {
+        ready: bool
+        run: unit -> Result<unit, string>
+    }
+
     type MailboxContext = {
         persist: CoreMailboxAccess
         pool: CoreActorPool
@@ -52,6 +57,8 @@ module internal CoreMailboxEvents =
         eventLogSeedError: string option
         coreChanges: (Caller -> CoreChangesDoor) option ref
         session: Session
+        laterSteps: ResizeArray<LaterStep>
+        laterArmed: bool ref
     }
 
     /// Pool receipt for Authority "Actor". Other authorities are not receipts.

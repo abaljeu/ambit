@@ -210,7 +210,7 @@ let cannedHandlers
           | Ok accepted ->
               match store accepted with
               | Error error -> Error error
-              | Ok _ -> Ok accepted
+              | Ok stored -> Ok(stored, accepted)
       replaceGraph = fun _ _ -> ()
       noteDiffDone = ignore
       noteParsed = ignore

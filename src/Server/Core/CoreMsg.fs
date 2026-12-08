@@ -52,11 +52,12 @@ type CoreMailboxAccess = {
     appendEvent:
         Ev -> Result<unit, string>
     /// Store step runs after the effect and the in-memory apply, before the graph is published.
+    /// Ok is the stored event and the acceptance.
     applyEvent:
         Ev
             -> bool
             -> (CoreChangesAccepted -> Result<Ev, string>)
-            -> Result<CoreChangesAccepted, string>
+            -> Result<Ev * CoreChangesAccepted, string>
     replaceGraph: Notice -> Graph -> unit
     noteDiffDone: NodeId -> unit
     noteParsed: NodeId -> unit

@@ -295,36 +295,16 @@ module internal CoreEventDispatch =
             true
         | _ -> false
 
-    let private captureStored
-        (context: Context)
-        (completed: Ev)
-        (stored: Ev option ref)
-        (accepted: CoreChangesAccepted)
-        =
-        match store context (Some accepted) completed with
-        | Error error -> Error error
-        | Ok event ->
-            stored.Value <- Some event
-            Ok event
-
-    /// applyEvent calls store. The stored event is the one commit returned.
+    /// applyEvent calls store. Ok is the stored event and the acceptance.
     let private persist
         (context: Context)
         (completed: Ev)
         (skipFile: bool)
         =
-        let stored = ref None
-        match
-            context.persist.applyEvent
-                completed
-                skipFile
-                (captureStored context completed stored)
-        with
-        | Error error -> Error error
-        | Ok accepted ->
-            match stored.Value with
-            | Some event -> Ok(event, accepted)
-            | None -> Error "apply stored no event"
+        context.persist.applyEvent
+            completed
+            skipFile
+            (fun accepted -> store context (Some accepted) completed)
 
     let private afterPersist context skip completed accepted stored =
         markAcceptedSpecials context skip completed accepted

@@ -107,6 +107,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Remove="fixtures\*.sql" />
+    <Content Include="fixtures\*.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Client\Gambol.Client.fsproj" />
     <ProjectReference Include="..\..\src\Server\Gambol.Server.fsproj" />
     <ProjectReference Include="..\..\src\CloudAgents\Gambol.CloudAgents.fsproj" />

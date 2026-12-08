@@ -39,6 +39,7 @@ module DbAgent =
         liveSaveDataDir: string option
         persistNode: string -> Graph -> NodeId -> Result<DateTime, string>
         stack: PersistRequest BlockingCollection option ref
+        rememberQueue: PendingProjection list ref
     }
 
     let private loadReconciled (loaded: LoadedPersist) =
@@ -80,7 +81,8 @@ module DbAgent =
           connectionString = connectionString
           liveSaveDataDir = liveSaveDataDir
           persistNode = persistNode
-          stack = ref None }
+          stack = ref None
+          rememberQueue = ref [] }
 
     let private trimDeletedIds loaded deletedIds =
         let deletedNodeIds = deletedIds |> List.map NodeId
@@ -321,19 +323,13 @@ module DbAgent =
             pending.confirmations
             pending.externalChanges
 
-    let private deferredRemember =
-        ConcurrentDictionary<LoadedPersist, PendingProjection list ref>()
-
-    let private rememberQueue loaded =
-        deferredRemember.GetOrAdd(loaded, fun _ -> ref [])
-
     let private rememberFresh loaded (pending: PendingProjection) =
         if not pending.graphOnly && not (List.isEmpty pending.fresh) then
-            let queue = rememberQueue loaded
+            let queue = loaded.rememberQueue
             queue.Value <- pending :: queue.Value
 
     let private flushRemember loaded =
-        let queue = rememberQueue loaded
+        let queue = loaded.rememberQueue
         let items = List.rev queue.Value
         queue.Value <- []
         items |> List.iter (fun pending ->
@@ -378,7 +374,9 @@ module DbAgent =
     let private storeThenPublish loaded pending store =
         match store (acceptedFor loaded pending) with
         | Error err -> Error err
-        | Ok _ -> publishStoredChange loaded pending
+        | Ok event ->
+            publishStoredChange loaded pending
+            |> Result.map (fun accepted -> event, accepted)
 
     let private finishAppliedPostChange
         loaded
@@ -426,7 +424,7 @@ module DbAgent =
     let private appliedPost loaded (pending: PendingProjection) store =
         if pending.stateToStore.eventId = loaded.state.Value.eventId then
             let current = acceptedFor loaded pending
-            store current |> Result.map (fun _ -> current)
+            store current |> Result.map (fun event -> event, current)
         else
             finishAppliedPostChange loaded pending store
 
@@ -480,10 +478,6 @@ module DbAgent =
         loaded.eventLog.Value <-
             EventLog.restore [ persisted ] loaded.eventLog.Value
 
-    let private notePersistedEventId loaded (persisted: Ev) =
-        loaded.state.Value <-
-            { loaded.state.Value with eventId = persisted.id }
-
     let private writePersistedEvent loaded (persisted: Ev) =
         let n = EventId.value persisted.id
         try
@@ -511,11 +505,9 @@ module DbAgent =
         match recorded with
         | Error error -> Error error
         | Ok () ->
-            match Ev.ops persisted with
-            | Some _ -> Ok ()
-            | None ->
-                notePersistedEventId loaded persisted
-                Ok ()
+            loaded.state.Value <-
+                Ev.withLiveIdWhenNoOps loaded.state.Value persisted
+            Ok ()
 
     let private noteParsed (loaded: LoadedPersist) (nodeId: NodeId) =
         match Map.tryFind nodeId loaded.state.Value.graph.nodes with

@@ -532,6 +532,12 @@ module Ev =
 
     let isAction (event: Ev) : bool = ops event |> Option.isSome
 
+    /// An append with no ops sets the live event id. Ops keep the id from apply.
+    let withLiveIdWhenNoOps (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
+        match ops event with
+        | None -> { state with eventId = event.id }
+        | Some _ -> state
+
     let target (event: Ev) : EventId option =
         match event.body with
         | EventBody.Undo(target, _)

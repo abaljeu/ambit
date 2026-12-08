@@ -109,7 +109,7 @@ module FileAgent =
         (events: Ev list)
         graphOnly
         store
-        : Result<CoreChangesAccepted, string> =
+        : Result<Ev * CoreChangesAccepted, string> =
         if events.IsEmpty then
             Error "changes must not be empty"
         else
@@ -130,9 +130,9 @@ module FileAgent =
                         accepted loaded confirmations externalChanges
                     match store result with
                     | Error err -> Error err
-                    | Ok _ ->
+                    | Ok event ->
                         loaded.state.Value <- newState
-                        Ok result
+                        Ok(event, result)
 
     let private coreMailboxAccess loaded : CoreMailboxAccess = {
         graphAtEvent = fun () -> Ok loaded.state.Value
@@ -158,11 +158,8 @@ module FileAgent =
             | Ok () ->
                 loaded.persistedEventLog.Value <-
                     EventLog.restore [ event ] loaded.persistedEventLog.Value
-                match Ev.ops event with
-                | None ->
-                    loaded.state.Value <-
-                        { loaded.state.Value with eventId = event.id }
-                | Some _ -> ()
+                loaded.state.Value <-
+                    Ev.withLiveIdWhenNoOps loaded.state.Value event
                 Ok ()
         applyEvent = fun event graphOnly store ->
             processPostEvents loaded [ event ] graphOnly store

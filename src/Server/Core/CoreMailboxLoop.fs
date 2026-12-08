@@ -1,6 +1,5 @@
 namespace Gambol.Server
 
-open System.Collections.Concurrent
 open System.Threading.Tasks
 open Gambol.Shared
 
@@ -9,6 +8,7 @@ module internal CoreMailboxLoop =
 
     type MailboxContext = CoreMailboxEvents.MailboxContext
     type Started = CoreMailboxEvents.Started
+    type private LaterStep = CoreMailboxEvents.LaterStep
     module EventLog = Gambol.Shared.EventLog
 
     let private reportDispatchException
@@ -102,24 +102,10 @@ module internal CoreMailboxLoop =
                 order = Order.Change(ops, ChangeOrigin.Edit) }
         MailboxLog.eventFromPlacedOrder (EventId.zero) edited
 
-    type private LaterStep = {
-        ready: bool
-        run: unit -> Result<unit, string>
-    }
-
     /// Armed on the store turn. Run on the next turn that did not store.
-    let private laterSteps =
-        ConcurrentDictionary<MailboxContext, ResizeArray<LaterStep>>()
-
-    let private laterArmed =
-        ConcurrentDictionary<MailboxContext, bool>()
-
-    let private stepQueue context =
-        laterSteps.GetOrAdd(context, fun _ -> ResizeArray())
-
-    let private armFileStep context run =
-        laterArmed.[context] <- true
-        (stepQueue context).Add { ready = false; run = run }
+    let private armFileStep (context: MailboxContext) run =
+        context.laterArmed.Value <- true
+        context.laterSteps.Add { ready = false; run = run }
 
     let private logFileStepError (context: MailboxContext) error =
         context.onError "file step" error (exn error)
@@ -133,7 +119,9 @@ module internal CoreMailboxLoop =
 
     let private runReadySteps (context: MailboxContext) (queue: ResizeArray<LaterStep>) =
         let ready, waiting =
-            List.partition (fun step -> step.ready) (List.ofSeq queue)
+            queue
+            |> List.ofSeq
+            |> List.partition (fun step -> step.ready)
         queue.Clear()
         waiting
         |> List.iter (fun step ->
@@ -146,10 +134,12 @@ module internal CoreMailboxLoop =
 
     /// The post's follow-up read replies before this runs.
     let private finishFileSteps (context: MailboxContext) =
-        let queue = stepQueue context
-        match laterArmed.TryRemove context with
-        | true, _ -> promoteWaiting queue
-        | false, _ -> runReadySteps context queue
+        let queue = context.laterSteps
+        if context.laterArmed.Value then
+            context.laterArmed.Value <- false
+            promoteWaiting queue
+        else
+            runReadySteps context queue
 
     let private replyPosted
         (context: MailboxContext)
@@ -498,7 +488,9 @@ module internal CoreMailboxLoop =
           restartTip = restartTip
           eventLogSeedError = seedError
           coreChanges = ref None
-          session = session },
+          session = session
+          laterSteps = ResizeArray<LaterStep>()
+          laterArmed = ref false },
         reported
 
     let private armMailbox
