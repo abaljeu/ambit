@@ -1,5 +1,5 @@
 # 02 — Verify the View split
-**Status**: coded
+**Status**: done
 One job: Confirm that the split of the old monolithic client `View` is complete and clean. `RowView` holds row layout, `FocusView` holds focus behavior, and `View` is only a thin orchestrator. The layout steps in [RowView plan](plan/rowview-layout-behavior/plan.md) wait on this split. Write the ticket per [[plan/context/ticket-rules.md]].
 
 ## Stories
