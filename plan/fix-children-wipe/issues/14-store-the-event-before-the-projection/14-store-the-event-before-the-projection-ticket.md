@@ -61,6 +61,8 @@ Blockers: none
 13. [x] A projection write failure is not an error. The post returns Ok with the stored event. This holds for the post's own projection and for the pending projection the next edit writes first. Only an Error before or during the event store fails the post.
 14. [x] In ``a posted Change keeps the projection revision on the stored event id``, check that the `events` row count rose by exactly one, instead of filtering rows by the stored id.
 15. [x] Extend ``a failed projection after a stored event advances the graph and the next edit writes both projections``: the first post returns Ok, and its File is flagged for persistence.
+16. [ ] Persist is async and never fails the initiating post. Once the event is stored, an Error from the file step (`markAcceptedSpecials`, `rememberWorkspaces`) does not fail the post: the post returns Ok with the stored event, and the error goes to the error log.
+17. [ ] Add ``a file step Error after a stored event still returns Ok`` to `tests/Server.Tests/PersistApplyTests.fs`. It makes the file step return Error on a posted Change and checks that the post returns Ok with the stored event.
 
 ## Outputs
 
@@ -75,6 +77,7 @@ Blockers: none
   - ``a posted Change keeps the projection revision on the stored event id``
   - ``a failed projection after a stored event advances the graph and the next edit writes both projections``
   - ``a store Error before the append leaves nothing for the next edit to write``
+  - ``a file step Error after a stored event still returns Ok``
 
 ## Stop when
 
@@ -90,6 +93,7 @@ Blockers: none
   - `tests/Server.Tests`: ``a posted Change keeps the projection revision on the stored event id``
   - `tests/Server.Tests`: ``a failed projection after a stored event advances the graph and the next edit writes both projections``
   - `tests/Server.Tests`: ``a store Error before the append leaves nothing for the next edit to write``
+  - `tests/Server.Tests`: ``a file step Error after a stored event still returns Ok``
 [x] All executed tests pass.
 [x] Rewrite `14-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
 [x] A reader who reads only the One job line can say what the ticket builds.
