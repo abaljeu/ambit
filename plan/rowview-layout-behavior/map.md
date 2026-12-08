@@ -20,7 +20,7 @@
 
 - In scope:
     - `RowView` and `FocusView` only, after the split of `View` into those modules.
-    - Ticket 02 checks that split first.
+    - [02 — Verify the View split](plan/rowview-layout-behavior/issues/02-verify-view-split/02-verify-view-split-ticket.md) checks that split first.
 - Out of scope:
     - CommandDock, Overlays, StatusView and SearchDialogView.
     - `planPatchDOM` and the `RowPatch` vocabulary.

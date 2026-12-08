@@ -23,4 +23,4 @@ Blockers: none
 ## Do not load
 
 [ ] Closed: the layout-versus-behavior steps in `plan/rowview-layout-behavior/plan.md`. Those come after this ticket.
-[ ] Closed: paste behavior, which ticket 01 covers.
+[ ] Closed: paste behavior, which [01 — Caret after paste](plan/rowview-layout-behavior/issues/01-caret-after-paste/01-caret-after-paste-ticket.md) covers.
