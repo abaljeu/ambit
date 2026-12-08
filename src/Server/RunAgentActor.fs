@@ -316,7 +316,8 @@ module RunAgentActor =
                       AgentId = agentId
                       RunId = runId
                       MaxWaitMs = None
-                      CancelToken = cancelToken }
+                      CancelToken = cancelToken
+                      ServiceBaseUrl = None }
                 return!
                     streamUntilDone input coreChanges stream
         }

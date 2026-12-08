@@ -12,16 +12,6 @@ module CursorHttp =
 
     let private productionBaseUrl = "https://api.cursor.com/v1"
 
-    let private serviceBaseUrl = ref productionBaseUrl
-
-    /// Test seam. None restores the Cursor API address.
-    let setServiceBaseUrl (url: string option) =
-        serviceBaseUrl :=
-            match url with
-            | Some url when not (String.IsNullOrWhiteSpace url) ->
-                url
-            | _ -> productionBaseUrl
-
     let private createClient (apiKey: string) =
         let client = new HttpClient()
         let auth =
@@ -218,7 +208,7 @@ module CursorHttp =
         try
             use client = createClient apiKey
             let response =
-                client.GetAsync($"{!serviceBaseUrl}/models")
+                client.GetAsync($"{productionBaseUrl}/models")
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -255,7 +245,7 @@ module CursorHttp =
                 )
 
             let response =
-                client.PostAsync($"{!serviceBaseUrl}/agents", content)
+                client.PostAsync($"{productionBaseUrl}/agents", content)
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -300,7 +290,7 @@ module CursorHttp =
         : Result<CursorTypes.CursorRunStatus, string> =
         try
             use client = createClient apiKey
-            let url = $"{!serviceBaseUrl}/agents/{agentId}/runs/{runId}"
+            let url = $"{productionBaseUrl}/agents/{agentId}/runs/{runId}"
 
             let response =
                 client.GetAsync(url)
@@ -614,7 +604,7 @@ module CursorHttp =
             readSseLines nextSseReader (reader, token) onAssistant state
         outcomeResult outcome, state
 
-    let private deadlineSource
+    let private cancelAndDeadlineSource
         (cancel: CancellationToken)
         (maxWaitMs: int option)
         =
@@ -630,27 +620,34 @@ module CursorHttp =
         onAssistant
         state
         =
-        use deadline = deadlineSource args.CancelToken args.MaxWaitMs
+        let serviceBaseUrl =
+            defaultArg args.ServiceBaseUrl productionBaseUrl
+        use cancelAndDeadline =
+            cancelAndDeadlineSource args.CancelToken args.MaxWaitMs
         try
             use client = createClient args.Config.ApiKey
             let url =
-                $"{!serviceBaseUrl}/agents/{args.AgentId}/runs/{args.RunId}/stream"
+                $"{serviceBaseUrl}/agents/{args.AgentId}/runs/{args.RunId}/stream"
             let response =
                 client.GetAsync(
                     url,
                     HttpCompletionOption.ResponseHeadersRead,
-                    deadline.Token
+                    cancelAndDeadline.Token
                 )
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
             match responseError response with
             | Some msg -> Error msg, state
             | None ->
-                readSuccessBody response deadline.Token onAssistant state
+                readSuccessBody
+                    response
+                    cancelAndDeadline.Token
+                    onAssistant
+                    state
         with ex ->
             if args.CancelToken.IsCancellationRequested then
                 Error "cancelled", state
-            elif deadline.IsCancellationRequested then
+            elif cancelAndDeadline.IsCancellationRequested then
                 Error "timeout", state
             else
                 Error $"Request failed: {ex.Message}", state
@@ -664,7 +661,7 @@ module CursorHttp =
         try
             use client = createClient apiKey
             let url =
-                $"{!serviceBaseUrl}/agents/{agentId}/runs/{runId}/cancel"
+                $"{productionBaseUrl}/agents/{agentId}/runs/{runId}/cancel"
 
             let content =
                 new StringContent("", Encoding.UTF8, "application/json")

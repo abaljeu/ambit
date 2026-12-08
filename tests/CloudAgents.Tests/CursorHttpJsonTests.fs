@@ -310,15 +310,15 @@ type CursorStreamCancelTests() =
                 serveSilentBody listener headersSent release)
         server.IsBackground <- true
         server.Start()
-        CursorHttp.setServiceBaseUrl (
-            Some $"http://127.0.0.1:{port}/v1")
+        let serviceBaseUrl = $"http://127.0.0.1:{port}/v1"
         use runCancel = new CancellationTokenSource()
         let args =
             { Config = { RunnerConfig.ApiKey = "test-key" }
               AgentId = "agent"
               RunId = "run"
               MaxWaitMs = None
-              CancelToken = runCancel.Token }
+              CancelToken = runCancel.Token
+              ServiceBaseUrl = Some serviceBaseUrl }
         let outcome = ref None
         let worker =
             Thread(fun () ->
@@ -342,4 +342,3 @@ type CursorStreamCancelTests() =
         finally
             release.Set()
             listener.Stop()
-            CursorHttp.setServiceBaseUrl None

@@ -55,7 +55,8 @@ type AgentRunnerFakeTests() =
               AgentId = agentId
               RunId = runId
               MaxWaitMs = Some 2000
-              CancelToken = CancellationToken.None }
+              CancelToken = CancellationToken.None
+              ServiceBaseUrl = None }
             { Seed = ()
               OnEvent = fun () _ -> () }
 
@@ -75,7 +76,8 @@ type AgentRunnerFakeTests() =
           AgentId = agentId
           RunId = runId
           MaxWaitMs = maxWaitMs
-          CancelToken = CancellationToken.None }
+          CancelToken = CancellationToken.None
+          ServiceBaseUrl = None }
 
     let deltas count =
         [ for i in 1..count -> AssistantText(string i) ]
@@ -220,7 +222,8 @@ type AgentRunnerFakeTests() =
                               AgentId = agentId
                               RunId = runId
                               MaxWaitMs = None
-                              CancelToken = CancellationToken.None }
+                              CancelToken = CancellationToken.None
+                              ServiceBaseUrl = None }
                             { Seed = []
                               OnEvent = fun seen ev -> ev :: seen }
                     with

@@ -39,7 +39,8 @@ let ``streamUntilComplete is the completion path`` () =
           AgentId = "fake-agent"
           RunId = "fake-run"
           MaxWaitMs = Some 500
-          CancelToken = CancellationToken.None }
+          CancelToken = CancellationToken.None
+          ServiceBaseUrl = None }
     let fold = { Seed = (); OnEvent = fun s _ -> s }
     let result = AgentRunner.streamUntilComplete args fold
     match result with

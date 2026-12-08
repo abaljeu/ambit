@@ -63,12 +63,14 @@ type StartArgs =
       Options: AgentOptions }
 
 /// Which run to stream, how long to wait, and which cancel ends the read.
+/// ServiceBaseUrl None uses https://api.cursor.com/v1.
 type StreamArgs =
     { Config: RunnerConfig
       AgentId: string
       RunId: string
       MaxWaitMs: int option
-      CancelToken: CancellationToken }
+      CancelToken: CancellationToken
+      ServiceBaseUrl: string option }
 
 /// Accumulator stepped once per stream event.
 type StreamFold<'a> =

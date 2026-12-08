@@ -190,7 +190,8 @@ let streamForResult apiKey agentId runId =
           AgentId = agentId
           RunId = runId
           MaxWaitMs = None
-          CancelToken = CancellationToken.None }
+          CancelToken = CancellationToken.None
+          ServiceBaseUrl = None }
     let fold = { Seed = false; OnEvent = applyPrinted }
     match AgentRunner.streamUntilComplete args fold with
     | Error err ->
