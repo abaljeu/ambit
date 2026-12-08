@@ -74,17 +74,6 @@ let patchDOM
         (cache: Map<SiteId, HTMLElement>)
         : Map<SiteId, HTMLElement> =
     let scrollBefore = captureScrollports ()
-    let preserveEditCaret =
-        EditingCaretPreserve.shouldPreserveDomCaret (Some oldModel) newModel
-    // Capture live caret before row patches; class/indicator writes can clear selection.
-    // Restored below when preserveEditCaret (manageFocus may be skipped entirely).
-    let savedEditCaret =
-        if not preserveEditCaret then None
-        else
-            let el = document.getElementById "edit-input"
-            if isNull el then None
-            else Some (getContentEditableCaretOffset el)
-
     let cachedInstIds = cache |> Map.toSeq |> Seq.map fst |> Set.ofSeq
     let mutations = ViewModel.planPatchDOM oldModel newModel cachedInstIds
 
@@ -170,14 +159,6 @@ let patchDOM
     fillMountedBlankEdit oldModel newModel
 
     if ManageFocus.shouldInvoke (Some oldModel) newModel then
-    //if false then
         manageFocus (Some oldModel) newModel cache' scrollBefore
-    //if preserveEditCaret then
-    if false then
-        match savedEditCaret with
-        | Some pos ->
-            let el = document.getElementById "edit-input"
-            if not (isNull el) then setEditorCaret el pos
-        | None -> ()
     renderSyncChrome newModel dispatch
     cache'

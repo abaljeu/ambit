@@ -6,7 +6,7 @@ See Also:
 
 [Commands](doc/user/reference/commands.md)
 
-These commands copy the selection, or insert another link to the same nodes.
+These commands copy the selection, paste text into a node, or insert another link to the same nodes.
 
 ## Copy content
 
@@ -19,6 +19,12 @@ What it does: Copies the selected nodes, including the nodes under them, to the 
 Keys: Ctrl+C and `C`. Selection Mode.
 
 What it does: Copies the identifiers of the selected nodes to the clipboard, one on each line.
+
+## Paste one line
+
+Keys: Ctrl+V. Edit Mode.
+
+What it does: Inserts the pasted line into the node text at the caret, and the caret ends at the end of that text.
 
 ## Duplicate (link)
 

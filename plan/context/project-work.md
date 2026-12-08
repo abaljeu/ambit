@@ -43,3 +43,38 @@ the folder context file: [[CONTEXT.md]]
 project.md within a project defines the actual steps of any given project.  If it does not, then this is the default sequence:
 
 map, spec, arch, slicing, ticket, build, refactor, review, document.
+
+## Stage
+
+A Project's Stage is `done`, `dead`, or the name of its next step from its CONTEXT.md. A worker writes the next step's name when it finishes its step.
+
+## project.md
+
+Each Project directory holds a `project.md` that starts:
+
+```
+# <name>
+
+Stage: <stage>
+Summary: <one line state the goal of the project.  Use [[.agents/skills/wait-what/SKILL.md]]>
+Updated: <YYYY-MM-DD>
+Started: <YYYY-MM-DD>   # optional until known; set from chat or first build commit
+Finished: <YYYY-MM-DD>  # when Stage is done; omit while live; omit on dead
+Actual: <Nh>            # optional; sum of issue ## Time under this project
+```
+
+## Projects overview
+
+[Projects overview](../index.md) is a title and one table. Each row is one Project, with these columns:
+
+- Project
+- Stage, from the Stage line in `project.md`
+- Summary, from the Summary line in `project.md`
+- Next ticket: the ticket `project.md` names as next, or else the earliest ticket in the slices list whose Status is neither `done` nor `cancelled`. Empty when there is none.
+- Can start?: yes when that ticket's Blocked-by line names nothing; otherwise what that line records. Empty when there is no next ticket.
+
+Update that Project's row in the same commit, and move it to the top of the table, when the Project Stage changes, a ticket Status changes, a ticket is added, or a ticket lands.
+
+## Archive
+
+`plan/done/` holds archived Projects. Once a Project reaches `done`, [[.agents/skills/to-archive/SKILL.md]] moves `plan/<slug>/` to `plan/done/<slug>/`.

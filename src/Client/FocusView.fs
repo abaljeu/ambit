@@ -35,7 +35,10 @@ let private scheduleCaretAfterPaste (pos: int) : unit =
     |> ignore
 
 let private placeEditingCaret
-        (preserveEditCaret: bool) (model: VM) (root: HTMLElement) : unit =
+        (preserveEditCaret: bool)
+        (model: VM)
+        (root: HTMLElement)
+        : unit =
     let alreadyFocused =
         not (isNull document.activeElement)
         && System.Object.ReferenceEquals(document.activeElement, root)
@@ -60,13 +63,14 @@ let private placeEditingCaret
             if pasteReset then
                 scheduleCaretAfterPaste (storedCaretUtf16 root caret)
         | _ -> ()
-    elif pasteReset then
-        scheduleCaretAfterPaste (getContentEditableCaretOffset root)
 
 /// Edit Up/Down recreates `#edit-input`. Put scroll back, then nudge `#amb-document`
 /// only when the field is outside the padded view. Do not use `scrollIntoView`.
 let private focusEditingField
-        (preserveEditCaret: bool) (model: VM) (scrollBefore: Scrollports) : unit =
+        (preserveEditCaret: bool)
+        (model: VM)
+        (scrollBefore: Scrollports)
+        : unit =
     cancelPendingSelectionScroll ()
     deferSelectionScroll <- false
     let editEl = document.getElementById "edit-input"

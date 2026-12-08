@@ -1033,43 +1033,15 @@ let ``schema setup sets the nodes update_time default`` () = task {
     let! _ = dropDefault.ExecuteNonQueryAsync()
     do! Database.initSchema connStr
 
-    use readDefault = conn.CreateCommand()
-    readDefault.CommandText <-
-        """
-        SELECT column_default
-        FROM information_schema.columns
-        WHERE table_name = 'nodes'
-          AND column_name = 'update_time';
-        """
-    let! defaultValue = readDefault.ExecuteScalarAsync()
-    let columnDefault =
-        match defaultValue with
-        | :? string as text -> text
-        | _ -> ""
-    Assert.Contains("0001-01-01", columnDefault)
-    Assert.Contains("00:00:00", columnDefault)
-
     use insert = conn.CreateCommand()
     insert.CommandText <-
         """
         INSERT INTO nodes (id, text, css_classes)
-        VALUES ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'legacy', '[]');
+        VALUES ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'legacy', '[]')
+        RETURNING update_time;
         """
-    let! _ = insert.ExecuteNonQueryAsync()
-
-    use readTime = conn.CreateCommand()
-    readTime.CommandText <-
-        """
-        SELECT update_time FROM nodes
-        WHERE id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
-        """
-    let! stored = readTime.ExecuteScalarAsync()
-    let updateTime =
-        match stored with
-        | :? DateTime as time when time.Kind = DateTimeKind.Utc -> time
-        | :? DateTime as time -> DateTime.SpecifyKind(time, DateTimeKind.Utc)
-        | :? DateTimeOffset as time -> time.UtcDateTime
-        | other ->
-            failwith $"update_time came back as {other.GetType().FullName}"
+    let! stored = insert.ExecuteScalarAsync()
+    let updateTime = Assert.IsType<DateTime>(stored)
+    Assert.Equal(DateTimeKind.Utc, updateTime.Kind)
     Assert.Equal(NodeUpdateTime.missing, updateTime)
 }

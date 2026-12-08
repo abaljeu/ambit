@@ -1,5 +1,5 @@
 # 01 — Caret after paste
-**Status**: coded
+**Status**: done
 One job: A person who pastes in the Browser ends with the caret or the focus after the pasted text. The edit field and the caret after paint are the behavior named in [RowView plan](plan/rowview-layout-behavior/plan.md).
 
 ## Stories
