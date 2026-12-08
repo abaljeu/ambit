@@ -14,7 +14,7 @@ Residency and parse status are two distinct fields on a Directory Node. Residenc
 
 - **Persist marks nothing** — Persist operations do not mark anything Unparsed. This holds for a persist of an existing file and of a new file. A new file changes the Directory, but its persist still marks nothing.
 - **Directory unchanged by persist** — A persist leaves its containing Directory's parse status unchanged.
-- **When a Directory becomes Unparsed** — A Directory becomes Unparsed only if files in it are created or deleted. Apart from that, its parse status changes only through an explicit parse or Load of that Directory.
+- **When a Directory becomes Unparsed** — A Directory becomes Unparsed only if files in it are created or deleted, other than by the Save's own persist. Apart from that, its parse status changes only through an explicit parse or Load of that Directory.
 - **Residency** — A persist leaves the Directory's residency unchanged.
 - **Out of scope** — Making a Directory Parsed merely because its members are listed is not this ticket.
 
