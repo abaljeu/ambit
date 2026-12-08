@@ -1,6 +1,6 @@
 # 15 — Hold polling until the first state loads
 
-**Status**: doc
+**Status**: coded
 
 One job: The Browser sends Poll, Save, and Load only after the first GraphAtEvent is loaded, and then at that GraphAtEvent's event id or a later event id. A Boot Poll or a Boot Save or Load otherwise asks the Server for every stored event. Decision 14 in [Fix children wipe](../../project.md) is the reason.
 
