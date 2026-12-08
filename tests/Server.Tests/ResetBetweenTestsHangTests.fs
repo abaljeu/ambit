@@ -40,7 +40,8 @@ let ``reset between tests ends when a fake stream never completes`` () =
                 { Config = unusedConfig
                   AgentId = "reset-hang"
                   RunId = "reset-hang"
-                  MaxWaitMs = None }
+                  MaxWaitMs = None
+                  CancelToken = CancellationToken.None }
                 emptyFold
             |> ignore)
     streamThread.IsBackground <- true

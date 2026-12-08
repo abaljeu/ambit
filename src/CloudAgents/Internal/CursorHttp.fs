@@ -10,7 +10,17 @@ open FSharp.Data
 
 module CursorHttp =
 
-    let private baseUrl = "https://api.cursor.com/v1"
+    let private productionBaseUrl = "https://api.cursor.com/v1"
+
+    let private serviceBaseUrl = ref productionBaseUrl
+
+    /// Test seam. None restores the Cursor API address.
+    let setServiceBaseUrl (url: string option) =
+        serviceBaseUrl :=
+            match url with
+            | Some url when not (String.IsNullOrWhiteSpace url) ->
+                url
+            | _ -> productionBaseUrl
 
     let private createClient (apiKey: string) =
         let client = new HttpClient()
@@ -208,7 +218,7 @@ module CursorHttp =
         try
             use client = createClient apiKey
             let response =
-                client.GetAsync($"{baseUrl}/models")
+                client.GetAsync($"{!serviceBaseUrl}/models")
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -245,7 +255,7 @@ module CursorHttp =
                 )
 
             let response =
-                client.PostAsync($"{baseUrl}/agents", content)
+                client.PostAsync($"{!serviceBaseUrl}/agents", content)
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -290,7 +300,7 @@ module CursorHttp =
         : Result<CursorTypes.CursorRunStatus, string> =
         try
             use client = createClient apiKey
-            let url = $"{baseUrl}/agents/{agentId}/runs/{runId}"
+            let url = $"{!serviceBaseUrl}/agents/{agentId}/runs/{runId}"
 
             let response =
                 client.GetAsync(url)
@@ -604,23 +614,27 @@ module CursorHttp =
             readSseLines nextSseReader (reader, token) onAssistant state
         outcomeResult outcome, state
 
-    let private deadlineSource (maxWaitMs: int option) =
-        let source = new CancellationTokenSource()
+    let private deadlineSource
+        (cancel: CancellationToken)
+        (maxWaitMs: int option)
+        =
+        let source =
+            CancellationTokenSource.CreateLinkedTokenSource cancel
         maxWaitMs |> Option.iter (fun ms -> source.CancelAfter ms)
         source
 
+    /// Error "cancelled" when the run token is cancelled or a terminal event says CANCELLED.
     /// Error "timeout" when args.MaxWaitMs elapses before a terminal event.
-    /// Error "cancelled" when a status / result / done event says CANCELLED.
     let streamRun
         (args: Gambol.CloudAgents.StreamArgs)
         onAssistant
         state
         =
-        use deadline = deadlineSource args.MaxWaitMs
+        use deadline = deadlineSource args.CancelToken args.MaxWaitMs
         try
             use client = createClient args.Config.ApiKey
             let url =
-                $"{baseUrl}/agents/{args.AgentId}/runs/{args.RunId}/stream"
+                $"{!serviceBaseUrl}/agents/{args.AgentId}/runs/{args.RunId}/stream"
             let response =
                 client.GetAsync(
                     url,
@@ -634,7 +648,9 @@ module CursorHttp =
             | None ->
                 readSuccessBody response deadline.Token onAssistant state
         with ex ->
-            if deadline.IsCancellationRequested then
+            if args.CancelToken.IsCancellationRequested then
+                Error "cancelled", state
+            elif deadline.IsCancellationRequested then
                 Error "timeout", state
             else
                 Error $"Request failed: {ex.Message}", state
@@ -647,7 +663,8 @@ module CursorHttp =
         : Result<unit, string> =
         try
             use client = createClient apiKey
-            let url = $"{baseUrl}/agents/{agentId}/runs/{runId}/cancel"
+            let url =
+                $"{!serviceBaseUrl}/agents/{agentId}/runs/{runId}/cancel"
 
             let content =
                 new StringContent("", Encoding.UTF8, "application/json")

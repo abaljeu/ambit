@@ -14,9 +14,10 @@ Updated: 2026-12-08
 - 2026-12-08 — 02 — The Grok Bot fake can poll forever after a reset, Status `review`. A replace or clear ends both fake loops with the cancelled result. A missing `MaxWaitMs` ends at 2 seconds.
 - 2026-12-08 — 02 — The Grok Bot fake can poll forever after a reset, Status `refactor`. The review found no spec miss. The cap stays 2000.
 - 2026-12-08 — Added [03 — Our cancel stops the live Cursor stream](issues/03-our-cancel-stops-the-live-cursor-stream/03-our-cancel-stops-the-live-cursor-stream-ticket.md), Status `build`. Our cancel does not stop the local read of the live Cursor stream. The fix links the run's cancellation token into that read.
+- 2026-12-08 — 03 — Our cancel stops the live Cursor stream, Status `review`. A cancelled run token ends a silent live Cursor stream with `Error "cancelled"`. The project stays open. Stage stays `refactor`.
 
 ## Tickets
 
 - [01 — The reset between Server tests can hang](issues/01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md) Status `done`.
 - [02 — The Grok Bot fake can poll forever after a reset](issues/02-grok-bot-fake-can-poll-forever-after-a-reset/02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md) Status `refactor`.
-- [03 — Our cancel stops the live Cursor stream](issues/03-our-cancel-stops-the-live-cursor-stream/03-our-cancel-stops-the-live-cursor-stream-ticket.md) Status `build`.
+- [03 — Our cancel stops the live Cursor stream](issues/03-our-cancel-stops-the-live-cursor-stream/03-our-cancel-stops-the-live-cursor-stream-ticket.md) Status `review`.

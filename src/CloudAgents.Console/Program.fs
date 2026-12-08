@@ -1,4 +1,5 @@
 open System
+open System.Threading
 open Microsoft.Extensions.Configuration
 open Gambol.CloudAgents
 open Gambol.CloudAgents.Internal
@@ -188,7 +189,8 @@ let streamForResult apiKey agentId runId =
         { Config = { RunnerConfig.ApiKey = apiKey }
           AgentId = agentId
           RunId = runId
-          MaxWaitMs = None }
+          MaxWaitMs = None
+          CancelToken = CancellationToken.None }
     let fold = { Seed = false; OnEvent = applyPrinted }
     match AgentRunner.streamUntilComplete args fold with
     | Error err ->
