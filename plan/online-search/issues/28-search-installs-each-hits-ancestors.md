@@ -1,5 +1,5 @@
 # 28 — Search installs each hit's ancestors
-**Status**: refactor
+**Status**: doc
 One job: A person who picks a found node in the Find dialog gets that node as the zoom root, and that node's ancestors stay Resident after the dialog closes. The Find search adds each hit's ancestor chain to the residency with the found nodes. The reason is item 4 **Want-fulfillment** in [Search spec](../spec.md): hit Headers ride the Want answer `nodes` list, and this ticket adds each ancestor Header on that same list.
 
 Type: coding
