@@ -17,6 +17,6 @@ Keep the person's files current on the App and in the Browser. Upload and Downlo
 - [[plan/marketing-wiki/issues/01-use-page-documents-from-any-connected-device.md]] — marketing wiki portion for this Epic
 - [[plan/selective-client-loading/project.md]] — prior whole-Workspace slice. Done. Successor [[plan/browser-residency/project.md]].
 - [[plan/load-status-phases/project.md]] — done
-- [[plan/login-context-restore/project.md]] — done
+- [[plan/done/login-context-restore/project.md]] — done
 - [[plan/node-bullet-tooltip/project.md]] — done
 - [[plan/relaxed-concurrency/project.md]] — done
