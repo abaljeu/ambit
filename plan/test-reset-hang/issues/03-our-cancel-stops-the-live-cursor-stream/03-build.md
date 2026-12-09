@@ -4,15 +4,15 @@ Ticket: [03 — Our cancel stops the live Cursor stream](03-our-cancel-stops-the
 
 ## Change
 
-[ ] `StreamArgs` in [Public types](../../../../../src/CloudAgents/PublicTypes.fs) gains `CancelToken`.
-[ ] [Cursor HTTP](../../../../../src/CloudAgents/Internal/CursorHttp.fs) `deadlineSource` links that token and still calls `CancelAfter` for `MaxWaitMs`.
+[ ] `StreamArgs` in [Public types](../../../../src/CloudAgents/PublicTypes.fs) gains `CancelToken`.
+[ ] [Cursor HTTP](../../../../src/CloudAgents/Internal/CursorHttp.fs) `deadlineSource` links that token and still calls `CancelAfter` for `MaxWaitMs`.
 [ ] `streamRun` passes the linked token to the request and the reads.
 [ ] The `with` block returns `Error "cancelled"` when the run token is cancelled, and `Error "timeout"` when the deadline fired.
 [ ] `setServiceBaseUrl` aims those requests at a test address. `None` restores `https://api.cursor.com/v1`.
-[ ] [Run Agent Actor](../../../../../src/Server/RunAgentActor.fs) `complete` passes `Async.CancellationToken`.
-[ ] [Cloud Agents console](../../../../../src/CloudAgents.Console/Program.fs) passes `CancellationToken.None`.
-[ ] [Agent runner tests](../../../../../tests/CloudAgents.Tests/AgentRunnerTests.fs), [Agent runner fake tests](../../../../../tests/CloudAgents.Tests/AgentRunnerFakeTests.fs), and [Reset between tests hang tests](../../../../../tests/Server.Tests/ResetBetweenTestsHangTests.fs) pass `CancellationToken.None`.
-[ ] [Cursor HTTP JSON tests](../../../../../tests/CloudAgents.Tests/CursorHttpJsonTests.fs) adds ``cancelled run token ends a silent cursor stream``.
+[ ] [Run Agent Actor](../../../../src/Server/RunAgentActor.fs) `complete` passes `Async.CancellationToken`.
+[ ] [Cloud Agents console](../../../../src/CloudAgents.Console/Program.fs) passes `CancellationToken.None`.
+[ ] [Agent runner tests](../../../../tests/CloudAgents.Tests/AgentRunnerTests.fs), [Agent runner fake tests](../../../../tests/CloudAgents.Tests/AgentRunnerFakeTests.fs), and [Reset between tests hang tests](../../../../tests/Server.Tests/ResetBetweenTestsHangTests.fs) pass `CancellationToken.None`.
+[ ] [Cursor HTTP JSON tests](../../../../tests/CloudAgents.Tests/CursorHttpJsonTests.fs) adds ``cancelled run token ends a silent cursor stream``.
 [ ] Source files changed: 8. The test stays in the existing test file, so the project file is unchanged.
 
 ## Tests
@@ -24,7 +24,7 @@ Ticket: [03 — Our cancel stops the live Cursor stream](03-our-cancel-stops-the
 
 ## Overview
 
-[ ] [Projects overview](../../../../index.md) stays as it is.
+[ ] [Projects overview](../../../index.md) stays as it is.
 [ ] Stage stays `refactor`.
 [ ] The project stays open.
 [ ] The next ticket stays [02 — The Grok Bot fake can poll forever after a reset](../02-grok-bot-fake-can-poll-forever-after-a-reset/02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md).

@@ -4,7 +4,7 @@ Check: pass
 
 ## 1. Current
 
-[[../../../../../doc/current/gambol-cloud-agents.md]]
+[[../../../../doc/current/gambol-cloud-agents.md]]
 
 [x] `StreamArgs.CancelToken` holds the run cancellation token.
 [x] `CursorHttp.streamRun` calls `StreamArgs.ServiceBaseUrl` when that field is `Some`.

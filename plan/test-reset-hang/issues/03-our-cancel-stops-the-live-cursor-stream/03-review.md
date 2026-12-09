@@ -23,8 +23,8 @@ The change as it stands:
 ## 1. Standards
 
 - **Scan.** `python3 scripts/standards-scan.py --diff origin/staging` exited 0. The measure list is `CursorHttp.productionBaseUrl` (2 lines), `CursorHttp.serviceBaseUrl` (2 lines), `CursorHttp.setServiceBaseUrl` (7 lines), and `CursorHttp.deadlineSource` (9 lines). Each listed binding is 40 lines or under. The scan printed no long line, no file-size break, no PHRASE line, and no bare id.
-- **Hard.** `CursorHttp.serviceBaseUrl` and `CursorHttp.setServiceBaseUrl` in `src/CloudAgents/Internal/CursorHttp.fs`. [F# source](../../../../../.agents/rules/fsharp-source.md) says "Use pure functional F#. Don't use mutable." `serviceBaseUrl` is a `ref` cell. `setServiceBaseUrl` assigns that cell. The stored address starts as `https://api.cursor.com/v1`.
-- **Judgement.** Mysterious Name. [Smell baseline](../../../../../plan/context/SMELLS.md). `CursorHttp.deadlineSource` links the run token and the wait in one source: `let source = CancellationTokenSource.CreateLinkedTokenSource cancel`. `CursorHttp.streamRun` names that source `deadline`.
+- **Hard.** `CursorHttp.serviceBaseUrl` and `CursorHttp.setServiceBaseUrl` in `src/CloudAgents/Internal/CursorHttp.fs`. [F# source](../../../../.agents/rules/fsharp-source.md) says "Use pure functional F#. Don't use mutable." `serviceBaseUrl` is a `ref` cell. `setServiceBaseUrl` assigns that cell. The stored address starts as `https://api.cursor.com/v1`.
+- **Judgement.** Mysterious Name. [Smell baseline](../../../../plan/context/SMELLS.md). `CursorHttp.deadlineSource` links the run token and the wait in one source: `let source = CancellationTokenSource.CreateLinkedTokenSource cancel`. `CursorHttp.streamRun` names that source `deadline`.
 - **Core API.** The diff leaves EventId and the Core event serial.
 
 ## 2. Spec

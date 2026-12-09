@@ -20,7 +20,7 @@ Review: [02 — The Grok Bot fake can poll forever after a reset](02-review.md)
 
 ## 2. Hard finding
 
-- The review Hard finding was [Refer by name](../../../../../.agents/rules/refer-by-name.md).
+- The review Hard finding was [Refer by name](../../../../.agents/rules/refer-by-name.md).
 - The ticket named Ticket 01 — The reset between Server tests can hang by number alone on lines 26, 31, 44, and 54.
 - Each of those lines now carries the title Ticket 01 — The reset between Server tests can hang.
 
@@ -33,7 +33,7 @@ Review: [02 — The Grok Bot fake can poll forever after a reset](02-review.md)
 
 ## 4. Tests
 
-- `dotnet test` on [CloudAgents tests](../../../../../tests/CloudAgents.Tests/Gambol.CloudAgents.Tests.fsproj) with filter `FullyQualifiedName~GrokBotOneshotTests` passed 14, failed 0, skipped 0. Duration 317 ms.
+- `dotnet test` on [CloudAgents tests](../../../../tests/CloudAgents.Tests/Gambol.CloudAgents.Tests.fsproj) with filter `FullyQualifiedName~GrokBotOneshotTests` passed 14, failed 0, skipped 0. Duration 317 ms.
 - That run includes ``cleared fake stream with no result ends cancelled``.
 - That run includes ``empty Done keeps listening for a later inbound chunk`` and ``live cancel mid inbound is cancelled not Finish``.
 

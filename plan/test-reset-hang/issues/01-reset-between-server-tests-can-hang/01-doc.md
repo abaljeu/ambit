@@ -4,13 +4,13 @@ Check: pass
 
 ## 1. Current
 
-[[../../../../../doc/current/gambol-server-tests.md]]
+[[../../../../doc/current/gambol-server-tests.md]]
 
 [x] `resetBetweenTests` returns `Result<unit, string list>`.
 [x] A wait that reaches 8000 ms names that wait.
 [x] An error result skips the cache clear and the database clear.
 
-[[../../../../../doc/current/gambol-cloud-agents.md]]
+[[../../../../doc/current/gambol-cloud-agents.md]]
 
 [x] `AgentRunnerFake` ends its stream when the fake changes, or at 30000 ms when `MaxWaitMs` is absent.
 

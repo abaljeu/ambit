@@ -12,8 +12,8 @@ The reviewed range is `d69d2a05` against parent `f5ce9873`, 01 — The reset bet
 
 - **Scan.** `python3 scripts/standards-scan.py --diff origin/staging` printed no line and exited 0. HEAD is `origin/staging` at `830c6c4f`, so that range is empty.
 - **Ticket scan.** `python3 scripts/standards-scan.py --diff f5ce9873`, taken while HEAD was `d69d2a05`, printed measure-fs-size lines. `ServerRunRegistry.finishWorkers` is 33 lines. Each listed binding is 40 lines or under. The scan printed no long line and no file-size break. Exit 0.
-- **Hard.** `ServerRunRegistry.raiseIfAny` in `src/Server/ServerRunRegistry.fs` raises `ResetBoundHit`. [F# source](../../../../../.agents/rules/fsharp-source.md) says "Don't throw Exceptions. Use Error types." The raise is the failure the test runner sees. A refactor that removes the raise changes that failure.
-- **Judgement.** Duplicated Code. [Smell baseline](../../../../../plan/context/SMELLS.md). `ServerRunRegistry.finishWorkers` repeats one `run` shape six times. Each binding is a one-case chooser plus a wait label: `actor pool stop`, `parse unblock`, `parse join`, `mailbox shutdown`, `persist unblock`, `persist join`.
+- **Hard.** `ServerRunRegistry.raiseIfAny` in `src/Server/ServerRunRegistry.fs` raises `ResetBoundHit`. [F# source](../../../../.agents/rules/fsharp-source.md) says "Don't throw Exceptions. Use Error types." The raise is the failure the test runner sees. A refactor that removes the raise changes that failure.
+- **Judgement.** Duplicated Code. [Smell baseline](../../../../plan/context/SMELLS.md). `ServerRunRegistry.finishWorkers` repeats one `run` shape six times. Each binding is a one-case chooser plus a wait label: `actor pool stop`, `parse unblock`, `parse join`, `mailbox shutdown`, `persist unblock`, `persist join`.
 - **Core API.** The diff leaves EventId and the Core event serial.
 
 ## 2. Spec

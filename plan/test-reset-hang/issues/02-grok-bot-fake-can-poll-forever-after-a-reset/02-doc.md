@@ -4,7 +4,7 @@ Check: pass
 
 ## 1. Current
 
-[[../../../../../doc/current/gambol-cloud-agents.md]]
+[[../../../../doc/current/gambol-cloud-agents.md]]
 
 [x] A successful `GrokBotRunner.setFake` or `GrokBotRunner.setFakeStream` raises the Grok Bot fake seam generation.
 [x] `GrokBotFake` ends `waitUntil` and `streamFake` with the cancelled result when that generation differs.

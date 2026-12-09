@@ -21,8 +21,8 @@ The change as it stands:
 ## 1. Standards
 
 - **Scan.** `python3 scripts/standards-scan.py --diff origin/staging` exited 1. The printed hits are the Hard item. The measure list is bindings of 40 lines or under. The scan printed no long line and no file-size break.
-- **Hard.** [Refer by name](../../../../../.agents/rules/refer-by-name.md) says to include a name with every number. `02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md` names [01 — The reset between Server tests can hang](../01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md) by number alone on lines 26, 31, 44, and 54.
-- **Judgement.** Overcomplication. [Smell baseline](../../../../../plan/context/SMELLS.md). `GrokBotFake.waitUntil` calls `loopStop` twice in one pass. The first call passes `fromStream`. The second call passes the generation `waitUntil` just read. `seamGeneration` only increases, and `fromStream` is the earlier read, so a bump fails the first call. The second call returns the same stop.
+- **Hard.** [Refer by name](../../../../.agents/rules/refer-by-name.md) says to include a name with every number. `02-grok-bot-fake-can-poll-forever-after-a-reset-ticket.md` names [01 — The reset between Server tests can hang](../01-reset-between-server-tests-can-hang/01-reset-between-server-tests-can-hang-ticket.md) by number alone on lines 26, 31, 44, and 54.
+- **Judgement.** Overcomplication. [Smell baseline](../../../../plan/context/SMELLS.md). `GrokBotFake.waitUntil` calls `loopStop` twice in one pass. The first call passes `fromStream`. The second call passes the generation `waitUntil` just read. `seamGeneration` only increases, and `fromStream` is the earlier read, so a bump fails the first call. The second call returns the same stop.
 - **Judgement.** Mysterious Name. Smell baseline. `fromStream` in `GrokBotFake.waitUntil` holds the generation `streamFake` captured. The name reads as a stream value.
 - **Core API.** The diff leaves EventId and the Core event serial.
 
@@ -47,7 +47,7 @@ The change as it stands:
 - **Suite.** `scripts/check-test.sh 3174` prints `DONE` and `/tmp/ambit-full-suite-20261208-202003.log`. The log ends with `full suite finished`.
 - **Server.** `tests/Server.Tests` passed 825, failed 0, skipped 1. The skip is ``Change.upload structure persistence preserves existing file mtime``. Duration 3 m 37 s.
 - **Shared.** `tests/Shared.Tests` passed 1953, failed 0, skipped 4. The skips are ``listForPush without git still returns walk``, ``recover silently drops a stale Replace and freezes the parent's children empty``, ``reuses existing owned path without duplicating``, and ``planServerFilePresentOps transitions only matching absent files``. Duration 31 s.
-- **Targeted.** `dotnet test` on [CloudAgents tests](../../../../../tests/CloudAgents.Tests/Gambol.CloudAgents.Tests.fsproj) with filter `FullyQualifiedName~GrokBotOneshotTests` passed 14, failed 0. Duration 0.76 s.
+- **Targeted.** `dotnet test` on [CloudAgents tests](../../../../tests/CloudAgents.Tests/Gambol.CloudAgents.Tests.fsproj) with filter `FullyQualifiedName~GrokBotOneshotTests` passed 14, failed 0. Duration 0.76 s.
 - **Cap neighbors.** ``empty Done keeps listening for a later inbound chunk`` passed in 14 ms. ``live cancel mid inbound is cancelled not Finish`` passed in 11 ms. Both call `GrokBotRunner.setFake None` and then stream with `MaxWaitMs = None`. The cap stays 2000.
 - **Outputs.** ``cleared fake stream with no result ends cancelled`` passed in 22 ms. `waitUntilPolled` waits until `fakeStreamPollCount` moves. The test then calls `GrokBotRunner.setFake None`, requires `Join 500`, and requires `recordCancelOutcome` to store `cancelled`. `recordCancelOutcome` stores `cancelled` only for `ApiError("cancelled", _)`.
 - **Build red run.** `02-build.md` records the same test failing before the generation counter and the cap. Message: `fake stream still polling after the fake was cleared`. Duration 534 ms.
@@ -62,6 +62,6 @@ The change as it stands:
 
 "The following issues were found beyond the ticket scope.  The fixes are suggested."
 
-- **Problem.** [Agent test script](../../../../../scripts/agent-test.sh) `--filter` runs Server tests and Shared tests. A Grok Bot filter in CloudAgents tests has no case there.
+- **Problem.** [Agent test script](../../../../scripts/agent-test.sh) `--filter` runs Server tests and Shared tests. A Grok Bot filter in CloudAgents tests has no case there.
 - **Fix.** Accept a CloudAgents target in that filter case.
 - **Accepted.** The script's `--filter` case names `server`, `shared`, and `both`. This ticket leaves the script. The targeted run used `dotnet test` on the CloudAgents test project.
