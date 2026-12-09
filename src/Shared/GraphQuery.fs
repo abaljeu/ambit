@@ -340,6 +340,14 @@ module GraphQuery =
     let tryFindParentAndIndex (targetId: NodeId) (graph: Graph) : (NodeId * int) option =
         Map.tryFind targetId graph.parentByChild
 
+    /// Structural parent ids from this node toward the root. The start id stays off the list.
+    let ancestorIds (startId: NodeId) (graph: Graph) : NodeId list =
+        let rec loop acc id =
+            match tryFindParentAndIndex id graph with
+            | None -> acc
+            | Some (parentId, _) -> loop (parentId :: acc) parentId
+        loop [] startId
+
     /// Child under focus when valid; else sibling beside focus under its parent.
     let resolveOwnedFileDirectoryInsert
         (graph: Graph)

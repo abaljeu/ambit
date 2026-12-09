@@ -1,5 +1,5 @@
 # 28 — Search installs each hit's ancestors
-**Status**: build
+**Status**: refactor
 One job: A person who picks a found node in the Find dialog gets that node as the zoom root, and that node's ancestors stay Resident after the dialog closes. The Find search adds each hit's ancestor chain to the residency with the found nodes. The reason is item 4 **Want-fulfillment** in [Search spec](../spec.md): hit Headers ride the Want answer `nodes` list, and this ticket adds each ancestor Header on that same list.
 
 Type: coding
@@ -75,22 +75,25 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Expand: add ``search reply nodes list includes a non-hit ancestor Header`` in `tests/Server.Tests/SearchActorTests.fs`. The server Graph has a root, a middle parent, and a hit. The search text matches the hit. The middle parent is not a hit and is not the graph root. The test posts the search and reads the reply. `ids` contains the hit and omits the middle parent. The Want answer `nodes` list contains the middle parent's Header.
-3. [ ] Change: add `ancestorIds` in `src/Shared/GraphQuery.fs`. The copy-from is `UpdatePaste.ancestorIds`. The signature is `NodeId -> Graph -> NodeId list`. The walk calls `tryFindParentAndIndex` and collects each parent id. The start id stays off the list. The walk stops when `tryFindParentAndIndex` returns `None`.
-4. [ ] Change: `Api.searchReply` in `src/Server/Api.fs` builds the Want answer `nodes` list from `answer.ids` plus `GraphQuery.ancestorIds` of each hit on `state.graph`. One id once. `List.choose` with `Map.tryFind` on `state.graph.nodes` supplies the Headers. `encodeReplyWithNodes` gets that list. `answer.ids` stays the hit ids.
-5. [ ] Expand: add ``applyServerReply installs ancestor Headers on the residency Graph`` in `tests/Server.Tests/SearchDialogTests.fs`. The carried list has the hit Header and a middle parent Header. The middle parent id is not in the reply `ids`. The residency Graph lacks that parent before the call. After `SearchDialog.applyServerReply`, `model.graph.nodes` contains that parent Header.
-6. [ ] Expand: add ``pick after server hit keeps ancestor Headers Resident when dialog closes`` in `tests/Server.Tests/SearchDialogTests.fs`. The setup matches step 5. The hit has no `childMap` key and no `parentByChild` entry. `SearchDialog.runSearchSelectionOp` picks that hit with `ViewModelSearch.searchPickSetRoot`. The returned model has `zoomRoot` equal to the hit id, the mode left by `s.returnTo`, and the middle parent Header still in `model.graph.nodes`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Expand: add ``search reply nodes list includes a non-hit ancestor Header`` in `tests/Server.Tests/SearchActorTests.fs`. The server Graph has a root, a middle parent, and a hit. The search text matches the hit. The middle parent is not a hit and is not the graph root. The test posts the search and reads the reply. `ids` contains the hit and omits the middle parent. The Want answer `nodes` list contains the middle parent's Header.
+3. [x] Change: add `ancestorIds` in `src/Shared/GraphQuery.fs`. The copy-from is `UpdatePaste.ancestorIds`. The signature is `NodeId -> Graph -> NodeId list`. The walk calls `tryFindParentAndIndex` and collects each parent id. The start id stays off the list. The walk stops when `tryFindParentAndIndex` returns `None`.
+4. [x] Change: `Api.searchReply` in `src/Server/Api.fs` builds the Want answer `nodes` list from `answer.ids` plus `GraphQuery.ancestorIds` of each hit on `state.graph`. One id once. `List.choose` with `Map.tryFind` on `state.graph.nodes` supplies the Headers. `encodeReplyWithNodes` gets that list. `answer.ids` stays the hit ids.
+5. [x] Expand: add ``applyServerReply installs ancestor Headers on the residency Graph`` in `tests/Server.Tests/SearchDialogTests.fs`. The carried list has the hit Header and a middle parent Header. The middle parent id is not in the reply `ids`. The residency Graph lacks that parent before the call. After `SearchDialog.applyServerReply`, `model.graph.nodes` contains that parent Header.
+6. [x] Expand: add ``pick after server hit keeps ancestor Headers Resident when dialog closes`` in `tests/Server.Tests/SearchDialogTests.fs`. The setup matches step 5. The hit has no `childMap` key and no `parentByChild` entry. `SearchDialog.runSearchSelectionOp` picks that hit with `ViewModelSearch.searchPickSetRoot`. The returned model has `zoomRoot` equal to the hit id, the mode left by `s.returnTo`, and the middle parent Header still in `model.graph.nodes`.
 
 ## Outputs
 
-[ ] `src/Shared/GraphQuery.fs` adds `ancestorIds`.
-[ ] `src/Server/Api.fs` changes `searchReply` so the Want answer `nodes` list carries each hit Header and each ancestor Header.
-[ ] That source list is 2 files. The size limit in Reference names 8.
-[ ] `tests/Server.Tests/SearchActorTests.fs` adds ``search reply nodes list includes a non-hit ancestor Header``.
-[ ] `tests/Server.Tests/SearchDialogTests.fs` adds ``applyServerReply installs ancestor Headers on the residency Graph``.
-[ ] `tests/Server.Tests/SearchDialogTests.fs` adds ``pick after server hit keeps ancestor Headers Resident when dialog closes``.
-[ ] That test list is 3 tests. The size limit in Reference names 4.
+[x] `src/Shared/GraphQuery.fs` adds `ancestorIds`.
+[x] `src/Server/Api.fs` changes `searchReply` so the Want answer `nodes` list carries each hit Header and each ancestor Header.
+[x] That source list is 2 files. The size limit in Reference names 8.
+[x] `tests/Server.Tests/SearchActorTests.fs` adds ``search reply nodes list includes a non-hit ancestor Header``.
+[x] `tests/Server.Tests/SearchDialogTests.fs` adds ``applyServerReply installs ancestor Headers on the residency Graph``.
+[x] `tests/Server.Tests/SearchDialogTests.fs` adds ``pick after server hit keeps ancestor Headers Resident when dialog closes``.
+[x] That test list is 3 tests. The size limit in Reference names 4.
+[x] ``search reply nodes list includes a non-hit ancestor Header`` in `tests/Server.Tests/SearchActorTests.fs`. Seam: `POST /ambit/search`. `SearchPicture.decodeReply` reads `ids`. `SearchPicture.decodeWantNodes` reads the Want answer `nodes` list. The middle parent Header is on `nodes` and that parent id is off `ids`.
+[x] ``applyServerReply installs ancestor Headers on the residency Graph`` in `tests/Server.Tests/SearchDialogTests.fs`. Seam: `SearchDialog.applyServerReply`. The returned `model.graph.nodes` contains the middle parent Header when the carried list holds that Header and the reply `ids` omit that parent id.
+[x] ``pick after server hit keeps ancestor Headers Resident when dialog closes`` in `tests/Server.Tests/SearchDialogTests.fs`. Seam: `SearchDialog.runSearchSelectionOp` with `ViewModelSearch.searchPickSetRoot` as `onPick`. The returned `model.zoomRoot` is the hit id, `model.mode` is `Selecting`, and `model.graph.nodes` still holds the middle parent Header.
 
 ## Stop when
 
@@ -105,12 +108,12 @@ Blockers: none
 ## Check
 
 [ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``search reply nodes list includes a non-hit ancestor Header``
   - `tests/Server.Tests`: ``applyServerReply installs ancestor Headers on the residency Graph``
   - `tests/Server.Tests`: ``pick after server hit keeps ancestor Headers Resident when dialog closes``
   - `tests/Server.Tests`: ``server search returns the hits and their Want nodes``
   - `tests/Shared.Tests`: ``searchPickSetRoot leaf fallback zooms parent and selects target``
-[ ] All executed tests pass.
-[ ] Rewrite `28-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `28-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

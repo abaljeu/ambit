@@ -351,6 +351,65 @@ let ``server search returns the hits and their Want nodes`` () = task {
 }
 
 [<Fact>]
+let ``search reply nodes list includes a non-hit ancestor Header`` () = task {
+    let dir = newTempDir ()
+    use client = createClientForDir dir
+    let! _, before = StateEndpointTests.readFullState client
+    let middleId = NodeId.New()
+    let hitId = NodeId.New()
+    let term = "ancestorhit"
+    let change =
+        SpecialNodeTestHelpers.changeEventZero
+            ""
+            [ Op.NewNode(middleId, "quiet middle")
+              Op.NewNode(hitId, term)
+              Op.Replace(before.root, [], [ ChildNode.owner middleId ])
+              Op.Replace(middleId, [], [ ChildNode.owner hitId ]) ]
+    let body =
+        Enc.toString 0 (
+            ApiResponseSerialization.encodeChangeRequest
+                { events = [ change ]; want = [] })
+    use posted =
+        new StringContent(body, Encoding.UTF8, "application/json")
+    let! created = client.PostAsync("/ambit/events", posted)
+    Assert.Equal(HttpStatusCode.OK, created.StatusCode)
+    let! _, after = StateEndpointTests.readFullState client
+    Assert.NotEqual(after.root, middleId)
+    Assert.Equal(
+        Some(middleId, 0),
+        Graph.tryFindParentAndIndex hitId after)
+    Assert.Equal(
+        Some(after.root, 0),
+        Graph.tryFindParentAndIndex middleId after)
+    let header = after.nodes.[middleId]
+    let request: SearchPicture.Request =
+        { text = term
+          startId = after.root
+          generation = None
+          count = ViewModelSearch.searchHitCap }
+    let searchBody =
+        Enc.toString 0 (SearchPicture.encodeRequest request)
+    use content =
+        new StringContent(searchBody, Encoding.UTF8, "application/json")
+    let! response = client.PostAsync("/ambit/search", content)
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode)
+    let! json = response.Content.ReadAsStringAsync()
+    match Dec.fromString SearchPicture.decodeReply json with
+    | Error err -> failwith err
+    | Ok reply ->
+        Assert.Contains(hitId, reply.ids)
+        Assert.DoesNotContain(middleId, reply.ids)
+    match Dec.fromString SearchPicture.decodeWantNodes json with
+    | Error err -> failwith err
+    | Ok nodes ->
+        let carried =
+            nodes |> List.filter (fun node -> node.id = middleId)
+        Assert.Equal(1, carried.Length)
+        Assert.Equal(header.text, carried.[0].text)
+        Assert.Equal(header.id, carried.[0].id)
+}
+
+[<Fact>]
 let ``postSearch rejects a body without search text`` () = task {
     let! result =
         Api.postSearch (door (handle (Graph.create ()))) "{}"
