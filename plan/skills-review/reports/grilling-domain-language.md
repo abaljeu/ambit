@@ -14,7 +14,7 @@ Smells (judgement): **Duplicated Code / Overcomplication** — `batch-grill-me` 
 
 ## Spec
 
-Spec: [[plan/skills-cleanup/spec.md]].
+Spec: [[plan/done/skills-cleanup/spec.md]].
 
 1. **(c)** `grill-with-docs/SKILL.md` description still says “ADR's and glossary.” Spec Decision 12 / US 20: “Always say Committed Decision, not ADR.”
 

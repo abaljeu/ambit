@@ -22,4 +22,4 @@ Filed from [[core-api-boundary-review.md]] (verdict **partial**). No code mitiga
 ## Left unstaged
 
 - [[.agents/skills/wayfinder/SKILL.md]]
-- [[plan/skills-cleanup/project.md]] and [[plan/skills-cleanup/reports/]]
+- [[plan/done/skills-cleanup/project.md]] and [[plan/done/skills-cleanup/reports/]]

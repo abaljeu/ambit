@@ -6,4 +6,4 @@ Layout is separate from behavior inside RowView and FocusView.
 
 ## Projects
 
-- [[plan/rowview-layout-behavior/project.md]]
+- [[plan/done/rowview-layout-behavior/project.md]]

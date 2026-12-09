@@ -9,7 +9,7 @@ Date: 2026-09-02. No commit. No product code.
 - Destination: [[plan/webview2-azure-origin/project.md]] — **WebView2 Azure origin**
 - Number: `01` because the Project had no issues. Did not keep Roadmap `14`.
 
-No existing `plan/<slug>/` covered App WebView2 origin, Azure host discovery, cookie copy, or LocalProxy `/_desktop` after Navigate. [[plan/client-start-time/project.md]] is App boot cache. [[plan/login-context-restore/project.md]] is done Safari auth. [[plan/transport-layer/project.md]] is connector Actors. Did not join those.
+No existing `plan/<slug>/` covered App WebView2 origin, Azure host discovery, cookie copy, or LocalProxy `/_desktop` after Navigate. [[plan/client-start-time/project.md]] is App boot cache. [[plan/done/login-context-restore/project.md]] is done Safari auth. [[plan/transport-layer/project.md]] is connector Actors. Did not join those.
 
 Status stays `ready-for-agent`. Checklist, Context, and history Comments are preserved. Replaced the outdated “no App Project folder / lives on the Roadmap” paragraph. Comments add: rehomed from [[plan/roadmap/issues/]].
 
