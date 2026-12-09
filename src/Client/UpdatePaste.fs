@@ -60,13 +60,6 @@ let private createdNodeIds (graph: Graph) (topIds: NodeId list) : NodeId list =
         List.fold walk (id :: acc) childIds
     topIds |> List.fold walk [] |> List.rev
 
-let private ancestorIds (graph: Graph) (nodeId: NodeId) : NodeId list =
-    let rec loop acc id =
-        match Graph.tryFindParentAndIndex id graph with
-        | None -> acc
-        | Some (parentId, _) -> loop (parentId :: acc) parentId
-    loop [] nodeId
-
 let private expandCollapsed
     (graph: Graph) (siteMap: SiteMap) (nextId: SiteId) (nodeId: NodeId)
     : SiteMap * SiteId =
@@ -85,7 +78,7 @@ let private revealCreatedNode (model: VM) (nodeId: NodeId) : VM =
         reconcileSiteMapFrom
             model.graph model.zoomRoot model.siteMap model.nextSiteId
     let siteMap, nextId =
-        ancestorIds model.graph nodeId
+        GraphQuery.ancestorIds nodeId model.graph
         |> List.fold
             (fun (siteMap, nextId) ancestorId ->
                 expandCollapsed model.graph siteMap nextId ancestorId)

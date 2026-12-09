@@ -255,3 +255,64 @@ let ``pick on an empty result list does nothing`` () =
     match afterFileDown.mode with
     | FileSearchDialog down -> Assert.Equal(0, down.selectedIndex)
     | _ -> failwith "expected file search to stay open"
+
+let private carriedAncestor () : VM * Node * Node * SearchPicture.Reply =
+    SearchDialog.resetSearchResults ()
+    let hitId = NodeId.New()
+    let middleId = NodeId.New()
+    let term = "ancestorhit"
+    let hit = Node.Create(hitId, text = term)
+    let middle = Node.Create(middleId, text = "quiet middle")
+    let model =
+        { VmTestHelpers.emptyModel (Graph.create ()) with
+            mode =
+                SearchDialog
+                    { invokedCommand = "Find"
+                      query = term
+                      selectedIndex = 0
+                      returnTo = Selecting
+                      onPick = ViewModelSearch.searchPickSetRoot
+                      serverHitIds = [] } }
+    let reply: SearchPicture.Reply =
+        { ids = [ hitId ]
+          matchKey = SearchPicture.Text term }
+    model, hit, middle, reply
+
+let private headerText (graph: Graph) (id: NodeId) : string =
+    match Map.tryFind id graph.nodes with
+    | Some header -> header.text
+    | None -> failwith "Header missing from the residency Graph"
+
+[<Fact>]
+let ``applyServerReply installs ancestor Headers on the residency Graph`` () =
+    let model, hit, middle, reply = carriedAncestor ()
+    Assert.False(model.graph.nodes.ContainsKey middle.id)
+    Assert.DoesNotContain(middle.id, reply.ids)
+    let installed, effects =
+        SearchDialog.applyServerReply
+            ViewModelSearch.searchHitCap
+            reply
+            [ hit; middle ]
+            model
+    Assert.Empty(effects)
+    Assert.Equal(middle.text, headerText installed.graph middle.id)
+
+[<Fact>]
+let ``pick after server hit keeps ancestor Headers Resident when dialog closes`` () =
+    let model, hit, middle, reply = carriedAncestor ()
+    let installed, _ =
+        SearchDialog.applyServerReply
+            ViewModelSearch.searchHitCap
+            reply
+            [ hit; middle ]
+            model
+    Assert.False(installed.graph.childMap.ContainsKey hit.id)
+    Assert.Equal(None, Graph.tryFindParentAndIndex hit.id installed.graph)
+    let picked, effects =
+        SearchDialog.runSearchSelectionOp installed.mode installed
+    Assert.Empty(effects)
+    Assert.Equal(hit.id, picked.zoomRoot)
+    match picked.mode with
+    | Selecting -> ()
+    | _ -> failwith "expected Selecting"
+    Assert.Equal(middle.text, headerText picked.graph middle.id)

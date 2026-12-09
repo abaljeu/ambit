@@ -500,6 +500,9 @@ module Api =
                         request
                 let nodes =
                     answer.ids
+                    |> List.collect (fun id ->
+                        id :: GraphQuery.ancestorIds id state.graph)
+                    |> List.distinct
                     |> List.choose (fun id ->
                         Map.tryFind id state.graph.nodes)
                 return

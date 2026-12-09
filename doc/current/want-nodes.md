@@ -19,6 +19,7 @@ A Find or Move server reply includes the found Nodes on the Want answer `nodes` 
 [x] A server reply with Find results includes the found Nodes as Want-fulfillment.
 [ ] Move uses that same reply.
 [x] Hit Headers ride the existing Want answer `nodes` list.
+[x] Ancestor Headers ride that same list.
 [x] There is no new package.
 
 ## Data
