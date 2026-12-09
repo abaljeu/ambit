@@ -108,7 +108,7 @@ let ``Poll answer chains the next Included residency Want`` () =
     Assert.Equal<NodeId list>([ fixture.childId ], nextWant)
     Assert.Contains(effects, function | PollServer _ -> true | _ -> false)
 
-let private solidCircleParent () =
+let private parsedEmptyParent () =
     let graph0 = Graph.create ()
     let parentId = NodeId.New()
     let parent =
@@ -117,14 +117,14 @@ let private solidCircleParent () =
         graph0
         |> Graph.addDetachedNode parent
         |> Graph.replace graph0.root 0 [] [ ChildNode.owner parentId ]
-        |> requireOk "solid.root"
+        |> requireOk "parsed.root"
     let siteMap, nextId =
         ViewModel.buildSiteMapFrom browser parentId (Sid 0)
     parentId, browser, siteMap, nextId
 
 [<Fact>]
-let ``ready Poll installs Children for a solid-circle parent`` () =
-    let parentId, browser, siteMap, nextId = solidCircleParent ()
+let ``ready Poll installs Children for a Parsed parent with no Children`` () =
+    let parentId, browser, siteMap, nextId = parsedEmptyParent ()
     let baseModel = modelFor browser siteMap nextId parentId
     let cold = UpdateHelpers.currentWant baseModel
     Assert.DoesNotContain(parentId, cold)

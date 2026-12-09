@@ -8,13 +8,13 @@ Ticket: [06 — Children missing on the first connect after idle](../06-children
 
 `Want.composeWhenServerReady` has that same type. Both functions share one private walk. The walk is the Included walk, then the three child ranks.
 
-`composeWhenServerReady` keeps an absent Header, then a solid-circle Header. A solid-circle Header is present, `Node.documentStateEnum` is `Current` or `PullingFile`, and `GraphChildren.tryGet` is `Some []`.
+`composeWhenServerReady` keeps an absent Header, then a Parsed Header Loaded with no Children. That Header is present, and `Node.isParsedWithoutChildren` is true. `Node.documentStateEnum` is `Current` or `PullingFile`, and `GraphChildren.tryGet` is `Some []`.
 
 - Absent ids stay in walk order and come first.
-- Solid-circle ids follow, in walk order.
+- Parsed-empty ids follow, in walk order.
 - `List.truncate 100` applies to that joined list.
 
-On a walk with no solid-circle id, `composeWhenServerReady` returns the same ids as `Want.compose`.
+On a walk with no Parsed Header Loaded with no Children, `composeWhenServerReady` returns the same ids as `Want.compose`.
 
 ## Poll
 
@@ -24,7 +24,7 @@ On a walk with no solid-circle id, `composeWhenServerReady` returns the same ids
 
 ## Tests
 
-``composeWhenServerReady asks for a solid-circle Header`` in `tests/Shared.Tests/WantTests.fs` calls `Want.compose` and `Want.composeWhenServerReady` on `zoomWithChildren [ "leaf" ]`.
+``composeWhenServerReady asks for a Parsed Header with no Children`` in `tests/Shared.Tests/WantTests.fs` calls `Want.compose` and `Want.composeWhenServerReady` on `zoomWithChildren [ "leaf" ]`.
 
 - `Want.compose` returns `[]`.
 - `Want.composeWhenServerReady` contains the leaf id.
@@ -33,7 +33,7 @@ On a walk with no solid-circle id, `composeWhenServerReady` returns the same ids
 
 ``compose is empty when Included is Loaded`` stays a `Want.compose` call and still expects `[]`.
 
-``ready Poll installs Children for a solid-circle parent`` in `tests/Server.Tests/BrowserResidencyClientTests.fs` calls `UpdateHelpers.currentWant` on a Browser Graph whose parent Header is on the Included walk, Parsed, and Loaded with `[]`.
+``ready Poll installs Children for a Parsed parent with no Children`` in `tests/Server.Tests/BrowserResidencyClientTests.fs` calls `UpdateHelpers.currentWant` on a Browser Graph whose parent Header is on the Included walk, Parsed, and Loaded with `[]`.
 
 - With `syncInfo.isServerReady = true`, `currentWant` contains that parent id.
 - With `isServerReady = false`, `currentWant` omits that parent id.
@@ -48,7 +48,7 @@ On a walk with no solid-circle id, `composeWhenServerReady` returns the same ids
 
 `scripts/agent-test.sh --filter` for the tests the ticket names:
 
-- ``composeWhenServerReady asks for a solid-circle Header`` passed 1, failed 0. The same filter included ``compose is empty when Included is Loaded``, which passed.
-- ``ready Poll installs Children for a solid-circle parent`` passed 1, failed 0.
+- ``composeWhenServerReady asks for a Parsed Header with no Children`` passed 1, failed 0. The same filter included ``compose is empty when Included is Loaded``, which passed.
+- ``ready Poll installs Children for a Parsed parent with no Children`` passed 1, failed 0.
 
 Check: pass

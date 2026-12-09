@@ -283,6 +283,12 @@ module Node =
     let documentStateEnum (node: Node) : DocumentStateEnum =
         DocumentState.toLegacy node.documentState
 
+    /// Parsed or PullingFile, and Loaded with no Children.
+    let isParsedWithoutChildren (graph: Graph) (node: Node) : bool =
+        let state = documentStateEnum node
+        (state = Current || state = PullingFile)
+        && GraphChildren.tryGet graph node.id = Some []
+
     /// Set parseState and pullingFile from the wire enum.
     let withDocumentState (state: DocumentStateEnum) (node: Node) : Node =
         { node with

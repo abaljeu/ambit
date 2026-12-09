@@ -281,7 +281,7 @@ let ``compose is empty when Included is Loaded`` () =
     Assert.Equal<NodeId list>([], want)
 
 [<Fact>]
-let ``composeWhenServerReady asks for a solid-circle Header`` () =
+let ``composeWhenServerReady asks for a Parsed Header with no Children`` () =
     let graph, siteMap, zoomId, childIds = zoomWithChildren [ "leaf" ]
     let leafId = childIds.[0]
     let plain = Want.compose graph siteMap zoomId

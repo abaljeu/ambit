@@ -4,7 +4,8 @@ namespace Gambol.Shared
 /// Absent ids on the Included walk, then three ranks of children,
 /// including children of folded members. No reserved or Zoom tier.
 /// Each Poll Want keeps at most 100 ids in that walk order.
-/// When the Server is ready, a solid-circle Header follows the Absent ids.
+/// When the Server is ready, a Parsed Header Loaded with no Children
+/// follows the Absent ids.
 [<RequireQualifiedAccess>]
 module Want =
 
@@ -13,14 +14,11 @@ module Want =
         | None -> true
         | Some _ -> false
 
-    /// Present Header, Current or PullingFile, Loaded with [].
-    let private isSolidCircle (graph: Graph) (id: NodeId) : bool =
+    /// Present Header that is Parsed or PullingFile and Loaded with [].
+    let private parsedWithoutChildren (graph: Graph) (id: NodeId) : bool =
         match Map.tryFind id graph.nodes with
         | None -> false
-        | Some node ->
-            let state = Node.documentStateEnum node
-            (state = Current || state = PullingFile)
-            && GraphChildren.tryGet graph id = Some []
+        | Some node -> Node.isParsedWithoutChildren graph node
 
     let private walkIds
         (graph: Graph)
@@ -47,7 +45,8 @@ module Want =
         |> List.filter (headerIsAbsent graph)
         |> List.truncate 100
 
-    /// Absent ids, then solid-circle Headers, in walk order. At most 100.
+    /// Absent ids, then Parsed Headers Loaded with no Children, in walk
+    /// order. At most 100.
     let composeWhenServerReady
         (graph: Graph)
         (siteMap: SiteMap)
@@ -55,5 +54,5 @@ module Want =
         : NodeId list =
         let ids = walkIds graph siteMap zoomRoot
         let absent = List.filter (headerIsAbsent graph) ids
-        let solid = List.filter (isSolidCircle graph) ids
-        absent @ solid |> List.truncate 100
+        let parsedEmpty = List.filter (parsedWithoutChildren graph) ids
+        absent @ parsedEmpty |> List.truncate 100
