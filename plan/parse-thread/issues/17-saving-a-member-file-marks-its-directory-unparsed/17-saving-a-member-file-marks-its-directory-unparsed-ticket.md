@@ -1,6 +1,6 @@
 # 17 — Saving a member file marks its Directory Unparsed
 
-**Status:** review
+**Status:** done
 **Type:** coding
 **Blocked by:** None — can start immediately
 
