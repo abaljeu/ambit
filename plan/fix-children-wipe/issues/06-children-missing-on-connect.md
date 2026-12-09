@@ -1,6 +1,6 @@
 # 06 — Children missing on the first connect after idle
 
-**Status**: doc
+**Status**: coded
 
 One job: The Browser shows the Children under a named Header once the Server is ready and the Server Graph holds those Children. A Header painted Parsed with empty Children is asked for again on Poll.
 

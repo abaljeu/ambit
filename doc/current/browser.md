@@ -42,6 +42,7 @@ The Browser is the spoken name for Gambol.Client.
 
 [x] `SyncInfo.initial` in [View model sync](src/Shared/ViewModelSync.fs) sets `hasGraphAtEvent` false.
 [x] `stateLoaded` in [Update](src/Client/Update.fs) sets `eventId` from `response.eventId` and sets `hasGraphAtEvent` true through `SyncInfo.withGraphAtEvent`. The flag is true for event id `EventId.zero` and for `isReady` false.
+[x] `stateLoaded` sets `isServerReady` from `response.isReady` through `SyncInfo.withServerReady`.
 [x] `pollTick` calls `SyncPlanner.tryStartPoll` with `model.eventId` when [Update helpers](src/Client/UpdateHelpers.fs) `graphAtEventLoaded` is true.
 [x] [Update save](src/Client/UpdateSave.fs) `saveOpFor` reads `graphAtEventLoaded` first and sends Save when that flag is true.
 [x] Callers of `saveOpFor`:
@@ -59,7 +60,25 @@ The Browser is the spoken name for Gambol.Client.
 
 [x] `loadSaveCommandRequest` and `loadRequestFor` store `model.eventId` on the command.
 [x] [Program](src/Client/Program.fs) `initialModel` sets `eventId` to `EventId.zero` and `syncInfo` to `SyncInfo.initial`.
-[x] `finishPaint` dispatches `StateLoaded`, then calls `ensurePolling`, then `runBootPoll`. `runBootPoll` posts `model.eventId`.
+[x] `finishPaint` dispatches `StateLoaded`, then calls `ensurePolling`, then `runBootPoll`. `runBootPoll` posts `currentPollRequest`. That request stores `model.eventId` and `currentWant`.
+
+## Want
+
+[x] `currentWant` calls `Want.compose` when `model.syncInfo.isServerReady` is false.
+[x] `currentWant` calls `Want.composeWhenServerReady` when `model.syncInfo.isServerReady` is true.
+[x] `Want.compose` in [Want](src/Shared/Want.fs) keeps an Absent Header.
+[x] `Want.compose` and `Want.composeWhenServerReady` share one walk: the Included walk, then the three child ranks.
+[x] `List.truncate 100` caps the `Want.compose` list.
+[x] `Want.composeWhenServerReady` keeps an Absent Header, then a Header where `Node.isParsedWithoutChildren` is true.
+[x] `Want.composeWhenServerReady` lists Absent ids first, in walk order.
+[x] `Want.composeWhenServerReady` lists Parsed without Children ids after the Absent ids, in walk order.
+[x] `List.truncate 100` caps the joined `Want.composeWhenServerReady` list.
+[x] `Node.isParsedWithoutChildren` in [Model](src/Shared/Model.fs) is the status Parsed without Children.
+[x] `Node.isParsedWithoutChildren` is a Resident Header whose `Node.documentStateEnum` is `Current` or `PullingFile`, and whose `GraphChildren.tryGet` is `Some []`.
+[x] On a walk with no Parsed without Children Header, `Want.composeWhenServerReady` returns the same ids as `Want.compose`.
+[x] `currentPollRequest` and `currentChangeRequest` store `currentWant` on `want`.
+[x] A Poll whose `childMap` lists Children for a Parsed without Children Header installs those Children.
+[x] The next `currentWant` omits a Header once its Children are installed.
 
 ## Explanation
 
