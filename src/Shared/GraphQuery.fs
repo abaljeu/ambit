@@ -340,7 +340,7 @@ module GraphQuery =
     let tryFindParentAndIndex (targetId: NodeId) (graph: Graph) : (NodeId * int) option =
         Map.tryFind targetId graph.parentByChild
 
-    /// Structural parent ids from this node toward the root. The start id stays off the list.
+    /// The list runs root first, ending at the start id's parent. The start id stays off the list.
     let ancestorIds (startId: NodeId) (graph: Graph) : NodeId list =
         let rec loop acc id =
             match tryFindParentAndIndex id graph with

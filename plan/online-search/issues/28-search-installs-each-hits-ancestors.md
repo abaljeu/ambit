@@ -1,6 +1,6 @@
 # 28 — Search installs each hit's ancestors
-**Status**: doc
-One job: A person who picks a found node in the Find dialog gets that node as the zoom root, and that node's ancestors stay Resident after the dialog closes. The Find search adds each hit's ancestor chain to the residency with the found nodes. The reason is item 4 **Want-fulfillment** in [Search spec](../spec.md): hit Headers ride the Want answer `nodes` list, and this ticket adds each ancestor Header on that same list.
+**Status**: coded
+One job: A person who picks a found node in the Find dialog gets that node as the zoom root, and that node's ancestors stay Resident after the dialog closes. The Find search adds each hit's ancestor chain to the residency with the found nodes. The reason is **Want-fulfillment** in [Search spec](../spec.md): hit Headers ride the Want answer `nodes` list, and this ticket adds each ancestor Header on that same list.
 
 Type: coding
 Blockers: none
@@ -53,7 +53,7 @@ Blockers: none
 
 ### Reference
 
-[x] Item 4 **Want-fulfillment** and item 2 **Append** in the Search spec named in the One job line. Hit Headers ride the Want answer `nodes` list. The client adds those nodes to the residency Graph and then lists the hits.
+[x] **Want-fulfillment** and **Append** in the Search spec named in the One job line. Hit Headers ride the Want answer `nodes` list. The client adds those nodes to the residency Graph and then lists the hits.
 [x] [23 — Server search works](23-server-search-works.md) is done. The Server returns Find hit Headers on the Want answer `nodes` list. The client adds those Headers to the residency Graph.
 [x] [26 — Resumed typing finds server hits locally](26-resumed-typing-finds-server-hits-locally.md) is defined. That ticket records the same rule: an ancestor Header is on the Want answer `nodes` list only when that ancestor id is itself a hit. Blockers on this ticket stay none.
 [x] Alan, 2026-12-08. Two ways put a hit's ancestors on the client. The search adds each hit's ancestor chain to the residency with the found nodes. A pick fetches that chain only for the chosen hit.
@@ -103,7 +103,7 @@ Blockers: none
 [ ] Stop when the edit adds a `childMap` key only to carry a Header.
 [ ] Stop when the edit fetches ancestors on pick.
 [ ] Stop when the edit changes the zoom rule in `searchPickSetRoot`.
-[ ] Stop when the edit contradicts item 4 **Want-fulfillment**.
+[ ] Stop when the edit contradicts **Want-fulfillment**.
 
 ## Check
 
