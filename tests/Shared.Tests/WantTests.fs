@@ -281,6 +281,33 @@ let ``compose is empty when Included is Loaded`` () =
     Assert.Equal<NodeId list>([], want)
 
 [<Fact>]
+let ``composeWhenServerReady asks for a solid-circle Header`` () =
+    let graph, siteMap, zoomId, childIds = zoomWithChildren [ "leaf" ]
+    let leafId = childIds.[0]
+    let plain = Want.compose graph siteMap zoomId
+    Assert.Equal<NodeId list>([], plain)
+    let ready = Want.composeWhenServerReady graph siteMap zoomId
+    Assert.Contains(leafId, ready)
+    let twoGraph, twoSite, twoZoom, twoIds =
+        zoomWithChildren [ "kept"; "gone" ]
+    let loadedEmpty = twoIds.[0]
+    let absentId = twoIds.[1]
+    let mixed = absentUnloaded absentId twoGraph
+    let mixedWant =
+        Want.composeWhenServerReady mixed twoSite twoZoom
+    Assert.Equal<NodeId list>([ absentId; loadedEmpty ], mixedWant)
+    let unparsedNode =
+        graph.nodes.[leafId] |> Node.withDocumentState Unparsed
+    let unparsed =
+        Graph.fromNodes
+            graph.root
+            (Map.add leafId unparsedNode graph.nodes)
+            graph.childMap
+    let unparsedWant =
+        Want.composeWhenServerReady unparsed siteMap zoomId
+    Assert.DoesNotContain(leafId, unparsedWant)
+
+[<Fact>]
 let ``installWantAnswer refuses a dangling edge`` () =
     let graph, _, _, childIds = zoomWithChildren [ "a" ]
     let missing = NodeId.New()

@@ -1,6 +1,6 @@
 # 06 — Children missing on the first connect after idle
 
-**Status**: build
+**Status**: review
 
 One job: The Browser shows the Children under a named Header once the Server is ready and the Server Graph holds those Children. A Header painted Parsed with empty Children is asked for again on Poll.
 
@@ -53,8 +53,8 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Expand `Want` in `src/Shared/Want.fs` with public `composeWhenServerReady`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Expand `Want` in `src/Shared/Want.fs` with public `composeWhenServerReady`.
    - `Want.compose` stays `Graph -> SiteMap -> NodeId -> NodeId list`.
    - `composeWhenServerReady` has that same type.
    - Both functions share one private walk: the Included walk, then the three child ranks.
@@ -62,29 +62,29 @@ Blockers: none
    - `composeWhenServerReady` keeps an absent Header, then a solid-circle Header. A solid-circle Header is present, `Node.documentStateEnum node` is `Current` or `PullingFile`, and `GraphChildren.tryGet graph id` is `Some []`.
    - Absent ids stay in walk order and come first. Solid-circle ids follow, in walk order. `List.truncate 100` applies to that joined list.
    - On a walk with no solid-circle id, `composeWhenServerReady` returns the same ids as `Want.compose`.
-3. [ ] Change `currentWant` in `src/Client/UpdateHelpers.fs`.
+3. [x] Change `currentWant` in `src/Client/UpdateHelpers.fs`.
    - When `model.syncInfo.isServerReady` is true, `currentWant` calls `Want.composeWhenServerReady`.
    - When `model.syncInfo.isServerReady` is false, `currentWant` calls `Want.compose`.
    - `currentPollRequest` and `currentChangeRequest` stay callers of `currentWant`.
-4. [ ] Expand `tests/Shared.Tests/WantTests.fs` with ``composeWhenServerReady asks for a solid-circle Header``.
-5. [ ] Expand `tests/Server.Tests/BrowserResidencyClientTests.fs` with ``ready Poll installs Children for a solid-circle parent``.
+4. [x] Expand `tests/Shared.Tests/WantTests.fs` with ``composeWhenServerReady asks for a solid-circle Header``.
+5. [x] Expand `tests/Server.Tests/BrowserResidencyClientTests.fs` with ``ready Poll installs Children for a solid-circle parent``.
 
 ## Outputs
 
-[ ] `src/Shared/Want.fs`
-[ ] `src/Client/UpdateHelpers.fs`
-[ ] `tests/Shared.Tests/WantTests.fs` — add ``composeWhenServerReady asks for a solid-circle Header``
-[ ] ``composeWhenServerReady asks for a solid-circle Header`` uses `zoomWithChildren [ "leaf" ]`. `Want.compose` returns `[]`. `Want.composeWhenServerReady` contains the leaf id.
-[ ] The same test builds two children under the zoom. The first stays Loaded with empty Children. The second is an absent Header. `composeWhenServerReady` lists the absent id, then the Loaded-empty id.
-[ ] The same test sets the leaf Header with `Node.withDocumentState Unparsed` and empty Children. `composeWhenServerReady` omits that id.
-[ ] ``compose is empty when Included is Loaded`` stays a `Want.compose` call and still expects `[]`.
-[ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``ready Poll installs Children for a solid-circle parent``
-[ ] ``ready Poll installs Children for a solid-circle parent`` builds a Browser Graph whose parent Header is on the Included walk, Parsed, and Loaded with `[]`. With `syncInfo.isServerReady = true`, `currentWant` contains that parent id. With `isServerReady = false`, `currentWant` omits that parent id.
-[ ] The same test calls `Update.update` with `SysMsg (PollDone (None, response, Some true, Some EventId.zero))`. `response.nodes` holds one child Header. `response.childMap` maps the parent id to that Owned child. `response.events` is empty. The resulting Children of the parent contain that child id, and `currentWant` on the result omits the parent id.
+[x] `src/Shared/Want.fs`
+[x] `src/Client/UpdateHelpers.fs`
+[x] `tests/Shared.Tests/WantTests.fs` — add ``composeWhenServerReady asks for a solid-circle Header``
+[x] ``composeWhenServerReady asks for a solid-circle Header`` uses `zoomWithChildren [ "leaf" ]`. `Want.compose` returns `[]`. `Want.composeWhenServerReady` contains the leaf id.
+[x] The same test builds two children under the zoom. The first stays Loaded with empty Children. The second is an absent Header. `composeWhenServerReady` lists the absent id, then the Loaded-empty id.
+[x] The same test sets the leaf Header with `Node.withDocumentState Unparsed` and empty Children. `composeWhenServerReady` omits that id.
+[x] ``compose is empty when Included is Loaded`` stays a `Want.compose` call and still expects `[]`.
+[x] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``ready Poll installs Children for a solid-circle parent``
+[x] ``ready Poll installs Children for a solid-circle parent`` builds a Browser Graph whose parent Header is on the Included walk, Parsed, and Loaded with `[]`. With `syncInfo.isServerReady = true`, `currentWant` contains that parent id. With `isServerReady = false`, `currentWant` omits that parent id.
+[x] The same test calls `Update.update` with `SysMsg (PollDone (None, response, Some true, Some EventId.zero))`. `response.nodes` holds one child Header. `response.childMap` maps the parent id to that Owned child. `response.events` is empty. The resulting Children of the parent contain that child id, and `currentWant` on the result omits the parent id.
 
 ## Stop when
 
-[ ] Rewrite `06-children-missing-on-connect/06-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `06-children-missing-on-connect/06-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the edit needs a file outside Inputs and Outputs.
 [ ] Stop when the edit changes the argument list of `Want.compose`.
 [ ] Stop when the edit delays `Query.GraphAtEvent` until the DbAgent prelude finishes.
@@ -92,10 +92,10 @@ Blockers: none
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Shared.Tests`: ``composeWhenServerReady asks for a solid-circle Header``
   - `tests/Server.Tests`: ``ready Poll installs Children for a solid-circle parent``
-[ ] All executed tests pass.
-[ ] Rewrite `06-children-missing-on-connect/06-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `06-children-missing-on-connect/06-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

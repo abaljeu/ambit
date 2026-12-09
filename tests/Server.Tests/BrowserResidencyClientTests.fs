@@ -108,6 +108,50 @@ let ``Poll answer chains the next Included residency Want`` () =
     Assert.Equal<NodeId list>([ fixture.childId ], nextWant)
     Assert.Contains(effects, function | PollServer _ -> true | _ -> false)
 
+let private solidCircleParent () =
+    let graph0 = Graph.create ()
+    let parentId = NodeId.New()
+    let parent =
+        Node.Create(parentId, text = "parent", owner = graph0.root)
+    let browser =
+        graph0
+        |> Graph.addDetachedNode parent
+        |> Graph.replace graph0.root 0 [] [ ChildNode.owner parentId ]
+        |> requireOk "solid.root"
+    let siteMap, nextId =
+        ViewModel.buildSiteMapFrom browser parentId (Sid 0)
+    parentId, browser, siteMap, nextId
+
+[<Fact>]
+let ``ready Poll installs Children for a solid-circle parent`` () =
+    let parentId, browser, siteMap, nextId = solidCircleParent ()
+    let baseModel = modelFor browser siteMap nextId parentId
+    let cold = UpdateHelpers.currentWant baseModel
+    Assert.DoesNotContain(parentId, cold)
+    let readyModel =
+        { baseModel with
+            syncInfo = SyncInfo.withServerReady true baseModel.syncInfo }
+    let readyWant = UpdateHelpers.currentWant readyModel
+    Assert.Contains(parentId, readyWant)
+    let childId = NodeId.New()
+    let child = Node.Create(childId, text = "child", owner = parentId)
+    let response =
+        { events = []
+          nodes = [ child ]
+          childMap =
+            Map.ofList [ parentId, [ ChildNode.owner childId ] ] }
+    let next, _ =
+        Update.update
+            (SysMsg (
+                PollDone (None, response, Some true, Some EventId.zero)))
+            readyModel
+    Assert.Contains(
+        childId,
+        Graph.children next.graph parentId
+        |> List.map (fun childNode -> childNode.id))
+    let after = UpdateHelpers.currentWant next
+    Assert.DoesNotContain(parentId, after)
+
 [<Fact>]
 let ``PollDone leaves Sync Idle when the edit box holds new text`` () =
     let fixture = residencyFixture ()
