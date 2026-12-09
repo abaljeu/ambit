@@ -48,7 +48,12 @@ let jsonMutatingPostHeaders () : obj =
     withClientIdentity [ "Content-Type" ==> "application/json" ]
 
 let currentWant (model: VM) : NodeId list =
-    Want.compose model.graph model.siteMap model.zoomRoot
+    let want =
+        if model.syncInfo.isServerReady then
+            Want.composeWhenServerReady
+        else
+            Want.compose
+    want model.graph model.siteMap model.zoomRoot
 
 /// True after StateLoaded has installed a GraphAtEvent.
 let graphAtEventLoaded (model: VM) : bool =

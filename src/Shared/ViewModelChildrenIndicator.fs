@@ -11,15 +11,16 @@ type RowChildrenIndicator =
 module ViewModelChildrenIndicator =
 
     /// Slashed hollow for Unparsed; hollow for Unloaded;
-    /// solid for Loaded+Parsed leaves;
-    /// chevron for Loaded+Parsed nodes with children.
+    /// SolidCircle for a Parsed or PullingFile Header Loaded with no Children;
+    /// chevron for a Loaded Header with Children.
     let rowChildrenIndicator (graph: Graph) (node: Node) : RowChildrenIndicator =
         if Node.documentStateEnum node = Unparsed then
             RowChildrenIndicator.SlashedHollowCircle
+        elif Node.isParsedWithoutChildren graph node then
+            RowChildrenIndicator.SolidCircle
         else
             match GraphChildren.tryGet graph node.id with
             | None -> RowChildrenIndicator.HollowCircle
-            | Some [] -> RowChildrenIndicator.SolidCircle
             | Some _ -> RowChildrenIndicator.FoldChevron
 
     /// Placeholder Bullet for an Absent Header. The row view paints it #444444.
