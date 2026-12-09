@@ -11,15 +11,17 @@ Find why Nodes lost their owned children, recover what was lost, then fix the co
 
 ## Affected nodes
 
-A filled circle is a Directory, File, or Workspace Node that is Parsed with an empty owned-child list (`src/Shared/ViewModelChildrenIndicator.fs` `rowChildrenIndicator`, drawn by `src/Client/RowView.fs` `nodeBullet`). Only some Nodes in each Workspace were hit; the rest kept their lists.
+A filled circle is a Directory, File, or Workspace Node that is Parsed with an empty owned-child list (`src/Shared/ViewModelChildrenIndicator.fs` `rowChildrenIndicator`, drawn by `src/Client/RowView.fs` `nodeBullet`).
 
-| Workspace kind | Which Nodes were hit | Why (candidate) |
+The event log, checked by [01 — Run the event-log queries](issues/01-run-event-log-queries.md), shows one Node that lost its content: [07 — Document the command-line actor](../command-line-actor/issues/07-document-the-command-line-actor.md) in the ambit Workspace, emptied by a Save on an Unparsed Node. No Workspace or Directory had its owned children removed. The filled circles seen on 2026-11-23 were the display bug in [06 — Children missing on the first connect after idle](issues/06-children-missing-on-connect.md).
+
+The code paths below can still empty a list, but the log does not show any of them firing. The investigation report section 2 has the code references, and section 9 has the evidence.
+
+| Workspace kind | What the log shows | Code path (not seen) |
 |---|---|---|
-| Graph-only (unbased) | Every owned File/Directory child of the Workspace, on the first Load that reached it | The Workspace has no `DataDir/<name>/` folder on disk at all |
-| Git-backed (ambit) | Only folders Loaded after the unreconciled Nov 21 manual merge moved or deleted their disk folder, or whose name differs only by case | `GithubTransportActor` reconciles only its own pull range; a manual server merge is never reconciled |
-| Desktop-mapped (life) | Upload stubs Loaded before their bytes landed; the life root (Upload stub created Parsed) | A Directory Upload stub has no server folder yet, or a case collision (`AGENTS` vs `agents`) |
-
-The investigation report section 2 is the full table with code references. Section 5 lists every confirmed-emptied file and the commit that emptied it.
+| Graph-only (unbased) | LAPS kept its list: 14 children at event 27784, 15 on 2026-12-08. Every removal from it was a one-child Browser edit (Q14) | The Workspace has no `DataDir/<name>/` folder, so the first Load trashes every owned File/Directory child |
+| Git-backed (ambit) | Issue 07 only. The Load after the Nov 21 manual merge grew ambit from 27 to 31 children | `GithubTransportActor` reconciles only its own pull range, so a manual server merge is never reconciled |
+| Desktop-mapped (life) | One Directory, `bentley` under `companies`, is Parsed and empty in the 2026-12-08 rerun. Q19, the full history of `bentley`, shows no event that gave it or removed its children, apart from event 23592 (Oct 12), whose old-format payload Q19 did not read. So the log shows no loss of children on `bentley`. The only Parse removal in W1 and W2 moved 9 children of an unnamed node to TRASH, during the re-parse of the file `AGENTS.md` | A Directory Upload stub has no server folder yet, or a case collision (`AGENTS` vs `agents`) |
 
 ## Findings (2026-11-24)
 
@@ -29,17 +31,22 @@ On 2026-11-23, when the user first connected, LAPS's descendants and the ambit w
 
 The only confirmed real loss is issue 07, emptied by a Save on an Unparsed Node (events 27360→27362→27364, 2026-11-21 16:37 EST). That is ticket 04's cause. The causes behind tickets 03 and 05 were not seen in the event log; they stand as hardening, not as proven causes of an actual loss.
 
+Complete rerun, 2026-12-08: Alan ran Q0 to Q18 again, with the log now at event 29375 ([[evidence/results/results-2026-12-08.txt]]; [[evidence/results/README.md]] maps both files to their queries). LAPS has 15 children, ambit 32, and life 23. TRASH grew by 25 unnamed Normal nodes. No Workspace was emptied, and Q14 has no new row. Q15, Q16, and Q18 add rows, all covered in the investigation report section 9. One Directory, `bentley` in life, is now Parsed with no children.
+
+`bentley` history, 2026-12-08: Alan ran Q19 ([[evidence/bentley-history.sql]]; output [[evidence/results/bentley-history-2026-12-08.txt]]). Seven events mention `bentley` (`7552d913`). None that Q19 read has a Replace on `bentley` or removes `bentley` from a list. Event 28648, the Parse after the Dec 3 github-load (event 28647), only adds `tessonics` to `companies` and keeps `bentley`. The one gap is event 23592 (Oct 12 17:30 EDT), stored in the old payload format, which Q19 did not read.
+
 ## Candidate causes, ranked
 
-Ranking and evidence are the investigation report section 9. Confirming or revising this ranking is ticket 01, below. The Findings above revise the "Confirmed by" column for ranks 1, 3, and 4.
+The evidence for each verdict is the investigation report section 9. [01 — Run the event-log queries](issues/01-run-event-log-queries.md) checked the ranking against the results. Ranks keep their numbers because [03 — Guard DirectoryReconcile against a missing folder](issues/03-reconcile-missing-folder-guard.md) and [05 — Desktop Upload Directory stubs start Unparsed](issues/05-upload-stubs-unparsed.md) cite them.
 
-| Rank | Cause | Code | Confirmed by |
+| Rank | Cause | Code | Verdict |
 |---|---|---|---|
-| 1 | Load → `DirectoryReconcile` against a missing or wrong-case folder | `src/Server/DocumentPersistPath.fs` `discoverInDirectory` can return an empty listing for a folder that does not exist; `src/Shared/dotnet/DirectoryReconcile.fs` `planFromEntries` then trashes every owned child not in that listing | Not seen in the event log (Findings above); ticket 03 is hardening, not a proven cause |
-| 2 | Run on the Node itself | `?ai`/Amble Run replacing the focus Node's children | Q18 |
-| 3 | Save on an Unparsed Node | `GithubTransportActor.focusCanBeParsed`; emptied [07 — Document the command-line actor](../command-line-actor/issues/07-document-the-command-line-actor.md) at `3a1a0aa8` | Confirmed — the only real loss found in the log (Findings above) |
-| 4 | Desktop Upload stubs created Parsed | `WorkspaceUploadStructure.planStubOps` | Not seen in the event log (Findings above); ticket 05 is hardening, not a proven cause |
-| 5 | Run hitting a Node other than its focus | — | No code path found; see the investigation report section 8 |
+| 1 | Load → `DirectoryReconcile` against a missing or wrong-case folder | `src/Server/DocumentPersistPath.fs` `discoverInDirectory` can return an empty listing for a folder that does not exist; `src/Shared/dotnet/DirectoryReconcile.fs` `planFromEntries` then trashes every owned child not in that listing | Not proven. No Parse-authority removal from any Workspace, and the Loads in W1 and W2 only added children (Q14, Q9, Q17). Q19 shows no event that removed children from the Directory `bentley`, so `bentley` no longer supports this rank. [03 — Guard DirectoryReconcile against a missing folder](issues/03-reconcile-missing-folder-guard.md) is hardening, not a proven cause |
+| 2 | Run on the Node itself | `?ai`/Amble Run replacing the focus Node's children | Ruled out. 47 removals, all Browser Delete, none orphaned, none by an Actor (Q18, Q7) |
+| 3 | Save on an Unparsed Node | `GithubTransportActor.focusCanBeParsed`; emptied [07 — Document the command-line actor](../command-line-actor/issues/07-document-the-command-line-actor.md) at `3a1a0aa8` | Confirmed. Q8 events 27360 to 27364 show it, and it is the only real loss in the log |
+| 4 | Desktop Upload stubs created Parsed | `WorkspaceUploadStructure.planStubOps` | Not seen: no NewSpecialNode has command Load (Q10), and no life root id is Parsed and empty (Q5). `bentley` is an existing Directory, not a new stub. [05 — Desktop Upload Directory stubs start Unparsed](issues/05-upload-stubs-unparsed.md) is hardening, not a proven cause |
+| 5 | Chunked partial apply | `GraphOnlyChangeChunks.split`, `GraphOnlyChangePost.postChunks` | Failures seen, no wipe. Two Loads timed out (Q8 events 26217 and 26929); no list was emptied |
+| 6 | Run hitting a Node other than its focus | — | Ruled out. No code path found (investigation report section 8), and Q18 shows no Run removal |
 
 ## Slices
 
