@@ -8,7 +8,7 @@ Issue 14 commit is on `dev`. Issue 15 is implemented and left uncommitted.
 
 - Hash: `874dc926fecd4f6441a571aa1c5096b07170e595`
 - Message: Core holds process-lifetime credentials; an inactive sender is Unauthorized and maps to HTTP 401.
-- Script: [[scripts/commit.sh]] with an explicit file list under `src/`, `tests/`, and [[plan/core-creation/]]. [[plan/skills-cleanup/]] was not staged.
+- Script: [[scripts/commit.sh]] with an explicit file list under `src/`, `tests/`, and [[plan/core-creation/]]. [[plan/done/skills-cleanup/]] was not staged.
 
 ## Issue 15
 
@@ -35,4 +35,4 @@ No HTTP Command route. Query, cancel, delete-actor, and Browser lock UI stay 16â
 
 ## Leftover working tree
 
-Issue 15 sources, tests, [[plan/core-creation/project.md]], and this report are uncommitted. [[plan/skills-cleanup/]] was already untracked and was not part of this work. [[.agents/skills/wayfinder/SKILL.md]] is modified and is not part of 14 or 15.
+Issue 15 sources, tests, [[plan/core-creation/project.md]], and this report are uncommitted. [[plan/done/skills-cleanup/]] was already untracked and was not part of this work. [[.agents/skills/wayfinder/SKILL.md]] is modified and is not part of 14 or 15.

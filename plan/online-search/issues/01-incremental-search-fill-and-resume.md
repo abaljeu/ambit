@@ -1,7 +1,7 @@
 # 01 — Incremental search fill and resume
 
 **Type:** research
-**Status:** defined
+**Status:** done
 **Blocked by:** None
 
 ## 1. Question
@@ -23,3 +23,5 @@ Write the findings to [incremental search fill and resume](plan/online-search/re
 ## 2. Context
 
 1. **Findings** — [Incremental search fill and resume](plan/online-search/reports/incremental-search-fill-and-resume.md). This chart did not accept an Answer.
+
+- 2026-12-08 — Alan: done. The findings report exists (reports/incremental-search-fill-and-resume.md), and 04, which it blocked, is done.

@@ -14,8 +14,8 @@ Parse File concludes through Changes and returns merge success. Parse stays outs
 - [[plan/debug-reload/project.md]] — architecture documentation: debug modules and esbuild hard-reload
 - [[plan/end-user-wiki/map.md]] — portion for this Epic (not yet filed)
 - [[plan/marketing-wiki/map.md]] — portion for this Epic (not yet filed)
-- [[plan/split-node-trace/project.md]] — done
-- [[plan/class-toggle-keys/project.md]] — done
+- [[plan/done/split-node-trace/project.md]] — done
+- [[plan/done/class-toggle-keys/project.md]] — done
 - [[plan/delete-ref/project.md]] — done
 - [[plan/fix-settext-system-css-resilience/project.md]] — done
 - [[plan/glossary-directory-file/project.md]] — done
