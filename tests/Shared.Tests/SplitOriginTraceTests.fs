@@ -115,24 +115,35 @@ let private applySplitLoad (events: Ev list) (fix: SplitLoadFixture) =
         fix.state
 
 [<Fact>]
-let ``stale installWantAnswer after split drops suffix and restores hello text`` () =
+let ``stale installWantAnswer keeps the held split and fills an Absent Node`` () =
     let graph, _, zoomId, helloId, sibId = zoomHelloSib ()
     let split, suffixId = applyMiddleSplit helloId sibId zoomId graph
     let staleHello =
         { split.graph.nodes.[helloId] with text = "hello" }
     let staleSib = split.graph.nodes.[sibId]
+    let absentParent = NodeId.New()
+    let absentId = NodeId.New()
+    let absentParentHeader =
+        Node.Create(absentParent, text = "gap", owner = zoomId)
+    let absentHeader =
+        Node.Create(absentId, text = "arrived", owner = absentParent)
     let installed =
         ResidentProjection.installWantAnswer
-            (Map.ofList [ zoomId, owned [ helloId; sibId ] ])
-            [ staleHello; staleSib ]
+            (Map.ofList
+                [ zoomId, owned [ helloId; sibId ]
+                  absentParent, owned [ absentId ] ])
+            [ staleHello; staleSib; absentParentHeader; absentHeader ]
             split.graph
         |> requireOk "stale-want"
     Assert.Equal<NodeId list>(
-        [ helloId; sibId ],
+        [ helloId; suffixId; sibId ],
         Graph.children installed zoomId |> List.map _.id)
-    Assert.DoesNotContain(suffixId, Graph.children installed zoomId |> List.map _.id)
-    Assert.Equal("hello", installed.nodes.[helloId].text)
-    Assert.True(Map.containsKey suffixId installed.nodes)
+    Assert.Equal("hel", installed.nodes.[helloId].text)
+    Assert.Equal("lo", installed.nodes.[suffixId].text)
+    Assert.Equal("arrived", installed.nodes.[absentId].text)
+    Assert.Equal<NodeId list>(
+        [ absentId ],
+        Graph.children installed absentParent |> List.map _.id)
 
 [<Fact>]
 let ``compose after Loaded split does not want the parent`` () =

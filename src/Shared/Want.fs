@@ -4,8 +4,7 @@ namespace Gambol.Shared
 /// Absent ids on the Included walk, then three ranks of children,
 /// including children of folded members. No reserved or Zoom tier.
 /// Each Poll Want keeps at most 100 ids in that walk order.
-/// When the Server is ready, a Parsed Header Loaded with no Children
-/// follows the Absent ids.
+/// A held Header, including a Parsed leaf, stays off the list.
 [<RequireQualifiedAccess>]
 module Want =
 
@@ -13,12 +12,6 @@ module Want =
         match Map.tryFind id graph.nodes with
         | None -> true
         | Some _ -> false
-
-    /// Present Header that is Parsed or PullingFile and Loaded with [].
-    let private parsedWithoutChildren (graph: Graph) (id: NodeId) : bool =
-        match Map.tryFind id graph.nodes with
-        | None -> false
-        | Some node -> Node.isParsedWithoutChildren graph node
 
     let private walkIds
         (graph: Graph)
@@ -44,15 +37,3 @@ module Want =
         walkIds graph siteMap zoomRoot
         |> List.filter (headerIsAbsent graph)
         |> List.truncate 100
-
-    /// Absent ids, then Parsed Headers Loaded with no Children, in walk
-    /// order. At most 100.
-    let composeWhenServerReady
-        (graph: Graph)
-        (siteMap: SiteMap)
-        (zoomRoot: NodeId)
-        : NodeId list =
-        let ids = walkIds graph siteMap zoomRoot
-        let absent = List.filter (headerIsAbsent graph) ids
-        let parsedEmpty = List.filter (parsedWithoutChildren graph) ids
-        absent @ parsedEmpty |> List.truncate 100

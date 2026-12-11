@@ -212,21 +212,6 @@ module SyncLogic =
                 | ApplyResult.Invalid _ -> graph)
             state.graph
 
-    let private hasWantPayload (response: SyncResponse) =
-        not response.nodes.IsEmpty
-        || not response.childMap.IsEmpty
-
-    let private rewindPendingBeforeWant
-        (response: SyncResponse)
-        (state: ClientSyncState)
-        : ClientSyncState * bool =
-        if not (hasWantPayload response) || state.pending.IsEmpty then
-            state, false
-        else
-            { state with
-                graph = undoPendingGraph state state.pending },
-            true
-
     let private applyPendingEvent (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
         let ops = Ev.ops event |> Option.defaultValue []
         match ResidentProjection.applyOps ops state with
@@ -249,8 +234,9 @@ module SyncLogic =
 
     /// Apply a Sync response atomically under Loaded rules.
     /// Event tail first. A failed Poll/sync apply precondition undoes
-    /// pending in applyOpForSync. Want install rewinds pending, then applies.
-    /// After either undo, leftover pending is re-applied with ordinary apply.
+    /// pending in applyOpForSync. A Want answer only fills Absent Nodes,
+    /// so held pending edits stay. After that undo, leftover pending is
+    /// re-applied with ordinary apply.
     /// Event-stripped callers use applyWantPreservingPending instead.
     let applySyncResponse
         (response: SyncResponse)
@@ -259,13 +245,11 @@ module SyncLogic =
         match foldProjectedEvents response.events state with
         | Error msg -> Error msg
         | Ok (afterEvents, undidPending) ->
-            let rewound, didRewind =
-                rewindPendingBeforeWant response afterEvents
-            match graphAfterWant response rewound.graph with
+            match graphAfterWant response afterEvents.graph with
             | Error msg -> Error msg
             | Ok afterWant ->
-                let applied = { rewound with graph = afterWant }
-                if undidPending || didRewind then
+                let applied = { afterEvents with graph = afterWant }
+                if undidPending then
                     Ok (reapplyLeftoverPending response.events applied)
                 else
                     Ok applied

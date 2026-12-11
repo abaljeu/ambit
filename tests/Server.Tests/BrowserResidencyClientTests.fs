@@ -123,34 +123,16 @@ let private parsedEmptyParent () =
     parentId, browser, siteMap, nextId
 
 [<Fact>]
-let ``ready Poll installs Children for a Parsed parent with no Children`` () =
+let ``currentWant is empty when every walked id is held and the Server is ready`` () =
     let parentId, browser, siteMap, nextId = parsedEmptyParent ()
     let baseModel = modelFor browser siteMap nextId parentId
     let cold = UpdateHelpers.currentWant baseModel
-    Assert.DoesNotContain(parentId, cold)
+    Assert.Equal<NodeId list>([], cold)
     let readyModel =
         { baseModel with
             syncInfo = SyncInfo.withServerReady true baseModel.syncInfo }
     let readyWant = UpdateHelpers.currentWant readyModel
-    Assert.Contains(parentId, readyWant)
-    let childId = NodeId.New()
-    let child = Node.Create(childId, text = "child", owner = parentId)
-    let response =
-        { events = []
-          nodes = [ child ]
-          childMap =
-            Map.ofList [ parentId, [ ChildNode.owner childId ] ] }
-    let next, _ =
-        Update.update
-            (SysMsg (
-                PollDone (None, response, Some true, Some EventId.zero)))
-            readyModel
-    Assert.Contains(
-        childId,
-        Graph.children next.graph parentId
-        |> List.map (fun childNode -> childNode.id))
-    let after = UpdateHelpers.currentWant next
-    Assert.DoesNotContain(parentId, after)
+    Assert.Equal<NodeId list>([], readyWant)
 
 [<Fact>]
 let ``PollDone leaves Sync Idle when the edit box holds new text`` () =
@@ -333,3 +315,91 @@ let ``visibility resume before StateLoaded emits no PollServer`` () =
 
     pollAfterLoad (EventIdFixtures.storedId 7)
     pollAfterLoad EventId.zero
+
+let private changeEvent (commandName: string) (ops: Op list) : Ev =
+    { id = EventId.zero
+      submissionId = System.Guid.NewGuid()
+      authority = Authority "Browser"
+      commandName = commandName
+      body = EventBody.Change ops }
+
+let private helloSibZoom () =
+    let g0 = Graph.create ()
+    let g1, zoomIds = ModelBuilder.createNodes [ "zoom" ] g0
+    let zoomId = zoomIds.[0]
+    let g2, childIds = ModelBuilder.createNodes [ "hello"; "sib" ] g1
+    let helloId, sibId = childIds.[0], childIds.[1]
+    let g3 =
+        Graph.replace g2.root 0 [] [ ChildNode.owner zoomId ] g2
+        |> requireOk "enter-root"
+    let graph =
+        Graph.replace
+            zoomId
+            0
+            []
+            [ ChildNode.owner helloId; ChildNode.owner sibId ]
+            g3
+        |> requireOk "enter-zoom"
+    graph, zoomId, helloId, sibId
+
+let private applyOpsOrFail (ops: Op list) (graph: Graph) =
+    match ChangeValidation.applyOps ops { graph = graph; eventId = EventId.zero } with
+    | ApplyResult.Changed state -> state.graph
+    | ApplyResult.Unchanged state -> state.graph
+    | ApplyResult.Invalid (_, msg) -> failwith msg
+
+[<Fact>]
+let ``PollDone keeps the Enter row selected when a Want answer is stale`` () =
+    let graph, zoomId, helloId, sibId = helloSibZoom ()
+    let suffixId = NodeId.New()
+    let before = Graph.children graph zoomId
+    let enterOps =
+        [ Op.NewNode(suffixId, "lo")
+          ChildListWire.insertAt zoomId before 1 [ ChildNode.owner suffixId ]
+          Op.SetText(helloId, "hello", "hel") ]
+    let secondOps = [ Op.SetText(suffixId, "lo", "lo!") ]
+    let edited =
+        graph
+        |> applyOpsOrFail enterOps
+        |> applyOpsOrFail secondOps
+    let siteMap, nextId = ViewModel.buildSiteMapFrom edited zoomId (Sid 0)
+    let sel =
+        ViewModel.singleSelection edited siteMap suffixId
+        |> Option.defaultWith (fun () -> failwith "suffix selection")
+    let model =
+        { modelFor edited siteMap nextId zoomId with
+            mode = Editing ("lo!", EditCaret.EndOfText)
+            selectedNodes = Some sel
+            syncInfo =
+                { SyncInfo.initial with
+                    syncState = Polling
+                    pending =
+                        [ changeEvent "Split at cursor" enterOps
+                          changeEvent "Edit node" secondOps ]
+                    hasGraphAtEvent = true } }
+    let absentId = NodeId.New()
+    let response =
+        { events = []
+          nodes =
+            [ { edited.nodes.[helloId] with text = "hello" }
+              edited.nodes.[sibId]
+              Node.Create(absentId, text = "arrived", owner = zoomId) ]
+          childMap =
+            Map.ofList
+                [ zoomId, [ ChildNode.owner helloId; ChildNode.owner sibId ]
+                  absentId, [] ] }
+    let next, _ =
+        Update.update
+            (SysMsg (PollDone (None, response, Some true, Some EventId.zero)))
+            model
+    Assert.Equal("arrived", next.graph.nodes.[absentId].text)
+    Assert.Equal<NodeId list>(
+        [ helloId; suffixId; sibId ],
+        Graph.children next.graph zoomId |> List.map (fun child -> child.id))
+    Assert.Equal(suffixId, ViewModel.focusedNodeId next.graph next.selectedNodes.Value)
+    Assert.Contains(next.siteMap.entries, fun pair -> pair.Value.nodeId = suffixId)
+    Assert.Equal("hel", next.graph.nodes.[helloId].text)
+    Assert.Equal("lo!", next.graph.nodes.[suffixId].text)
+    match next.mode with
+    | Editing (text, _) -> Assert.Equal("lo!", text)
+    | _ -> failwith "expected Editing"

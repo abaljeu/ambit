@@ -281,21 +281,19 @@ let ``compose is empty when Included is Loaded`` () =
     Assert.Equal<NodeId list>([], want)
 
 [<Fact>]
-let ``composeWhenServerReady asks for a Parsed Header with no Children`` () =
+let ``compose leaves a held Parsed leaf off the Want list`` () =
     let graph, siteMap, zoomId, childIds = zoomWithChildren [ "leaf" ]
     let leafId = childIds.[0]
     let plain = Want.compose graph siteMap zoomId
     Assert.Equal<NodeId list>([], plain)
-    let ready = Want.composeWhenServerReady graph siteMap zoomId
-    Assert.Contains(leafId, ready)
     let twoGraph, twoSite, twoZoom, twoIds =
         zoomWithChildren [ "kept"; "gone" ]
     let loadedEmpty = twoIds.[0]
     let absentId = twoIds.[1]
     let mixed = absentUnloaded absentId twoGraph
-    let mixedWant =
-        Want.composeWhenServerReady mixed twoSite twoZoom
-    Assert.Equal<NodeId list>([ absentId; loadedEmpty ], mixedWant)
+    let mixedWant = Want.compose mixed twoSite twoZoom
+    Assert.Equal<NodeId list>([ absentId ], mixedWant)
+    Assert.DoesNotContain(loadedEmpty, mixedWant)
     let unparsedNode =
         graph.nodes.[leafId] |> Node.withDocumentState Unparsed
     let unparsed =
@@ -303,23 +301,21 @@ let ``composeWhenServerReady asks for a Parsed Header with no Children`` () =
             graph.root
             (Map.add leafId unparsedNode graph.nodes)
             graph.childMap
-    let unparsedWant =
-        Want.composeWhenServerReady unparsed siteMap zoomId
-    Assert.DoesNotContain(leafId, unparsedWant)
+    let unparsedWant = Want.compose unparsed siteMap zoomId
+    Assert.Equal<NodeId list>([], unparsedWant)
 
 [<Fact>]
-let ``installWantAnswer refuses a dangling edge`` () =
+let ``installWantAnswer refuses a dangling edge on a held child list`` () =
     let graph, _, _, childIds = zoomWithChildren [ "a" ]
     let missing = NodeId.New()
     let parentId = childIds.[0]
+    let held = Graph.children graph parentId
     let edges = Map.ofList [ parentId, owned [ missing ] ]
     match ResidentProjection.installWantAnswer edges [] graph with
     | Error msg -> Assert.Fail(msg)
     | Ok installed ->
         Assert.False(Map.containsKey missing installed.nodes)
-        Assert.Equal<ChildNode list>(
-            owned [ missing ],
-            Graph.children installed parentId)
+        Assert.Equal<ChildNode list>(held, Graph.children installed parentId)
 
 [<Fact>]
 let ``installWantAnswer keeps absent key Unloaded and [] Loaded`` () =

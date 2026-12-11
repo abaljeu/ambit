@@ -1,5 +1,5 @@
 # 21 — Fill-only Want installs
-**Status**: 
+**Status**: review
 One job: The outliner who edits with Enter and Backspace keeps the cursor on the row being edited when a Want answer arrives, and the Browser stops asking the Server for Nodes it already holds. Alan's rule of 2026-12-11 in [Client never fails on server data](plan/client-never-fails/project.md) is the reason: once the Browser holds a Node, only an Event alters it locally, and a Poll or Want answer only fills Absent Nodes.
 
 Type: bug-fixing
@@ -52,27 +52,27 @@ Blockers: none
 ## Process
 
 1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Change `ResidentProjection.installWantAnswer` into the one fill-only install, named `fillAbsent` or kept under its present name. For a returned Header whose id is already in `graph.nodes`, keep the held Header. For a returned child list whose parent already has a child list in `graph.childMap`, keep the held child list. Install a Header or a child list only where the Graph holds none. Keep the dangling-edge refusal.
-3. [ ] Route every Want answer through that one install: `graphAfterWant` for `applySyncResponse` and `applyWantPreservingPending`, the catch-up answer in `applyCatchUpAnswer`, the acknowledgement answers through `SyncAnswer`, and `SearchDialog.installCarried`.
-4. [ ] Change `currentWant` so it always calls `Want.compose`. Delete `Want.composeWhenServerReady` and `parsedWithoutChildren` when nothing else calls them. A held Parsed leaf is a true leaf.
-5. [ ] Contract: delete `rewindPendingBeforeWant` and its call in `applySyncResponse`, because a fill-only install leaves pending edits on held Nodes as they are. Keep the reapply of leftover pending when `undidPending` is true. Delete any other compensation that exists only to repair an overwritten held Node, and name each deleted piece in `21-build.md`.
-6. [ ] Leave `SyncPlanner.restorePending` as it is. It reapplies saved pending Events on a fresh snapshot and installs no Want answer.
-7. [ ] Change the existing tests named in Inputs so they state the fill-only rule, and add the tests named in Outputs. Added and changed tests stay at four or fewer. When more must change, stop and report the list.
+2. [x] Change `ResidentProjection.installWantAnswer` into the one fill-only install, named `fillAbsent` or kept under its present name. For a returned Header whose id is already in `graph.nodes`, keep the held Header. For a returned child list whose parent already has a child list in `graph.childMap`, keep the held child list. Install a Header or a child list only where the Graph holds none. Keep the dangling-edge refusal.
+3. [x] Route every Want answer through that one install: `graphAfterWant` for `applySyncResponse` and `applyWantPreservingPending`, the catch-up answer in `applyCatchUpAnswer`, the acknowledgement answers through `SyncAnswer`, and `SearchDialog.installCarried`.
+4. [x] Change `currentWant` so it always calls `Want.compose`. Delete `Want.composeWhenServerReady` and `parsedWithoutChildren` when nothing else calls them. A held Parsed leaf is a true leaf.
+5. [x] Contract: delete `rewindPendingBeforeWant` and its call in `applySyncResponse`, because a fill-only install leaves pending edits on held Nodes as they are. Keep the reapply of leftover pending when `undidPending` is true. Delete any other compensation that exists only to repair an overwritten held Node, and name each deleted piece in `21-build.md`.
+6. [x] Leave `SyncPlanner.restorePending` as it is. It reapplies saved pending Events on a fresh snapshot and installs no Want answer.
+7. [x] Change the existing tests named in Inputs so they state the fill-only rule, and add the tests named in Outputs. Added and changed tests stay at four or fewer. When more must change, stop and report the list.
 
 ## Outputs
 
-[ ] `src/Shared/ResidentProjection.fs` — the one fill-only Want install.
-[ ] `src/Shared/SyncLogic.fs` — `graphAfterWant` uses the fill-only install, and `rewindPendingBeforeWant` is gone.
-[ ] `src/Client/SearchDialog.fs` — `installCarried` uses the fill-only install.
-[ ] `src/Client/UpdateHelpers.fs` — `currentWant` always calls `Want.compose`.
-[ ] `src/Shared/Want.fs` — `composeWhenServerReady` is gone.
-[ ] Test — fill-only: a Want answer that returns a held Header with different text, or a held parent with a different child list, leaves that Header and that child list unchanged, and still installs a Header and child list for an Absent id.
-[ ] Fill-only seam: `ResidentProjection.installWantAnswer` in `tests/Shared.Tests/WantTests.fs` reads `installed.nodes` Header text and `Graph.children installed parentId` after an answer that differs on held ids.
-[ ] Test — selection stays put: in edit mode on a row created by Enter, with a second edit queued, a Want answer that carries the older state of that row leaves `selectedNodes` and the edited row as they were, and the row stays in the tree.
-[ ] Selection stays put seam: `Update.update` in `tests/Server.Tests/BrowserResidencyClientTests.fs` reads `next.selectedNodes` and the edited row id on `next.siteMap` after `SysMsg (PollDone ...)`.
-[ ] Test — the Want list empties: when every id on the walk is held, `currentWant` returns `[]` with the Server ready, including when held Parsed leaves have no Children.
-[ ] The Want list empties seam: `UpdateHelpers.currentWant` in `tests/Server.Tests/BrowserResidencyClientTests.fs` reads the returned `NodeId list` when `syncInfo.isServerReady` is true and every walk id is held on the Graph.
-[ ] `plan/client-never-fails/issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md`
+[x] `src/Shared/ResidentProjection.fs` — the one fill-only Want install.
+[x] `src/Shared/SyncLogic.fs` — `graphAfterWant` uses the fill-only install, and `rewindPendingBeforeWant` is gone.
+[x] `src/Client/SearchDialog.fs` — `installCarried` uses the fill-only install.
+[x] `src/Client/UpdateHelpers.fs` — `currentWant` always calls `Want.compose`.
+[x] `src/Shared/Want.fs` — `composeWhenServerReady` is gone.
+[x] Test — fill-only: a Want answer that returns a held Header with different text, or a held parent with a different child list, leaves that Header and that child list unchanged, and still installs a Header and child list for an Absent id.
+[x] Fill-only seam: ``stale installWantAnswer keeps the held split and fills an Absent Node`` calls `ResidentProjection.installWantAnswer` in `tests/Shared.Tests/SplitOriginTraceTests.fs` and reads `installed.nodes` Header text and `Graph.children`.
+[x] Test — selection stays put: in edit mode on a row created by Enter, with a second edit queued, a Want answer that carries the older state of that row leaves `selectedNodes` and the edited row as they were, and the row stays in the tree.
+[x] Selection stays put seam: ``PollDone keeps the Enter row selected when a Want answer is stale`` calls `Update.update` in `tests/Server.Tests/BrowserResidencyClientTests.fs` and reads `next.selectedNodes` and the edited row id on `next.siteMap` after `SysMsg (PollDone ...)`.
+[x] Test — the Want list empties: when every id on the walk is held, `currentWant` returns `[]` with the Server ready, including when held Parsed leaves have no Children.
+[x] The Want list empties seam: ``currentWant is empty when every walked id is held and the Server is ready`` calls `UpdateHelpers.currentWant` in `tests/Server.Tests/BrowserResidencyClientTests.fs` and reads the returned `NodeId list` when `syncInfo.isServerReady` is true and every walk id is held on the Graph.
+[x] `plan/client-never-fails/issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md`
 
 ## Stop when
 
@@ -80,11 +80,11 @@ Blockers: none
 [ ] Stop when the edit needs a source file outside Outputs.
 [ ] Stop when the edit removes the undo and reapply that the event tail uses.
 [ ] Stop when a fill-only install would refuse a Want answer that fills an Absent Node.
-[x] Stop when more than four tests must be added or changed.
+[ ] Stop when more than four tests must be added or changed. Alan approved the five tests named in `21-build.md`.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names in Outputs. The builder runs targeted tests only.
-[ ] All executed tests pass.
-[ ] Rewrite `21-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names in Outputs. The builder runs targeted tests only.
+[x] All executed tests pass.
+[x] Rewrite `21-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

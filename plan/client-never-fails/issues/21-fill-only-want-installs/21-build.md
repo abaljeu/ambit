@@ -1,48 +1,30 @@
 # 21 — Fill-only Want installs — build
 
-STOP: more than four tests must be added or changed.
+Check: pass
 
-No source file was edited.
+Alan approved the five tests. `installWantAnswer` keeps a held Header and a held child list, and fills only where the Graph holds none. `currentWant` always calls `Want.compose`.
 
-## Inputs read again
+## Deleted
 
-Checked Inputs stayed as the ticket states them. These unchecked lines match the code.
+Each piece existed to repair a Want answer that overwrote a held Node.
 
-- `ResidentProjection.installWantAnswer` is lines 207–221 in `src/Shared/ResidentProjection.fs`. It still writes every returned Header and every returned child list with `Map.add`.
-- `Want.compose` is lines 39–46 in `src/Shared/Want.fs`. It still returns the Absent ids on the walk, at most 100.
-- `currentWant` is lines 50–56 in `src/Client/UpdateHelpers.fs`. It still calls `Want.composeWhenServerReady` when `model.syncInfo.isServerReady` is true.
-- `recoveredEditingSelection` is lines 78–92 in `src/Shared/ViewModelRowState.fs`. Its last fallback is still `ViewModelSiteMap.firstChildSelection`.
-- The 2026-12-11 Notes bullet in `plan/client-never-fails/project.md` states that a Poll or Want answer only fills an Absent Node and that a held child list is the true one. It does not state that the Browser can tell a true leaf. That sentence is already on the Reference line.
+- `SyncLogic.rewindPendingBeforeWant`
+- `SyncLogic.hasWantPayload`, which only that rewind called
+- the `didRewind` branch in `applySyncResponse`, which reapplied pending after that rewind
+- `Want.composeWhenServerReady`
+- `Want.parsedWithoutChildren`
+
+`undoPendingGraph` stays. The event tail still folds first. `reapplyLeftoverPending` still runs when `undidPending` is true. `SyncPlanner.restorePending` is unchanged. `SearchDialog.installCarried` already calls `installWantAnswer`, so that file has no line change.
 
 ## Tests
 
-Each of these must be added or changed before the fill-only install can land. The cap is four.
+- ``compose leaves a held Parsed leaf off the Want list`` in `tests/Shared.Tests/WantTests.fs`
+- ``installWantAnswer refuses a dangling edge on a held child list`` in `tests/Shared.Tests/WantTests.fs`
+- ``stale installWantAnswer keeps the held split and fills an Absent Node`` in `tests/Shared.Tests/SplitOriginTraceTests.fs`
+- ``currentWant is empty when every walked id is held and the Server is ready`` in `tests/Server.Tests/BrowserResidencyClientTests.fs`
+- ``PollDone keeps the Enter row selected when a Want answer is stale`` in `tests/Server.Tests/BrowserResidencyClientTests.fs`
 
-- ``composeWhenServerReady asks for a Parsed Header with no Children`` in `tests/Shared.Tests/WantTests.fs` calls `Want.composeWhenServerReady`. Process step 4 deletes that function. The test has to state that a held Parsed leaf stays off the Want list.
-- ``ready Poll installs Children for a Parsed parent with no Children`` in `tests/Server.Tests/BrowserResidencyClientTests.fs` expects `UpdateHelpers.currentWant` to contain that parent once the Server is ready. Process step 4 makes that call return `[]`. This rewrite is the Want-list Output.
-- ``stale installWantAnswer after split drops suffix and restores hello text`` in `tests/Shared.Tests/SplitOriginTraceTests.fs` expects the Want answer to replace the held Header and the held child list. Process step 2 keeps both. This rewrite is the fill-only Output.
-- ``installWantAnswer refuses a dangling edge`` in `tests/Shared.Tests/WantTests.fs` installs a child list onto a parent that already has `[]` from `Graph.newNode`. Fill-only keeps that held list, so the assertion that the list becomes the dangling edge fails.
-- A new test in `tests/Server.Tests/BrowserResidencyClientTests.fs` has to call `Update.update` with `PollDone` and read `selectedNodes`. Outputs names that selection test. It is not in the tree.
+## Check
 
-The fill-only Output replaces the stale test. The Want-list Output replaces the ready-Poll test. The other three remain. The total is five.
-
-These named Inputs tests still match a fill-only install, so they stay as they are.
-
-- ``installWantAnswer keeps absent key Unloaded and [] Loaded`` in `tests/Shared.Tests/WantTests.fs`
-- ``installWantAnswer adds Header for Absent child already on parent list`` in `tests/Shared.Tests/WantTests.fs`
-
-## Source the build would edit
-
-Each file is one Output. None of these edits is in the tree.
-
-- `src/Shared/ResidentProjection.fs` — `installWantAnswer` keeps a held Header and a held child list, and installs only where the Graph holds none.
-- `src/Shared/SyncLogic.fs` — delete `rewindPendingBeforeWant` and its call. Keep `undoPendingGraph`, the event-tail fold, and `reapplyLeftoverPending` when `undidPending` is true.
-- `src/Client/SearchDialog.fs` — `installCarried` already calls `installWantAnswer`.
-- `src/Client/UpdateHelpers.fs` — `currentWant` always calls `Want.compose`.
-- `src/Shared/Want.fs` — delete `composeWhenServerReady` and `parsedWithoutChildren`.
-
-`SyncPlanner.restorePending` stays as it is.
-
-## Ask
-
-Approve this set of five tests, or name the one test to drop, and the build can continue.
+[ ] `scripts/agent-test.sh --filter` for the three Shared facts: Passed 3, Failed 0
+[ ] `scripts/agent-test.sh --filter` for the two Server facts: Passed 2, Failed 0
