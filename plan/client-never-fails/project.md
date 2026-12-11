@@ -2,7 +2,7 @@
 
 Stage: slicing
 Summary: The Browser takes in every Event and answer that the Server sends, and never asks the user to reload because of server data.
-Updated: 2026-11-19
+Updated: 2026-12-11
 Started: 2026-10-29
 
 ## Notes
@@ -17,10 +17,16 @@ Started: 2026-10-29
 - 2026-10-29 — Alan: the placeholder comes before the child-list step. Order: Notices, Event then Graph, placeholder, child list on each Node, Absent fetch, protocol then the one-second typing pause, reload prompt last.
 - 2026-10-29 — Slicing revised. `ChildrenStatus` stays. The Server-sends-child-list ticket is 06 — Server sends each Node with its child list. `includeWorkspace` is one ticket, 07 — Delete includeWorkspace, blocked by 16 — Poll for nearby Absent Nodes. Ticket `Status` stays empty. The worker sets the stage when it starts that stage. Scope facts sit in each ticket.
 - Alan 2026-11-05 — Want third child rank + per-poll Want cap 100 (Want list only; child-id list width decision from 2026-10-29 unchanged).
+- 2026-12-11 — Alan: residency must be extremely simple and fault-proof. Rule: once the browser client holds a node, only an event alters it locally; polls and Want answers only fill absent nodes (the server always sends a node with its children, so a held child list is the true one). The event reconcile path stays (undo to baseline, replay server events, reapply remaining client edits) and must be idempotent.
 
 ## Tickets
 
 - [20 — Apply own persist notices during a Poll](issues/20-apply-own-persist-notices-during-a-poll/20-apply-own-persist-notices-during-a-poll-ticket.md) — Status `coded`.
+- [21 — Fill-only Want installs](issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) — Status empty. Blockers: none. Addresses incident A, the cursor jump.
+- [22 — Full child-list check in GraphMutate.replace](issues/22-full-child-list-check/22-full-child-list-check-ticket.md) — Status empty. Blockers: none. Needs a short scope pass.
+- [23 — Confirmed-graph baseline](issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md) — Status empty. Blocked by 21 — Fill-only Want installs.
+- [24 — Absent Nodes always fill](issues/24-absent-nodes-always-fill/24-absent-nodes-always-fill-ticket.md) — Status empty. Blocked by 21 — Fill-only Want installs. Needs a short scope pass to confirm incident B.
+- [25 — One parse-state representation](issues/25-one-parse-state-representation/25-one-parse-state-representation-ticket.md) — Status empty. Blocked by 23 — Confirmed-graph baseline. The cause of incident C is an inference that needs scope confirmation.
 
 ## Open questions
 
