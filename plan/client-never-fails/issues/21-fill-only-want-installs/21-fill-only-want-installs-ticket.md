@@ -15,7 +15,7 @@ Blockers: none
 
 ### Working
 
-[x] `ResidentProjection.installWantAnswer` in `src/Shared/ResidentProjection.fs` (lines 207–222) has type `Map<NodeId, ChildNode list> -> Node list -> Graph -> Result<Graph, string>`. It writes every returned Header with `Map.add`, even when the Graph already holds that id, and writes every returned child list with `Map.add`, even when the Graph already holds that child list.
+[ ] `ResidentProjection.installWantAnswer` in `src/Shared/ResidentProjection.fs` (lines 207–222) has type `Map<NodeId, ChildNode list> -> Node list -> Graph -> Result<Graph, string>`. It writes every returned Header with `Map.add`, even when the Graph already holds that id, and writes every returned child list with `Map.add`, even when the Graph already holds that child list. `installWantAnswer` spans lines 207–221 in `src/Shared/ResidentProjection.fs`.
 [x] `SyncLogic.graphAfterWant` in `src/Shared/SyncLogic.fs` (lines 184–194) calls `installWantAnswer` with `response.childMap` and `response.nodes`, unless both are empty.
 [x] `SyncLogic.applySyncResponse` in `src/Shared/SyncLogic.fs` (lines 255–271) folds the event tail, calls `rewindPendingBeforeWant`, installs the Want answer through `graphAfterWant`, and calls `reapplyLeftoverPending` when `undidPending` or `didRewind` is true.
 [x] `SyncLogic.rewindPendingBeforeWant` in `src/Shared/SyncLogic.fs` (lines 219–228) undoes `state.pending` with `undoPendingGraph` when the response carries a Want payload and `pending` is non-empty.
@@ -25,12 +25,12 @@ Blockers: none
 [x] `SyncLogic.consumeCatchUpPoll` in `src/Shared/SyncLogic.fs` (lines 499–516) replays the Poll events from `baseline.graph` and reapplies leftover pending. It installs no Want answer itself. `applyCatchUpAnswer` in `src/Client/Update.fs` installs the Poll's Want answer afterwards through `SyncAnswer.apply`.
 [x] `installCarried` in `src/Client/SearchDialog.fs` (lines 55–66) calls `ResidentProjection.installWantAnswer` with `Map.empty` and the carried Nodes, so a carried Header replaces a held Header.
 [x] `SyncPlanner.restorePending` in `src/Shared/SyncPlanner.fs` (lines 82–97) reapplies saved pending Events onto a fresh Server snapshot with `ChangeValidation.applyOps`. It calls no Want install. `mergePendingAfterLoad` in `src/Client/App.fs` calls it after `StateLoaded`.
-[x] `Want.compose` in `src/Shared/Want.fs` (lines 41–47) returns the Absent ids on the Included walk plus three child ranks, at most 100.
+[ ] `Want.compose` in `src/Shared/Want.fs` (lines 41–47) returns the Absent ids on the Included walk plus three child ranks, at most 100. `Want.compose` spans lines 39–46 in `src/Shared/Want.fs`.
 [x] `Want.composeWhenServerReady` in `src/Shared/Want.fs` (lines 50–58) returns those Absent ids, then the Parsed Headers Loaded with no Children, at most 100.
-[x] `currentWant` in `src/Client/UpdateHelpers.fs` (lines 49–56) uses `Want.composeWhenServerReady` when `model.syncInfo.isServerReady` is true, and `Want.compose` otherwise.
+[ ] `currentWant` in `src/Client/UpdateHelpers.fs` (lines 49–56) uses `Want.composeWhenServerReady` when `model.syncInfo.isServerReady` is true, and `Want.compose` otherwise. `currentWant` spans lines 50–56 in `src/Client/UpdateHelpers.fs`.
 [x] `continueAutoWant` in `src/Client/Update.fs` (lines 45–57) starts another Poll when the response carried a Want answer and `currentWant model` is non-empty.
 [x] `withSiteMap` in `src/Client/UpdateHelpers.fs` refreshes the selection with `ViewModel.refreshSelection` and falls back to `ViewModel.firstChildSelection` (lines 460–465) when the selected row is gone.
-[x] `recoveredEditingSelection` in `src/Shared/ViewModelRowState.fs` (lines 78–93) ends with `ViewModelSiteMap.firstChildSelection` as its last fallback.
+[ ] `recoveredEditingSelection` in `src/Shared/ViewModelRowState.fs` (lines 78–93) ends with `ViewModelSiteMap.firstChildSelection` as its last fallback. `recoveredEditingSelection` spans lines 78–92 in `src/Shared/ViewModelRowState.fs`.
 [x] ``composeWhenServerReady asks for a Parsed Header with no Children`` in `tests/Shared.Tests/WantTests.fs` expects a Parsed leaf with no Children in the ready Want.
 [x] ``ready Poll installs Children for a Parsed parent with no Children`` in `tests/Server.Tests/BrowserResidencyClientTests.fs` expects `currentWant` to contain a Parsed parent with no Children once the Server is ready.
 [x] ``stale installWantAnswer after split drops suffix and restores hello text`` in `tests/Shared.Tests/SplitOriginTraceTests.fs` records the overwrite: a stale Want answer removes the split suffix from the parent child list and restores the old text.
@@ -39,7 +39,7 @@ Blockers: none
 ### Reference
 
 [x] [Size limit](plan/context/size-limit.md) caps a ticket at 8 source files and 4 tests. This ticket expects 5 source files and 4 tests added or changed.
-[ ] The 2026-12-11 Notes bullet in `plan/client-never-fails/project.md` states the rule: the Server always sends a Node with its children, so a held child list is the true one and the Browser can tell a true leaf.
+[ ] The 2026-12-11 Notes bullet in `plan/client-never-fails/project.md` states the rule: the Server always sends a Node with its children, so a held child list is the true one and the Browser can tell a true leaf. The 2026-12-11 Notes bullet at line 20 of `plan/client-never-fails/project.md` states polls and Want answers only fill absent nodes and that a held child list is the true one; it does not state that the Browser can tell a true leaf.
 
 ## Do not load
 
@@ -51,7 +51,7 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
 2. [ ] Change `ResidentProjection.installWantAnswer` into the one fill-only install, named `fillAbsent` or kept under its present name. For a returned Header whose id is already in `graph.nodes`, keep the held Header. For a returned child list whose parent already has a child list in `graph.childMap`, keep the held child list. Install a Header or a child list only where the Graph holds none. Keep the dangling-edge refusal.
 3. [ ] Route every Want answer through that one install: `graphAfterWant` for `applySyncResponse` and `applyWantPreservingPending`, the catch-up answer in `applyCatchUpAnswer`, the acknowledgement answers through `SyncAnswer`, and `SearchDialog.installCarried`.
 4. [ ] Change `currentWant` so it always calls `Want.compose`. Delete `Want.composeWhenServerReady` and `parsedWithoutChildren` when nothing else calls them. A held Parsed leaf is a true leaf.
@@ -67,17 +67,20 @@ Blockers: none
 [ ] `src/Client/UpdateHelpers.fs` — `currentWant` always calls `Want.compose`.
 [ ] `src/Shared/Want.fs` — `composeWhenServerReady` is gone.
 [ ] Test — fill-only: a Want answer that returns a held Header with different text, or a held parent with a different child list, leaves that Header and that child list unchanged, and still installs a Header and child list for an Absent id.
+[ ] Fill-only seam: `ResidentProjection.installWantAnswer` in `tests/Shared.Tests/WantTests.fs` reads `installed.nodes` Header text and `Graph.children installed parentId` after an answer that differs on held ids.
 [ ] Test — selection stays put: in edit mode on a row created by Enter, with a second edit queued, a Want answer that carries the older state of that row leaves `selectedNodes` and the edited row as they were, and the row stays in the tree.
+[ ] Selection stays put seam: `Update.update` in `tests/Server.Tests/BrowserResidencyClientTests.fs` reads `next.selectedNodes` and the edited row id on `next.siteMap` after `SysMsg (PollDone ...)`.
 [ ] Test — the Want list empties: when every id on the walk is held, `currentWant` returns `[]` with the Server ready, including when held Parsed leaves have no Children.
+[ ] The Want list empties seam: `UpdateHelpers.currentWant` in `tests/Server.Tests/BrowserResidencyClientTests.fs` reads the returned `NodeId list` when `syncInfo.isServerReady` is true and every walk id is held on the Graph.
 [ ] `plan/client-never-fails/issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md`
 
 ## Stop when
 
-[ ] Rewrite `21-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `21-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the edit needs a source file outside Outputs.
 [ ] Stop when the edit removes the undo and reapply that the event tail uses.
 [ ] Stop when a fill-only install would refuse a Want answer that fills an Absent Node.
-[ ] Stop when more than four tests must be added or changed.
+[x] Stop when more than four tests must be added or changed.
 
 ## Check
 
