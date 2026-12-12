@@ -310,6 +310,108 @@ module Op =
             |> List.exists (fun id ->
                 DocumentPartition.isMemberOfInaccessibleDocument graph id)
 
+    /// `makeNode` runs only when the id is absent. `Node.Create` stamps
+    /// `updateTime` inside that call.
+    let private addDetachedWhenAbsent
+        (nodeId: NodeId)
+        (makeNode: unit -> Node)
+        (state: GraphAtEvent)
+        : ApplyResult
+        =
+        if Map.containsKey nodeId state.graph.nodes then
+            ApplyResult.Unchanged state
+        else
+            ApplyResult.Changed
+                { state with
+                      graph = Graph.addDetachedNode (makeNode ()) state.graph }
+
+    let private applyNewNode
+        (nodeId: NodeId)
+        (text: string)
+        (state: GraphAtEvent)
+        : ApplyResult
+        =
+        if nodeId = Graph.rootId then
+            ApplyResult.Invalid(state, "cannot NewNode with canonical root id")
+        else
+            addDetachedWhenAbsent
+                nodeId
+                (fun () ->
+                    Node.Create(nodeId, text = text, updateTime = NodeUpdateTime.now ()))
+                state
+
+    let private applyNewSpecialNode
+        (nodeId: NodeId)
+        (kind: SpecialKind)
+        (name: string)
+        (state: GraphAtEvent)
+        : ApplyResult
+        =
+        if Graph.isCanonicalNode nodeId then
+            ApplyResult.Invalid(state, "cannot NewSpecialNode with canonical id")
+        elif kind = Workspaces then
+            ApplyResult.Invalid(state, "cannot NewSpecialNode with system-only kind")
+        elif Filename.isReservedSystemName name then
+            ApplyResult.Invalid(state, "reserved system name for NewSpecialNode")
+        else
+            match Filename.create name with
+            | Filename.Empty | Filename.Invalid _ ->
+                ApplyResult.Invalid(state, "invalid filename for NewSpecialNode")
+            | Filename.Ok _ ->
+                addDetachedWhenAbsent
+                    nodeId
+                    (fun () ->
+                        Node.Create(
+                            nodeId,
+                            text = name,
+                            name = Filename.Ok name,
+                            kind = Special kind,
+                            documentState = Current,
+                            updateTime = NodeUpdateTime.now ()))
+                    state
+
+    let private applyReplace
+        (changedVersion: EventId option)
+        (parentId: NodeId)
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        (state: GraphAtEvent)
+        : ApplyResult
+        =
+        match
+            GraphMutate.replace
+                changedVersion parentId 0 oldChildren newChildren state.graph
+        with
+        | Error msg -> ApplyResult.Invalid(state, msg)
+        | Ok graph ->
+            let isInvalidOwner child =
+                Node.childOwnership graph parentId child = Ownership.Owner
+                && DocumentPartition.ownedSubtreeHasReservedArtifactPath
+                    graph Set.empty child.id
+            if List.exists isInvalidOwner newChildren then
+                ApplyResult.Invalid(state, reservedPathError)
+            else
+                ApplyResult.Changed { state with graph = graph }
+
+    let private applySetUpdateTime
+        (nodeId: NodeId)
+        (newTime: System.DateTime)
+        (state: GraphAtEvent)
+        : ApplyResult
+        =
+        match Map.tryFind nodeId state.graph.nodes with
+        | None -> ApplyResult.Invalid(state, "node not found")
+        | Some node ->
+            let stamped = NodeUpdateTime.withStamp newTime node
+            if stamped.updateTime = node.updateTime then
+                ApplyResult.Unchanged state
+            else
+                ApplyResult.Changed
+                    { state with
+                        graph =
+                            { state.graph with
+                                nodes = Map.add nodeId stamped state.graph.nodes } }
+
     let private applyAllowed
         (changedVersion: EventId option)
         (op: Op)
@@ -318,15 +420,7 @@ module Op =
         =
         match op with
         | Op.NewNode(nodeId, text) ->
-            if nodeId = Graph.rootId then
-                ApplyResult.Invalid(state, "cannot NewNode with canonical root id")
-            else
-                let node: Node =
-                    Node.Create(nodeId, text = text, updateTime = NodeUpdateTime.now ())
-
-                ApplyResult.Changed
-                    { state with
-                          graph = Graph.addDetachedNode node state.graph }
+            applyNewNode nodeId text state
         | Op.SetText(nodeId, oldText, newText) ->
             GraphMutate.setText changedVersion nodeId oldText newText state.graph
             |> fromGraphResult state
@@ -335,59 +429,14 @@ module Op =
                 changedVersion nodeId oldClasses newClasses state.graph
             |> fromGraphResult state
         | Op.Replace(parentId, oldChildren, newChildren) ->
-            match
-                GraphMutate.replace
-                    changedVersion parentId 0 oldChildren newChildren state.graph
-            with
-            | Error msg -> ApplyResult.Invalid(state, msg)
-            | Ok graph ->
-                let isInvalidOwner child =
-                    Node.childOwnership graph parentId child = Ownership.Owner
-                    && DocumentPartition.ownedSubtreeHasReservedArtifactPath
-                        graph Set.empty child.id
-                if List.exists isInvalidOwner newChildren then
-                    ApplyResult.Invalid(state, reservedPathError)
-                else
-                    ApplyResult.Changed { state with graph = graph }
+            applyReplace changedVersion parentId oldChildren newChildren state
         | Op.NewSpecialNode(nodeId, kind, name) ->
-            if Graph.isCanonicalNode nodeId then
-                ApplyResult.Invalid(state, "cannot NewSpecialNode with canonical id")
-            elif kind = Workspaces then
-                ApplyResult.Invalid(state, "cannot NewSpecialNode with system-only kind")
-            elif Filename.isReservedSystemName name then
-                ApplyResult.Invalid(state, "reserved system name for NewSpecialNode")
-            else
-                match Filename.create name with
-                | Filename.Empty | Filename.Invalid _ ->
-                    ApplyResult.Invalid(state, "invalid filename for NewSpecialNode")
-                | Filename.Ok _ ->
-                    let node: Node =
-                        Node.Create(
-                            nodeId,
-                            text = name,
-                            name = Filename.Ok name,
-                            kind = Special kind,
-                            documentState = Current,
-                            updateTime = NodeUpdateTime.now ())
-                    ApplyResult.Changed
-                        { state with
-                              graph = Graph.addDetachedNode node state.graph }
+            applyNewSpecialNode nodeId kind name state
         | Op.SetName(nodeId, oldName, newName) ->
             GraphMutate.setName changedVersion nodeId oldName newName state.graph
             |> fromGraphResult state
         | Op.SetUpdateTime(nodeId, _oldTime, newTime) ->
-            match Map.tryFind nodeId state.graph.nodes with
-            | None -> ApplyResult.Invalid(state, "node not found")
-            | Some node ->
-                let stamped = NodeUpdateTime.withStamp newTime node
-                if stamped.updateTime = node.updateTime then
-                    ApplyResult.Unchanged state
-                else
-                    ApplyResult.Changed
-                        { state with
-                            graph =
-                                { state.graph with
-                                    nodes = Map.add nodeId stamped state.graph.nodes } }
+            applySetUpdateTime nodeId newTime state
 
     /// Disk parse posts commandName "Parse" and must not write PersistState.
     let internal marksOwningPersist (commandName: string) =

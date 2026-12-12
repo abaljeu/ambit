@@ -33,6 +33,7 @@ A single Graph modification, to a Node Header or to its Children.
 [x] Apply result: Changed, Unchanged, or Invalid. Invalid returns the input state.
 [x] NewNode: the canonical root id is refused.
 [x] NewSpecialNode: a canonical id, kind Workspaces, a reserved system name, or an invalid filename is refused.
+[x] NewNode and NewSpecialNode: an id the Graph already holds leaves that Node's Header and its child list. `Op.addDetachedWhenAbsent` in `src/Shared/History.fs`. `Node.Create` runs only when the id is absent, and that call stamps `updateTime`.
 [o] SetDocumentState: the stored DocumentState must match the old value. `setDocumentState` writes DocumentState.
 [ ] The Unpersisted mark is `Notice.NodeUnpersisted` of `nodeId: NodeId`. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 12 NodeUnpersisted.
 [x] A content Op on a member of an Unparsed document is refused. SetUpdateTime and NewSpecialNode stay allowed. Replace exceptions: `isBlockedByInaccessibleDocument`.

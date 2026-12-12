@@ -217,23 +217,15 @@ module SyncLogic =
     let private undoPendingGraph
         (state: ClientSyncState)
         (pending: Ev list)
-        : Graph =
-        pending
-        |> List.rev
-        |> List.fold
-            (fun graph event ->
-                let inverseOps = Ev.inverseOps event |> Option.defaultValue []
-                match
-                    ResidentProjection.applyOpsAllowing
-                        false
-                        (Some EventId.zero)
-                        inverseOps
-                        (asProjectionState { state with graph = graph })
-                with
-                | ApplyResult.Changed projected
-                | ApplyResult.Unchanged projected -> projected.graph
-                | ApplyResult.Invalid _ -> graph)
-            state.graph
+        : Result<Graph, string> =
+        match
+            ResidentProjection.undoPendingEvents
+                pending
+                (asProjectionState state)
+        with
+        | ApplyResult.Invalid (_, msg) -> Error msg
+        | ApplyResult.Changed projected
+        | ApplyResult.Unchanged projected -> Ok projected.graph
 
     let private applyPendingEvent (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
         let ops = Ev.ops event |> Option.defaultValue []
@@ -531,19 +523,24 @@ module SyncLogic =
         if submitted.IsEmpty then
             AckReconcile.Rejected "missing confirmation"
         else
-            let catchUp =
+            let noted =
                 match syncInfo.catchUp with
-                | Some noted -> noted
+                | Some catchUp -> Ok catchUp
                 | None ->
-                    { eventId = state.eventId
-                      graph = undoPendingGraph state syncInfo.pending }
-            let nextSync, _, effects =
-                SyncPlanner.retireSubmittedPrefix
-                    submitted.Length
-                    serverEventId
-                    syncInfo
-            let nextSync = nextSync |> SyncInfo.withCatchUp (Some catchUp)
-            AckReconcile.Applied(state, nextSync, effects, [])
+                    undoPendingGraph state syncInfo.pending
+                    |> Result.map (fun graph ->
+                        { eventId = state.eventId
+                          graph = graph })
+            match noted with
+            | Error msg -> AckReconcile.Rejected msg
+            | Ok catchUp ->
+                let nextSync, _, effects =
+                    SyncPlanner.retireSubmittedPrefix
+                        submitted.Length
+                        serverEventId
+                        syncInfo
+                let nextSync = nextSync |> SyncInfo.withCatchUp (Some catchUp)
+                AckReconcile.Applied(state, nextSync, effects, [])
 
     /// Confirmed Undo and Redo raise changedVersion to their stored id.
     let private markUndoRedoVersion (event: Ev) (graph: Graph) : Graph =

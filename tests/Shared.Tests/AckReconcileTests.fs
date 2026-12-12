@@ -357,6 +357,47 @@ let ``forbidden-suffix confirmation is rejected atomically`` () =
     expectRejected "forbidden-suffix" result
 
 [<Fact>]
+let ``creation undo in the catch-up baseline`` () =
+    let graph0 = Graph.create ()
+    let graphP, parentId = Graph.newNode "parent" graph0
+    let baseGraph =
+        match
+            Graph.replace graph0.root 0 [] [ ChildNode.owner parentId ] graphP
+        with
+        | Ok graph -> graph
+        | Error msg -> failwith msg
+    let createdId = NodeId.New()
+    let ops =
+        [ Op.NewNode(createdId, "born")
+          Op.Replace(parentId, [], [ ChildNode.owner createdId ]) ]
+    let graph =
+        match Op.applyAll ops { graph = baseGraph; eventId = EventId.zero } with
+        | ApplyResult.Changed next
+        | ApplyResult.Unchanged next -> next.graph
+        | ApplyResult.Invalid (_, msg) -> failwith msg
+    let pending =
+        { id = EventId.zero
+          submissionId = Guid.NewGuid()
+          authority = Authority "Browser"
+          commandName = "Edit node"
+          body = EventBody.Change ops }
+    let state = clientState graph EventId.zero (ClientHistory.clear ())
+    let result =
+        SyncLogic.reconcileExternalAck
+            [ pending ]
+            (EventIdFixtures.storedId 1)
+            state
+            (sending [ pending ])
+    let _, nextSync, _, _ = expectApplied result
+    match nextSync.catchUp with
+    | None -> failwith "expected catch-up baseline"
+    | Some baseline ->
+        Assert.False(baseline.graph.nodes.ContainsKey createdId)
+        Assert.Equal<ChildNode list>(
+            [],
+            Graph.children baseline.graph parentId)
+
+[<Fact>]
 let ``externalChanges ACK notes catch-up without rejecting or changing graph`` () =
     let nodeId, state, pending = seededEdit ()
     let syncInfo = sending [ pending ]

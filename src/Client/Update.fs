@@ -155,6 +155,13 @@ let private keepDataOutdated (readyModel: VM) (si: SyncInfo) : VM * Effect list 
         syncInfo = SyncInfo.withSyncState DataOutdated si },
     []
 
+/// A failed undo names the edit, stops sync, and the existing alert says to reload.
+let private applyFailure (detail: string) (model: VM) (si: SyncInfo) =
+    if ResidentProjection.isPendingUndoFailure detail then
+        rejectPending detail { model with syncInfo = si }
+    else
+        keepDataOutdated model si
+
 /// Apply a submit that tryStartSubmit starts. An empty list leaves the model.
 let private appendStartedSubmit (model: VM) (effects: Effect list) : VM * Effect list =
     let syncInfo, more =
@@ -174,7 +181,7 @@ let private submitPendingAfterNotices
             syncResponse
             (clientSyncState readyModel)
     with
-    | Error _ -> keepDataOutdated readyModel si
+    | Error msg -> applyFailure msg readyModel si
     | Ok newState ->
         let applied =
             { readyModel with
@@ -205,7 +212,7 @@ let private applyPollDataOutdated
                 syncResponse
                 (clientSyncState readyModel)
         with
-        | Error _ -> keepDataOutdated readyModel si
+        | Error msg -> applyFailure msg readyModel si
         | Ok newState ->
             consoleLog (
                 "[Gambol sync] PollDone autoSync applied="
@@ -469,6 +476,8 @@ let private pollWhileUploading
                 syncResponse
                 (clientSyncState readyModel)
         with
+        | Error msg when ResidentProjection.isPendingUndoFailure msg ->
+            applyFailure msg readyModel readyModel.syncInfo
         | Error _ -> readyModel, []
         | Ok newState ->
             let kept =
@@ -493,7 +502,7 @@ let private applyCatchUpAnswer
     (newState: ClientSyncState)
     : VM * Effect list =
     match SyncAnswer.apply poll.syncResponse newState with
-    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Error msg -> applyFailure msg poll.readyModel poll.idleSync
     | Ok answeredState ->
         consoleLog (
             "[Gambol sync] PollDone catchUp applied="
@@ -524,7 +533,7 @@ let private applyCatchUpEvents
             serverRev
             (clientSyncState poll.readyModel)
     with
-    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Error msg -> applyFailure msg poll.readyModel poll.idleSync
     | Ok newState -> applyCatchUpAnswer poll newState
 
 let private applyEmptyCatchUp (poll: SettledPoll) : VM * Effect list =
@@ -533,7 +542,7 @@ let private applyEmptyCatchUp (poll: SettledPoll) : VM * Effect list =
             poll.syncResponse
             (clientSyncState poll.readyModel)
     with
-    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Error msg -> applyFailure msg poll.readyModel poll.idleSync
     | Ok answeredState ->
         withAppliedResult
             []
@@ -550,7 +559,7 @@ let private applyUnstatedPoll (poll: SettledPoll) : VM * Effect list =
             poll.syncResponse
             (clientSyncState poll.readyModel)
     with
-    | Error _ -> keepDataOutdated poll.readyModel poll.idleSync
+    | Error msg -> applyFailure msg poll.readyModel poll.idleSync
     | Ok answeredState ->
         withAppliedResult events answeredState poll.idleSync poll.readyModel
         |> withSiteMap
@@ -657,7 +666,7 @@ let private applyLoadPayload
             syncResponse
             (clientSyncState readyModel)
     with
-    | Error _ -> keepDataOutdated readyModel si
+    | Error msg -> applyFailure msg readyModel si
     | Ok newState ->
         consoleLog (
             "[Gambol sync] LoadDone applied events="
