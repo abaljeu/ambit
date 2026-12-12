@@ -1,5 +1,5 @@
 # 29 — Undo reverses the Node edits of a parse
-**Status**: investigate
+**Status**: build
 One job: After a user parses a document, Undo reverses the Node edits that the parse made, and the document's parse state stays as it is.
 
 Type: bug-fixing
@@ -16,6 +16,7 @@ This ticket is separate from [28 — Undo succeeds inside an unparsed document](
 ## Incident
 
 [ ] On 2026-12-12 Alan found that, after he parsed a document, Undo did not reverse the Node edits the parse made.
+[ ] The report is [29 — Investigate](29-investigate.md). A Parse Change reaches the Graph through `foldProjectedEvents` and stays outside `ClientHistory`. The fix is not chosen.
 
 ## Rules
 
@@ -38,7 +39,7 @@ The investigate step maps these and reports back. It does not decide them for Al
 [x] `DocumentPersistWrite.planParseFile` in `src/Server/DocumentPersistWrite.fs` (line 120) calls `ImportDocument.planParseFile` in `src/Shared/dotnet/ImportDocument.fs` (line 23), which calls `DocumentParseOps.planApplyArtifact`. The result is ordinary ops. `DocumentColdParse` in `src/Shared/documents/DocumentColdParse.fs` (lines 30–64 and 214) writes `Op.NewSpecialNode`, `Op.NewNode`, `Op.SetText`, `Op.SetName`, `Op.SetClasses`, and `Op.Replace`. The plan can also add `Op.SetUpdateTime` for the file's modification time.
 [x] `ParseThread.postParseOps` in `src/Server/ParseThread.fs` (line 178) posts `Notice.NodeParsing`, then posts the parse ops as an Event with `commandName` `"Parse"` and `authority` `"Parse"` through `GraphOnlyChangePost.mint` in `src/Server/GraphOnlyChangePost.fs` (line 9) and `CoreDoor.postGraphOnly`. `LazyLoadReconciliationServer.fs` (line 204) also posts parse chunks with `commandName` `"Parse"`.
 [x] Parse state changes through Notices. `NoticeGraph.writeGraph` in `src/Shared/NoticeGraph.fs` (line 84) sets `ParseState.Parsed` for `Notice.NodeParsed`. No `Op` case carries parse state, as [28 — Investigate](../28-undo-succeeds-in-unparsed-document/28-investigate.md) confirmed.
-[x] The browser client records an Event in its undo history only in `SyncLogic.applyLocalEvent` in `src/Shared/SyncLogic.fs` (lines 317–331), which calls `ClientHistory.record` (line 326). The callers of `applyLocalEvent` are `applyAndPost` in `src/Client/UpdateHelpers.fs` (line 216) and `applyAndPostSync` in `src/Client/UpdateWorkspaceSync.fs` (lines 85 and 128). These are the client's own posted edits.
+[x] The browser client records an Event in its undo history only in `SyncLogic.applyLocalEvent` in `src/Shared/SyncLogic.fs` (lines 317–331), which calls `ClientHistory.record` (line 326). The callers of `applyLocalEvent` are `applyAndPost` in `src/Client/UpdateHelpers.fs` (line 216), `applyAndPostSync` in `src/Client/UpdateWorkspaceSync.fs` (line 85), and `applyStructureLocally` in that same file (line 128). These are the client's own posted edits.
 [x] Server Events reach the client through `SyncLogic.applyServerTail` and `SyncLogic.applySyncResponse`, which call `foldProjectedEvents` (`src/Shared/SyncLogic.fs`, line 149). `foldProjectedEvents` applies the ops and the Notices and does not call `ClientHistory.record`. So a Parse Event from the Server reaches the client's Nodes without being recorded in the client's undo history. Whether any other path records it is for the investigate step.
 [x] `ClientHistory.approve` in `src/Shared/ClientHistory.fs` is called from catch-up and acknowledgement code (`src/Shared/SyncLogic.fs`, lines 501 and 571). It stamps Server ids onto Events already in the history. It adds no Event.
 [x] `ClientHistory.undoEvent` in `src/Shared/ClientHistory.fs` (line 55) takes the latest action from `eventPast` with `tryTakeAction`. `Ev.isAction` in `src/Shared/History.fs` (line 596) is true when `Ev.ops` returns `Some`. `ClientHistory.undo` returns `None` when the history holds no action.
@@ -62,12 +63,12 @@ The investigate step maps these and reports back. It does not decide them for Al
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Investigate: reproduce Undo after a parse, or name the evidence that shows what Undo does then. Trace how the parse's Node edits reach the browser client and whether they enter the client's undo history.
-3. [ ] Investigate: answer open question 1. Map whether changes that arrive from elsewhere (Server events from another tab or client, Server-side changes, and the parse's Node edits if they arrive that way) are treated as locally undoable, and list the options for whether they should be.
-4. [ ] Investigate: answer open question 2. Map which kinds of changes enter the local undo history.
-5. [ ] Investigate: answer open question 3. Say whether the parse case is one instance of a broader gap.
-6. [ ] Investigate: write `29-investigate.md` with the cause, the files and functions, the answers to the open questions, and the smallest fix that meets rules 1 and 2, and say if the fix would grow the scope beyond a simple bug fix. Report back before any fix is decided. Change no source code.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Investigate: reproduce Undo after a parse, or name the evidence that shows what Undo does then. Trace how the parse's Node edits reach the browser client and whether they enter the client's undo history.
+3. [x] Investigate: answer open question 1. Map whether changes that arrive from elsewhere (Server events from another tab or client, Server-side changes, and the parse's Node edits if they arrive that way) are treated as locally undoable, and list the options for whether they should be.
+4. [x] Investigate: answer open question 2. Map which kinds of changes enter the local undo history.
+5. [x] Investigate: answer open question 3. Say whether the parse case is one instance of a broader gap.
+6. [x] Investigate: write `29-investigate.md` with the cause, the files and functions, the answers to the open questions, and the smallest fix that meets rules 1 and 2, and say if the fix would grow the scope beyond a simple bug fix. Report back before any fix is decided. Change no source code.
 
 ## Outputs
 

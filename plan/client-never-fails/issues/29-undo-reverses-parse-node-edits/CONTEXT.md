@@ -8,4 +8,4 @@ This folder is ticket 29 — Undo reverses the Node edits of a parse.
 
 ## Stage
 
-investigate
+build
