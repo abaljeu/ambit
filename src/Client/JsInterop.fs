@@ -502,6 +502,12 @@ let perfNowMs () : float = jsNative
 [<Emit("(typeof window.__BUILD_TS__ !== 'undefined' ? window.__BUILD_TS__ : 0)")>]
 let readBuildEpochSec () : int = jsNative
 
+[<Emit("(typeof window.__VERSION__ !== 'undefined' ? window.__VERSION__ : \"unknown\")")>]
+let readProductVersion () : string = jsNative
+
+[<Emit("(typeof window.__BUILD__ !== 'undefined' ? window.__BUILD__ : \"unknown\")")>]
+let readDeployStamp () : string = jsNative
+
 [<Emit("window.__BUILD_TS__ = $0")>]
 let writeBuildEpochSec (epochSec: int) : unit = jsNative
 
