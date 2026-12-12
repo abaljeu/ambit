@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: A continuous Server parse thread turns file-shaped disk into Graph, takes priority from Browser wants, and emits Changes. A continuous persist thread turns Graph into disk. Both add Notice through the mailbox private function. The core loop sets the axes.
-Updated: 2026-12-08
+Updated: 2026-12-12
 Started: 2026-09-28
 Actual: 10h 25m
 
@@ -51,3 +51,4 @@ Actual: 10h 25m
 - 2026-12-08 — Alan: [17 — Saving a member file marks its Directory Unparsed](issues/17-saving-a-member-file-marks-its-directory-unparsed/17-saving-a-member-file-marks-its-directory-unparsed-ticket.md) is done. Status `done`.
 - 2026-12-08 — Alan: cancelled; this is poll, not addressing. [04 — Browser want priority versus directory reconcile](issues/04-browser-want-priority-versus-directory-reconcile.md). Status `cancelled`.
 - 2026-12-08 — Alan: the head of this Project is 08 — Re-enable recursive update: enqueue on MarkUnparsed, the first ticket not yet coded. It cannot start until 27 — Field test the Load trial sequence is done.
+- 2026-12-12 — [19 — Load parse failure is not silent](issues/19-load-parse-failure-is-not-silent/19-load-parse-failure-is-not-silent-ticket.md) is `investigate`. Load's Parse failure on an Unparsed File Node must reach the user with the reason. Table parse stays 04 — Table parse on [Document formats](../document-formats/project.md). The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
