@@ -1,6 +1,6 @@
 # About command
 
-Stage: build
+Stage: review
 Summary: A person runs About and sees Ambit, its purpose, the program version, the build date, and the server start time.
 Updated: 2026-12-12
 Started: 2026-12-12
