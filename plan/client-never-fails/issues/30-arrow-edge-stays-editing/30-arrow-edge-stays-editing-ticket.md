@@ -1,0 +1,64 @@
+# 30 — Arrow at the outline's edge stays in edit mode
+**Status**: build
+One job: A user who edits a row and presses Arrow up on the first visible row, or Arrow down on the last visible row, stays in edit mode on that row, with the same text and caret, and that keypress posts nothing. Alan asked for this on 2026-12-12, after [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md), because the one-second typing pause already posts the text.
+
+Type: coding
+Blockers: none
+
+## Inputs
+
+### Working
+
+[ ] `UpdateHelpers.moveEditImpl` in `src/Client/UpdateHelpers.fs` moves edit mode to the neighbouring visible row on Arrow up or Arrow down. It first calls `commitTextEdit`, which posts the text and leaves `mode` as `Editing`.
+[ ] `moveEditImpl` then sets `leftEdit = { committed with mode = Selecting }` and returns `leftEdit, effects` in three cases: the selection has no focused instance, the focused instance is not in the visible rows, or the target index is before the first visible row or past the last visible row.
+[ ] In those three cases, today the text is posted and `mode` becomes `Selecting`, so the user leaves edit mode.
+[ ] When `model.selectedNodes` is `None`, `moveEditImpl` already returns `model, []`.
+[ ] When a neighbouring visible row exists, `moveEditImpl` opens that row in `Editing` with the caret placed by `how`, and selects that row. This move stays as it is.
+[ ] `moveEditImpl` reads the live edit text with `readEditInputValue`, which reads the DOM element `edit-input`. A test that runs under .NET has no DOM.
+[ ] `UpdateEdit.moveEdit`, `UpdateEdit.moveEditUpAtClientX` and `UpdateEdit.moveEditDownAtClientX` in `src/Client/UpdateEdit.fs` call `moveEditImpl`. `editMoveUp` and `editMoveDown` in `src/Client/Commands.fs` call the last two.
+[ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` holds the Ticket 11 facts ``commitTextEdit posts text and stays Editing`` and ``commitTextEdit keeps the field caret through the pause post``, with the helpers `parsedEmptyParent` and `modelFor`. No test calls `moveEditImpl` or `moveEdit` today.
+
+### Reference
+
+[ ] [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md), for the one-second typing pause that posts the text while edit mode stays on.
+[ ] [[plan/context/ticket-sequence.md]]
+
+## Do not load
+
+[ ] Closed: the move to a neighbouring visible row. It keeps posting the text and opening the neighbouring row in edit mode.
+[ ] Closed: the one-second typing pause from 11 — Type while others change.
+[ ] Closed: `selectRow` and `selectInstance` in `src/Client/UpdateOps.fs`. Alan said on 2026-12-12 that staying in edit mode after selecting another row is correct.
+[ ] Closed: `commitIfEditing`, `commitViewRootSelecting` and `moveEditImpl`'s callers in `src/Client/UpdateEdit.fs`.
+
+## Process
+
+1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [ ] Change `moveEditImpl` so that the three cases that return `leftEdit` today return `model, []` instead. In those cases the keypress posts nothing, `mode` stays `Editing` with the same text and caret, and `selectedNodes` stays the same.
+3. [ ] Keep the move to a neighbouring visible row unchanged.
+4. [ ] If a test under .NET cannot call `moveEditImpl` because it reads `edit-input`, separate the choice of the target row from the DOM read inside `src/Client/UpdateHelpers.fs`, so the test can check that choice. Keep the behavior the same.
+5. [ ] Add the facts named in Outputs.
+
+## Outputs
+
+[ ] `src/Client/UpdateHelpers.fs`
+[ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``Arrow up on the first visible row stays in edit mode`` and ``Arrow down on the last visible row stays in edit mode``
+[ ] ``Arrow up on the first visible row stays in edit mode`` starts from a model in `Editing` with a caret such as `EditCaret.Utf16Index 2`, focused on the first visible row, calls the arrow-up move, and asserts that the returned model equals the model before the call, that `mode` is still `Editing` with the same text and caret, and that the returned effects are empty.
+[ ] ``Arrow down on the last visible row stays in edit mode`` does the same with the arrow-down move on the last visible row.
+[ ] Each fact fails before the change and passes after it.
+
+## Stop when
+
+[ ] Rewrite `30-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[ ] Stop when the edit needs a file outside Inputs.
+[ ] Stop when the edit changes the move to a neighbouring visible row.
+
+## Check
+
+[ ] Run `scripts/agent-test.sh` with no arguments.
+[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+  - `tests/Server.Tests`: ``Arrow up on the first visible row stays in edit mode``
+  - `tests/Server.Tests`: ``Arrow down on the last visible row stays in edit mode``
+  - `tests/Server.Tests`: ``commitTextEdit posts text and stays Editing``
+[ ] All executed tests pass.
+[ ] Rewrite `30-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[ ] A reader who reads only the One job line can say what the ticket builds.
