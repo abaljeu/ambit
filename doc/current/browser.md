@@ -64,21 +64,16 @@ The Browser is the spoken name for Gambol.Client.
 
 ## Want
 
-[x] `currentWant` calls `Want.compose` when `model.syncInfo.isServerReady` is false.
-[x] `currentWant` calls `Want.composeWhenServerReady` when `model.syncInfo.isServerReady` is true.
+[x] `UpdateHelpers.currentWant` calls `Want.compose`.
 [x] `Want.compose` in [Want](src/Shared/Want.fs) keeps an Absent Header.
-[x] `Want.compose` and `Want.composeWhenServerReady` share one walk: the Included walk, then the three child ranks.
+[x] The walk is the Included walk, then the three child ranks.
 [x] `List.truncate 100` caps the `Want.compose` list.
-[x] `Want.composeWhenServerReady` keeps an Absent Header, then a Header where `Node.isParsedWithoutChildren` is true.
-[x] `Want.composeWhenServerReady` lists Absent ids first, in walk order.
-[x] `Want.composeWhenServerReady` lists Parsed without Children ids after the Absent ids, in walk order.
-[x] `List.truncate 100` caps the joined `Want.composeWhenServerReady` list.
-[x] `Node.isParsedWithoutChildren` in [Model](src/Shared/Model.fs) is the status Parsed without Children.
-[x] `Node.isParsedWithoutChildren` is a Resident Header whose `Node.documentStateEnum` is `Current` or `PullingFile`, and whose `GraphChildren.tryGet` is `Some []`.
-[x] On a walk with no Parsed without Children Header, `Want.composeWhenServerReady` returns the same ids as `Want.compose`.
+[x] A held Header stays off that list, including a Parsed leaf whose child list is `[]`.
 [x] `currentPollRequest` and `currentChangeRequest` store `currentWant` on `want`.
-[x] A Poll whose `childMap` lists Children for a Parsed without Children Header installs those Children.
-[x] The next `currentWant` omits a Header once its Children are installed.
+[x] `ResidentProjection.installWantAnswer` in [Resident projection](src/Shared/ResidentProjection.fs) adds a Header only where that id is absent.
+[x] `ResidentProjection.installWantAnswer` adds a child list only where that parent is absent from `graph.childMap`.
+[x] A held Header stays.
+[x] A held child list stays, including `[]`.
 
 ## Explanation
 
