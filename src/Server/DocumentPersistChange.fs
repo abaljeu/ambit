@@ -92,11 +92,80 @@ module DocumentPersistChange =
     let private pathExists (path: string) =
         File.Exists path || Directory.Exists path
 
+    let private isOmittedTrashFile
+        (preGraph: Graph)
+        (postGraph: Graph)
+        (nodeId: NodeId)
+        =
+        match Map.tryFind nodeId preGraph.nodes with
+        | Some { kind = Special File } ->
+            not (Map.containsKey nodeId postGraph.ownerParentByChild)
+        | _ -> false
+
+    /// File the pre Graph owned under TRASH and the post Graph omits.
+    let private omittedTrashFileIds
+        (preGraph: Graph)
+        (postGraph: Graph)
+        : NodeId list =
+        GraphQuery.ownedArtifactsInUniquenessScope preGraph Graph.trashId None
+        |> List.filter (isOmittedTrashFile preGraph postGraph)
+
+    /// A released TRASH File is not written back onto the path the incoming File takes.
+    let private withoutOmittedTrashFiles
+        (preGraph: Graph)
+        (postGraph: Graph)
+        (roots: Set<NodeId>)
+        : Set<NodeId> =
+        Set.difference roots (Set.ofList (omittedTrashFileIds preGraph postGraph))
+
+    /// Disk paths of Files the pre Graph owned under TRASH and the post Graph omits.
+    let private vacatedTrashFilePaths
+        (dataDir: string)
+        (preGraph: Graph)
+        (postGraph: Graph)
+        : Set<string> =
+        omittedTrashFileIds preGraph postGraph
+        |> List.choose (fun nodeId ->
+            match resolveMovePath dataDir preGraph nodeId with
+            | Ok (false, path) -> Some (Path.GetFullPath path)
+            | _ -> None)
+        |> Set.ofList
+
+    /// Data directory, both Graphs, and released TRASH paths for one change.
+    type private PathMoveDisk = {
+        dataDir: string
+        preGraph: Graph
+        postGraph: Graph
+        vacated: Set<string>
+    }
+
+    let private pathMoveDisk
+        (dataDir: string)
+        (preGraph: Graph)
+        (postGraph: Graph)
+        : PathMoveDisk =
+        {
+            dataDir = dataDir
+            preGraph = preGraph
+            postGraph = postGraph
+            vacated = vacatedTrashFilePaths dataDir preGraph postGraph
+        }
+
+    let private pathIsVacated (vacated: Set<string>) (fullPath: string) =
+        vacated |> Set.exists (sameFullPath fullPath)
+
+    let private deleteVacatedFile (vacated: Set<string>) (fullPath: string) =
+        if pathIsVacated vacated fullPath && File.Exists fullPath then
+            File.Delete fullPath
+
     let private validateDestinationAvailable
+        (vacated: Set<string>)
         (oldFullPath: string)
         (newFullPath: string)
         : Result<unit, string> =
         if sameFullPath oldFullPath newFullPath then
+            Ok ()
+        elif pathIsVacated vacated newFullPath then
             Ok ()
         elif pathExists newFullPath then
             Error $"disk path already exists: {newFullPath}"
@@ -114,17 +183,27 @@ module DocumentPersistChange =
         (preGraph: Graph)
         (postGraph: Graph)
         : Result<unit, string> =
-        DocumentPathMove.planPathMovesBetweenGraphs preGraph postGraph
-        |> DocumentPathMove.coalescePathMoves preGraph
+        let disk = pathMoveDisk dataDir preGraph postGraph
+        DocumentPathMove.planPathMovesBetweenGraphs disk.preGraph disk.postGraph
+        |> DocumentPathMove.coalescePathMoves disk.preGraph
         |> List.fold
             (fun acc move ->
                 match acc with
                 | Error msg -> Error msg
                 | Ok () ->
-                    match resolveMovePaths dataDir preGraph postGraph move with
+                    match
+                        resolveMovePaths
+                            disk.dataDir
+                            disk.preGraph
+                            disk.postGraph
+                            move
+                    with
                     | Error msg -> Error msg
                     | Ok ((_, oldFullPath), (_, newFullPath)) ->
-                        validateDestinationAvailable oldFullPath newFullPath)
+                        validateDestinationAvailable
+                            disk.vacated
+                            oldFullPath
+                            newFullPath)
             (Ok ())
 
     let validateGraphDiskEffects
@@ -135,6 +214,7 @@ module DocumentPersistChange =
         IgnoredDestination.validateGraphDiskEffects dataDir preGraph postGraph
 
     let private executePathMove
+        (vacated: Set<string>)
         ((oldIsDirectory, oldFullPath): bool * string)
         ((newIsDirectory, newFullPath): bool * string)
         : Result<unit, string> =
@@ -143,10 +223,11 @@ module DocumentPersistChange =
         elif sameFullPath oldFullPath newFullPath then
             Ok ()
         else
-            match validateDestinationAvailable oldFullPath newFullPath with
+            match validateDestinationAvailable vacated oldFullPath newFullPath with
             | Error msg -> Error msg
             | Ok () ->
                 try
+                    deleteVacatedFile vacated newFullPath
                     createParentDirectory newFullPath
 
                     if oldIsDirectory then
@@ -162,15 +243,16 @@ module DocumentPersistChange =
                     Error ex.Message
 
     let private executeCoalescedMove
-        (dataDir: string)
-        (preGraph: Graph)
-        (postGraph: Graph)
+        (disk: PathMoveDisk)
         (move: DocumentPathMove)
         : Result<unit, string> =
-        NodeLockPool.withLockResult postGraph move.nodeId (fun () ->
-            match resolveMovePaths dataDir preGraph postGraph move with
+        NodeLockPool.withLockResult disk.postGraph move.nodeId (fun () ->
+            match
+                resolveMovePaths disk.dataDir disk.preGraph disk.postGraph move
+            with
             | Error msg -> Error msg
-            | Ok (oldPath, newPath) -> executePathMove oldPath newPath)
+            | Ok (oldPath, newPath) ->
+                executePathMove disk.vacated oldPath newPath)
 
     let executePathMoves
         (dataDir: string)
@@ -178,14 +260,14 @@ module DocumentPersistChange =
         (postGraph: Graph)
         (moves: DocumentPathMove list)
         : Result<unit, string> =
+        let disk = pathMoveDisk dataDir preGraph postGraph
         moves
-        |> DocumentPathMove.coalescePathMoves preGraph
+        |> DocumentPathMove.coalescePathMoves disk.preGraph
         |> List.fold
             (fun acc move ->
                 match acc with
                 | Error msg -> Error msg
-                | Ok () ->
-                    executeCoalescedMove dataDir preGraph postGraph move)
+                | Ok () -> executeCoalescedMove disk move)
             (Ok ())
 
     /// Path-moves and successful writes. A failed write is not in this set.
@@ -211,7 +293,9 @@ module DocumentPersistChange =
         let moves =
             DocumentPathMove.planPathMovesBetweenGraphs preGraph postGraph
         let moveIds = moves |> List.map (fun move -> move.nodeId)
-        let affected = affectedRoots moveIds
+        let affected =
+            affectedRoots moveIds
+            |> withoutOmittedTrashFiles preGraph postGraph
         match executePathMoves dataDir preGraph postGraph moves with
         | Error msg -> Error msg
         | Ok () ->

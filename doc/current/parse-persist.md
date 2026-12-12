@@ -66,6 +66,9 @@ Parse and persist move text between disk and the graph.
 ## Persist
 
 [x] Persist: turns graph information into files.
+[x] The pre Graph owned a File Node under TRASH, and the post `ownerParentByChild` omits that File Node: Persist deletes that disk File.
+[x] The incoming File Node takes that disk path.
+[x] `validatePathMoves` accepts the disk path of that omitted TRASH File Node as the destination of the incoming File Node.
 [ ] Core: owns read file, write file, read directory, and write directory. Callers pass a node, or a relative path derived from a node. Core holds the absolute `DataDir` residency.
 [ ] No caller outside Core builds or holds a `DataDir` absolute path.
 ## Lock
