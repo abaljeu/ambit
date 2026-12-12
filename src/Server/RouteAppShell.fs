@@ -52,7 +52,6 @@ module RouteAppShell =
         // Deploy stamps freeze at startup; page stamps re-read wwwroot mtimes (Fable watch).
         let deployUtc =
             max (File.GetLastWriteTimeUtc(serverAssemblyPath)) (readPageArtifactUtc ())
-        let processStartUtc = DateTime.UtcNow
         let torontoTz = TimeZoneInfo.FindSystemTimeZoneById("America/Toronto")
         let formatStamp (utc: DateTime) =
             TimeZoneInfo.ConvertTimeFromUtc(utc, torontoTz).ToString("yyyy-MM-dd HH:mm:ss")
@@ -74,7 +73,7 @@ module RouteAppShell =
                     if artifactUtc > DateTime.MinValue then formatStamp artifactUtc
                     else "unknown"
             PageBuildEpochSec = fun () -> pageUtc () |> epochSec
-            DeployEpochSec = fun () -> epochSec processStartUtc
+            DeployEpochSec = fun () -> epochSec this.ProcessStartUtc
             InlineCommandDockSprite = inlineCommandDockSprite
         }
 
@@ -110,6 +109,7 @@ module RouteAppShell =
             + "\"; window.__BUILD_TS__ = " + string (stamps.DeployEpochSec ())
             + "; window.__PAGE_BUILD_TS__ = " + string pageEpoch
             + "; window.__DB_PRESENT__ = \"" + dbStatusText dbStatus
+            + "\"; window.__VERSION__ = \"" + BuildInfo.programVersion
             + "\";</script>\n</head>"
         let programSrc =
             match publicAssetBaseOpt with
