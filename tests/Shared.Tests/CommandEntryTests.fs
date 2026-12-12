@@ -61,7 +61,10 @@ let ``productAboutLine names Ambit, the version, the build date, and the start``
             "2026-12-12 09:00:00 ET"
             "2026-12-12 09:01:00 ET"
     Assert.Equal(
-        "Ambit. A structured document and plan tool. Version abc123. Built 2026-12-12 09:00:00 ET. Started 2026-12-12 09:01:00 ET.",
+        "Ambit. An editor of influence. "
+        + "Version abc123. "
+        + "Built 2026-12-12 09:00:00 ET. "
+        + "Started 2026-12-12 09:01:00 ET.",
         line)
 
 let private contextualGraph () =

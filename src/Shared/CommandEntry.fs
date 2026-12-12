@@ -302,7 +302,7 @@ let displayName (id: CommandId) : string =
 
 let productAboutLine (version: string) (built: string) (started: string) =
     sprintf
-        "Ambit. A structured document and plan tool. Version %s. Built %s. Started %s."
+        "Ambit. An editor of influence. Version %s. Built %s. Started %s."
         version
         built
         started

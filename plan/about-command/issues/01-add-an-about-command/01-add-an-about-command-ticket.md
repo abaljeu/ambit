@@ -1,6 +1,6 @@
 # 01 — Add an About command
 **Status**: review
-One job: A person runs About from the command palette and sees Ambit, its purpose as a structured document and plan tool, the program version, the build date, and the server start time. The job is Alan's ask on 2026-12-12.
+One job: A person runs About from the command palette and sees Ambit, its purpose as an editor of influence, the program version, the build date, and the server start time. The job is Alan's ask on 2026-12-12.
 
 Type: normal
 Blockers: none
@@ -13,7 +13,7 @@ Blockers: none
 ## Done
 
 [x] The palette command About shows the product name Ambit.
-[x] The palette command About shows the purpose as a structured document and plan tool.
+[x] The palette command About shows the purpose as an editor of influence.
 [x] The palette command About shows the program version.
 [x] The palette command About shows the build date.
 [x] The palette command About shows the server start time.
@@ -56,7 +56,7 @@ Blockers: none
 [ ] `AmbitApp.create` in `src/Server/AmbitApp.fs` takes `config`, `auth`, `publicAssetBaseOpt`, `dataDirResult`, `app`, and `httpLogFile`, in that order. Callers are `Main.configureApplication` and ``registerPersistenceAndRoutes logs file-agent load failure`` in `tests/Server.Tests/RouteRegistrationLogTests.fs`.
 [x] `AmbitApp.create` takes `processStartUtc` after `httpLogFile` and stores it as `ProcessStartUtc`. The same two callers pass that argument.
 [x] `RouteAppShell.createBuildStamps` takes `(this: AmbitApp)` and returns `RouteAssets * BuildStamps`.
-[x] `CommandEntry.productAboutLine` takes `version`, `built`, and `started`, and returns `Ambit. A structured document and plan tool. Version <version>. Built <built>. Started <started>.`
+[x] `CommandEntry.productAboutLine` takes `version`, `built`, and `started`, and returns `Ambit. An editor of influence. Version <version>. Built <built>. Started <started>.`
 
 ### Reference
 
