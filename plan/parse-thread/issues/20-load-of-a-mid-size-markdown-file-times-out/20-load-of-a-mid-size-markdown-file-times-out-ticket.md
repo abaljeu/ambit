@@ -19,7 +19,9 @@ Blockers: none
 [x] **Measured times** — A cold post of 233, 523, and 904 ops finished in 64, 47, and 66 ms. The longest bounded step was apply at 26 ms. The 8000 ms bound stayed idle. The same post of a rewritten file (warm) stayed under 135 ms, and warm apply stayed in the cold band.
 [x] **Op count** — The 242-line cold file makes 523 ops: NewNode 267, Replace 105, SetClasses 150, SetUpdateTime 1. The 108-line file makes 233 ops. The 417-line file makes 904 ops.
 [x] **Scaling** — Apply grows in line with the op count (10, 19, and 26 ms). Projection stays between 5 and 17 ms. The Change event write is 3, 5, and 7 ms. The submission read is 0 or 1 ms.
-[x] **Inside apply** — `ChangeAmendment.applyPosted` is almost all of apply. History apply and `validateOwnershipSemantics` split that time about in half. The ownership check builds an owner index from the whole `childMap` once per Change. Skipping that index would save about 10 ms on the 242-line file.
+[x] **Inside apply** — `ChangeAmendment.applyPosted` is almost all of apply on an empty graph. History apply and `validateOwnershipSemantics` split that time about in half. The ownership check builds an owner index from the whole `childMap` once per Change. On an empty graph, skipping that index would save about 10 ms on the 242-line file.
+[x] **Large-graph times** — The same post on graphs of 10,008, 100,008, and 1,000,008 nodes is in [20 — Investigate](20-investigate.md). On the 100,008-node graph the 242-line ownership check is 716 ms and apply is 749 ms. On the 1,000,008-node graph that check is 9,864 ms, the apply wrapper returns at 8,001 ms, and the post text is "change processing timed out". History apply, the projection, the event write, and the submission read stay in tens of milliseconds while the post lands.
+[x] **Scoped owner index** — A map from child id to every Owner parent, updated by the Owner edges the Change adds and removes, then read for the children the Change touches, checks the 242-line parse in about 3 ms on 100,008 nodes and about 4 ms on 1,000,008 nodes. The current check on those graphs is 716 ms and 9,864 ms. `ownerParentByChild` stores one Owner parent. The check needs every Owner parent so a second Owner edge stays an error.
 [x] **Other tickets** — [04 — Markdown parse handles tables](plan/document-formats/issues/04-markdown-parse-handles-tables/04-markdown-parse-handles-tables-ticket.md) and [19 — Load parse failure is not silent](plan/parse-thread/issues/19-load-parse-failure-is-not-silent/19-load-parse-failure-is-not-silent-ticket.md) are Status `try`. Neither changes the post or the bound.
 
 ### Reference
@@ -37,8 +39,14 @@ Blockers: none
 
 ## Process
 
-1. [x] Investigate posted the Parse ops through `postParseOps` against Postgres, for a cold file near 100, 230, and 400 lines, and for a warm rewrite of each. The times and the apply split are in 20 — Investigate.
-2. [ ] Build writes `20-build.md` with the line `STOP: a cold parse post of a 417-line markdown file finished in 66 ms, and apply has no order-of-magnitude saving.` Change no source code.
+1. [x] Investigate posted the Parse ops through `postParseOps` against Postgres, for a cold file near 100, 230, and 400 lines, and for a warm rewrite of each, then for the 242-line file and a 1,000-node parse on graphs of about 10,000, 100,000, and 1,000,000 nodes. The times are in 20 — Investigate.
+2. [ ] Build keeps an owner index on the graph. Each child id maps to every Owner parent. An edit that adds or removes an Owner edge updates that index in the same place it updates `ownerParentByChild`. `validateOwnershipSemantics` in `src/Shared/ChangeValidation.fs` reads that index for the children in `childIdsScope`. A second Owner parent stays an error. A missing Owner stays an error. A shape Change keeps its current scope, so a distant ownership error stays outside that Change. `validateOwnership` uses the same index for the owner checks. The duplicate-name scan stays on that no-scope call. Write `20-build.md`.
+
+Targeted tests. Run these.
+
+- `scripts/agent-test.sh --filter FullyQualifiedName~validateOwnership shared`
+- `scripts/agent-test.sh --filter FullyQualifiedName~childOwnership shared`
+- The new shared test this build adds. It updates the index when an Owner edge is added, and it still reports a second Owner edge and a missing Owner.
 
 ## Outputs
 
@@ -46,4 +54,4 @@ Blockers: none
 
 ## Stop when
 
-[ ] Rewrite `20-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[ ] `20-build.md` carries `Check: pass`, or `Check: fail: <why>`, or `STOP: <fact>.` Then ask.
