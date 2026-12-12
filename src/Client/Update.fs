@@ -590,7 +590,14 @@ let private pollDone
             pollWhileUploading busy stateOpt syncResponse readyModel
         | _ ->
             pollWhileSettled stateOpt syncResponse responseEventId readyModel
-    attachPersistFailure syncResponse.events outcome
+    let settled, prior =
+        attachPersistFailure syncResponse.events outcome
+    match settled.syncInfo.syncState, settled.syncInfo.pending with
+    | Idle, _ :: _ ->
+        let syncInfo, more =
+            SyncPlanner.tryStartSubmit settled.eventId settled.syncInfo
+        { settled with syncInfo = syncInfo }, prior @ more
+    | _ -> settled, prior
 
 let private bootGraphApplied
     (applied: AppliedBrowserGraph)
