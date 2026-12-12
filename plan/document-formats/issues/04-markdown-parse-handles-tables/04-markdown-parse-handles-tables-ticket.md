@@ -1,5 +1,5 @@
 # 04 — Markdown parse handles tables
-**Status**: refactor
+**Status**: doc
 One job: A user Loads an Unparsed markdown File Node that contains a table, and Parse builds the table Nodes.
 
 Alan reported this on 2026-12-12. The File Node was Unparsed and held table elements. Load completed after those tables were replaced.

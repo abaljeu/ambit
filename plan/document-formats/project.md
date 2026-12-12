@@ -8,6 +8,7 @@ Actual: 4h10m
 
 ## Notes
 
+- 2026-12-12 — 04 — Markdown parse handles tables Status `doc`. `MdDocument.fs` is split into `MdOutline.fs` (245 lines), `MdWrite.fs` (388 lines), and `MdRead.fs` (355 lines). Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `refactor`. Review Miss is empty. `MdDocument.fs` is 936 lines. The refactor round splits that file. Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `review`. `mapPreviousLines` zips outline lines to the `serializeLines` rows that pass `isSubstantive`. The second Parse of a carrier table applies. Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `build`. The second Parse of a pipe table that hangs on an empty carrier returns ops that apply rejects. `mapPreviousLines` zips the outline to `serializeLines`, and that list includes the empty carrier. Cause: [04 — Investigate markdown parse handles tables](plan/document-formats/issues/04-markdown-parse-handles-tables/04-investigate.md). Stage stays `build`.

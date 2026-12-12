@@ -136,7 +136,7 @@ let ``planParseFile md reorder updates child order`` () =
         Graph.replace Graph.rootId idx [] [ ChildNode.owner fileId ] graph1
         |> requireOk "root->file"
     let cold =
-        MdDocument.read orderA fileId graph2
+        MdRead.read orderA fileId graph2
         |> requireOk "cold"
     let graph =
         DocumentFormat.mergeReadResult

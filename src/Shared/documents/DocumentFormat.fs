@@ -85,12 +85,12 @@ module DocumentFormat =
                         let normalized =
                             text.Replace("\r\n", "\n").Replace("\r", "\n")
 
-                        let flats = MdDocument.flattenText normalized
+                        let flats = MdOutline.flattenText normalized
 
                         let rows =
                             flats
                             |> List.collect (fun (depth, body, kind) ->
-                                match MdDocument.splitLineSentences kind body with
+                                match MdOutline.splitLineSentences kind body with
                                 | (first, _) :: rest ->
                                     (depth, first, None)
                                     :: List.map
@@ -101,11 +101,11 @@ module DocumentFormat =
                         Ok(OutlineDocument.nestOutlineRows rows [])
                 DocumentHandler.readCold =
                     fun text graph documentRootId ->
-                        MdDocument.read text documentRootId graph
+                        MdRead.read text documentRootId graph
                         |> Result.map (fun r ->
                             toNodesRead r.documentRootId r.nodes r.childMap)
                 DocumentHandler.readWarm = warmUnavailable
-                DocumentHandler.write = MdDocument.writeArtifact
+                DocumentHandler.write = MdRead.writeArtifact
             }
         | DocumentCodec.CStyle ->
             {

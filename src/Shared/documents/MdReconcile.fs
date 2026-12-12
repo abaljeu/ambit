@@ -55,10 +55,10 @@ module MdReconcile =
         (depth: int)
         (span: TextSpan)
         (body: string)
-        (kind: MdDocument.LineKind)
+        (kind: MdLineKind)
         (nodeId: NodeId option)
         =
-        let parts = MdDocument.splitLineSentences kind body
+        let parts = MdOutline.splitLineSentences kind body
 
         match parts with
         | (first, _) :: (_ :: _ as tails) when expand ->
@@ -85,7 +85,7 @@ module MdReconcile =
         (expand: bool)
         (normalized: string)
         (spanned: (TextSpan * string) array)
-        (flats: (int * string * MdDocument.LineKind) list)
+        (flats: (int * string * MdLineKind) list)
         (nodeIds: NodeId option list)
         =
         let substantive =
@@ -124,7 +124,7 @@ module MdReconcile =
         : SpanNode =
         let normalized = text.Replace("\r\n", "\n").Replace("\r", "\n")
         let spanned = OutlineDocument.lineSpans normalized |> List.toArray
-        let flats = MdDocument.flattenText normalized
+        let flats = MdOutline.flattenText normalized
         let lines = fileSpanLines expandSentences normalized spanned flats nodeIds
 
         let rootSpan: TextSpan = {
@@ -142,10 +142,10 @@ module MdReconcile =
 
     let private finishNodes documentRootId contextGraph (nodes, childMap) =
         toNodesRead (
-            MdDocument.finishRead documentRootId contextGraph nodes childMap)
+            MdRead.finishRead documentRootId contextGraph nodes childMap)
 
     let private readColdImpl text graph documentRootId =
-        MdDocument.read text documentRootId graph
+        MdRead.read text documentRootId graph
         |> Result.map toNodesRead
 
     let private fromAligned
@@ -154,7 +154,7 @@ module MdReconcile =
         documentRootId
         aligned
         =
-        MdDocument.rebuildFromAligned
+        MdRead.rebuildFromAligned
             editedText
             documentRootId
             contextGraph
@@ -164,9 +164,9 @@ module MdReconcile =
     /// Positional id reuse when outline matches. Always re-parse — never
     /// copyDocumentFromGraph (ParseFile no-op when graph drifted from file).
     let private rebuildUnchanged previousText contextGraph documentRootId =
-        MdDocument.previousOutlineIds previousText contextGraph documentRootId
+        MdWrite.previousOutlineIds previousText contextGraph documentRootId
         |> Result.bind (fun prevIds ->
-            let flats = MdDocument.flattenText previousText
+            let flats = MdOutline.flattenText previousText
 
             if List.length flats <> List.length prevIds then
                 Error "previous outline id count does not match flatten"
@@ -189,13 +189,13 @@ module MdReconcile =
         // Compare outlines (blanks omitted), not raw bytes. writeFresh may insert
         // blank separators so export≠disk even when the outline matches. Outline
         // inequality always takes LCS so a disk reorder cannot no-op.
-        let prevFlat = MdDocument.flattenText previousText
-        let editFlat = MdDocument.flattenText editedText
+        let prevFlat = MdOutline.flattenText previousText
+        let editFlat = MdOutline.flattenText editedText
 
         if prevFlat = editFlat then
             rebuildUnchanged previousText contextGraph documentRootId
         else
-            MdDocument.previousOutlineIds previousText contextGraph documentRootId
+            MdWrite.previousOutlineIds previousText contextGraph documentRootId
             |> Result.bind (fun prevIds ->
                 let aligned =
                     OutlineDocumentWarm.alignWarmEdit
@@ -215,9 +215,9 @@ module MdReconcile =
         DocumentHandler.write =
             fun graph documentRootId previousText ->
                 match previousText with
-                | None -> MdDocument.writeArtifact graph documentRootId None
+                | None -> MdRead.writeArtifact graph documentRootId None
                 | Some prev ->
-                    MdDocument.writeArtifactWarm diffTexts graph documentRootId prev
+                    MdRead.writeArtifactWarm diffTexts graph documentRootId prev
     }
 
     let reconcile
@@ -229,7 +229,7 @@ module MdReconcile =
         : Result<MdReadResult, string> =
         readWarm diffTexts editedText contextGraph documentRootId previousText
         |> Result.map (fun r ->
-            MdDocument.finishRead
+            MdRead.finishRead
                 documentRootId
                 contextGraph
                 r.nodes
