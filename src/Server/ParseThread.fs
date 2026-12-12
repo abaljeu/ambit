@@ -1,6 +1,7 @@
 namespace Gambol.Server
 
 open System.Threading
+open System.Threading.Tasks
 open Gambol.Shared
 
 /// Dependencies for the long-lived Parse consumer thread (outside Core).
@@ -140,19 +141,55 @@ module ParseThread =
                 | _ -> return ()
         }
 
-    let private loop (deps: InnerDeps) (pace: unit -> unit) =
+    /// A fault on an abandoned parse stays observed after stop wins the wait.
+    let private observeFault (work: Task) =
+        work.ContinueWith(
+            (fun (doneTask: Task) -> doneTask.Exception |> ignore),
+            TaskContinuationOptions.OnlyOnFaulted)
+        |> ignore
+
+    /// True when this node finished. False when parse stop won the wait.
+    /// A mailbox ask does not observe parse stop, so the wait has a second signal.
+    let private runUntilStop
+        (work: Async<unit>)
+        (stop: TaskCompletionSource<unit>)
+        : bool =
+        let finished = TaskCompletionSource<unit>()
+        Async.StartWithContinuations(
+            work,
+            (fun () -> finished.TrySetResult() |> ignore),
+            (fun ex -> finished.TrySetException ex |> ignore),
+            (fun _ -> finished.TrySetCanceled() |> ignore))
+        if Task.WaitAny(finished.Task, stop.Task) = 0 then
+            finished.Task.GetAwaiter().GetResult()
+            true
+        else
+            observeFault finished.Task
+            false
+
+    let private loop
+        (deps: InnerDeps)
+        (pace: unit -> unit)
+        (stop: TaskCompletionSource<unit>)
+        =
         let rec run () =
             match deps.consumer () with
             | None -> ()
+            | Some _ when stop.Task.IsCompleted -> ()
             | Some fileId ->
-                parseOne deps fileId |> Async.RunSynchronously
-                pace ()
-                run ()
+                if runUntilStop (parseOne deps fileId) stop then
+                    pace ()
+                    if not stop.Task.IsCompleted then
+                        run ()
         run ()
 
     /// Hosts the consumer. Reset joins this thread after the stack stops.
     let private startInner (deps: InnerDeps) (pace: unit -> unit) =
-        let thread = Thread(ThreadStart(fun () -> loop deps pace))
+        let stop = TaskCompletionSource<unit>()
+        ServerRunRegistry.registerParseUnblock (fun () ->
+            stop.TrySetResult() |> ignore)
+        let thread =
+            Thread(ThreadStart(fun () -> loop deps pace stop))
         thread.IsBackground <- true
         thread.Name <- "gambol-parse"
         thread.Start()
