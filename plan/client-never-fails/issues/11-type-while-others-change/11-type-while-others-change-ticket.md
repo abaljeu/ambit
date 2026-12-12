@@ -1,5 +1,5 @@
 # 11 — Type while others change
-**Status**: 
+**Status**: review
 One job: The outliner in edit mode sees the edit post after a one-second pause in typing, with edit mode still on. The story Type while others change in [Client never fails on server data](plan/client-never-fails/spec.md) is the reason.
 
 Type: coding
@@ -11,14 +11,14 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 [x] `RowView.Layout.onEditKeyDown` in `src/Client/RowView.fs`.
 [x] `AutoDownloadTimer.armOrRearm` in `src/Client/AutoDownloadTimer.fs` takes `delayMs` and `onFire`.
-[x] `UpdateHelpers.commitTextEdit` in `src/Client/UpdateHelpers.fs` sets `mode` to `Selecting` after a post today.
+[x] `UpdateHelpers.commitTextEdit` in `src/Client/UpdateHelpers.fs` posts the text and leaves `mode` as `Editing`.
 [x] `armOrRearm` clears the previous timeout id, stores the new id, and clears it when the callback fires.
 [x] `commitTextEdit` posts through `applyAndPost` when `tryTextCommitOps` returns ops.
-[x] No fact calls `commitTextEdit` or `onEditKeyDown`.
-[ ] `AutoDownloadTimer.armOrRearm` is the timer helper. The auto-download caller passes its own delay. This ticket passes 1000 for the edit box. `UpdateWorkspaceDownload.fs` sets `autoDownloadDebounceMs` to 400 and `App.fs` `runScheduleAutoDownloadTick` passes that `delayMs` to `armOrRearm`; no edit path calls `armOrRearm` today.
-[ ] [[src/Client/RowView.fs]] — `onEditKeyDown` re-arms the timer on each key. `RowView.Layout.onEditKeyDown` calls `Controller.handleKey` for normal keys and does not call `armOrRearm`.
-[ ] [[src/Client/UpdateHelpers.fs]] — `commitTextEdit` posts the text and leaves `mode` as `Editing`. `UpdateHelpers.commitTextEdit` sets `mode` to `Selecting` on every branch that posts or finds no ops.
-[ ] [[src/Client/AutoDownloadTimer.fs]] — `armOrRearm` holds the timer. The delay for this path is 1000. Only `App.fs` `runScheduleAutoDownloadTick` calls `armOrRearm` today with the auto-download delay 400 from `UpdateWorkspaceDownload.fs`.
+[x] ``commitTextEdit posts text and stays Editing`` calls `commitTextEdit`. No fact calls `onEditKeyDown`.
+[x] `AutoDownloadTimer.armOrRearm` is the timer helper. The auto-download caller passes its own delay. `RowView.Layout.onEditKeyDown` passes 1000 for the edit box.
+[x] [[src/Client/RowView.fs]] — `onEditKeyDown` re-arms the timer on each key.
+[x] [[src/Client/UpdateHelpers.fs]] — `commitTextEdit` posts the text and leaves `mode` as `Editing`.
+[x] [[src/Client/AutoDownloadTimer.fs]] — `armOrRearm` holds the timer. The delay for this path is 1000.
 
 ### Reference
 
@@ -32,17 +32,17 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Change `onEditKeyDown` so each key calls `armOrRearm` with delay 1000.
-3. [ ] Change `commitTextEdit` so a fired timer posts the text and `mode` stays `Editing`.
-4. [ ] Add the fact named in Outputs.
+1. [x] If an input is missing or does not match this ticket, stop and name that input.
+2. [x] Change `onEditKeyDown` so each key calls `armOrRearm` with delay 1000.
+3. [x] Change `commitTextEdit` so a fired timer posts the text and `mode` stays `Editing`.
+4. [x] Add the fact named in Outputs.
 
 ## Outputs
 
-[ ] `src/Client/RowView.fs`
-[ ] `src/Client/UpdateHelpers.fs`
-[ ] `src/Client/AutoDownloadTimer.fs`
-[ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``commitTextEdit posts text and stays Editing``
+[x] `src/Client/RowView.fs`
+[x] `src/Client/UpdateHelpers.fs`
+[x] `src/Client/AutoDownloadTimer.fs`
+[x] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``commitTextEdit posts text and stays Editing``
 [x] ``commitTextEdit posts text and stays Editing`` calls public `UpdateHelpers.commitTextEdit` with a VM in `Editing` and new text that yields ops, and asserts the returned VM keeps `mode` as `Editing` and `syncInfo.pending` is non-empty.
 
 ## Stop when
@@ -53,8 +53,8 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``commitTextEdit posts text and stays Editing``
-[ ] All executed tests pass.
+[x] All executed tests pass.
 [ ] Write the verdict to `plan/client-never-fails/reports/11-type-while-others-change-check.md`. The first line is `pass` or `fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] A reader who reads only the One job line can say what the ticket builds.

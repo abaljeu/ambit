@@ -108,7 +108,11 @@ module Layout =
             | SetText txt ->
                 let textDiv = el.querySelector ".amb-text"
                 if not (isNull textDiv) then
-                    (textDiv :?> HTMLElement).textContent <- txt
+                    let node = textDiv :?> HTMLElement
+                    let raw = node.textContent
+                    let current = if isNull raw then "" else raw
+                    if node.id = "edit-input" && current = txt then ()
+                    else node.textContent <- txt
             | SetTextClasses classes ->
                 let textDiv = el.querySelector ".amb-text"
                 if not (isNull textDiv) then
@@ -340,7 +344,8 @@ module Behavior =
             let instId = siteEntry.instanceId
             dispatch (ApplyOp (fun model ->
                 let m, effs = selectInstance instId model
-                let m2, effs2 = zoomInOp m
+                let selected = { m with mode = Selecting }
+                let m2, effs2 = zoomInOp selected
                 m2, effs @ effs2))
         )
 
@@ -369,9 +374,21 @@ module Behavior =
             0
         |> ignore
 
+    let private editPauseDelayMs = 1000
+    let mutable private editPauseTimerId : float option = None
+
+    let private armEditPause (dispatch: Msg -> unit) : unit =
+        Gambol.Client.AutoDownloadTimer.armOrRearm
+            (fun () -> editPauseTimerId)
+            (fun id -> editPauseTimerId <- id)
+            editPauseDelayMs
+            (fun () ->
+                dispatch (ApplyOp Gambol.Client.UpdateHelpers.postTextOnEditPause))
+
     let private onEditKeyDown
             (effectiveMode: Mode) (dispatch: Msg -> unit) (textDiv: HTMLElement) (ev: Event)
             : unit =
+        armEditPause dispatch
         let key = ev :?> KeyboardEvent
         if (key.ctrlKey || key.metaKey) && key.key = "p" && not key.shiftKey then
             ev.preventDefault()

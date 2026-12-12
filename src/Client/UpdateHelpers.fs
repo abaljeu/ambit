@@ -317,8 +317,14 @@ let adjustModeAfterServerApply (prevGraph: Graph) (model: VM) : VM =
 let tryTextCommitOps (nodeId: NodeId) (newText: string) (graph: Graph) : Op list =
     RunEditCommit.commitTextOps nodeId newText graph
 
-/// Apply a committed text edit to the model and POST to server.
-/// Returns the updated model and any effects.
+/// Keep `Editing` and store the posted text so a later row rebuild shows that text.
+let private withPostedEditing (newText: string) (model: VM) : VM =
+    match model.mode with
+    | Editing (_, caret) -> { model with mode = Editing (newText, caret) }
+    | _ -> model
+
+/// Post a text edit and leave `mode` as `Editing`.
+/// Callers that leave the row set `Selecting` after this returns.
 let commitTextEdit
     (nodeId: NodeId)
     (_originalText: string)
@@ -326,11 +332,35 @@ let commitTextEdit
     (model: VM)
     : VM * Effect list =
     match tryTextCommitOps nodeId newText model.graph with
-    | [] -> withLastCmdOk { model with mode = Selecting }, []
+    | [] -> withLastCmdOk (withPostedEditing newText model), []
     | ops ->
         match applyAndPost (displayName EditNode) ops model with
-        | Ok (m, effects) -> withLastCmdOk { m with mode = Selecting }, effects
-        | Error msg -> withMoveError msg { model with mode = Selecting }, []
+        | Ok (m, effects) ->
+            withLastCmdOk (withPostedEditing newText m), effects
+        | Error msg -> withMoveError msg model, []
+
+/// Typing pause: post the live edit text and stay in edit mode.
+let postTextOnEditPause (model: VM) : VM * Effect list =
+    match model.mode with
+    | Editing (originalText, _) ->
+        match tryReadEditInputValue () with
+        | None -> model, []
+        | Some text ->
+            let nodeId =
+                match model.selectedNodes with
+                | Some sel -> focusedNodeId model.graph sel
+                | None -> viewRootNodeId model
+            commitTextEdit nodeId originalText text model
+    | _ -> model, []
+
+let private commitViewRootSelecting (originalText: string) (model: VM) : VM * Effect list =
+    let posted, effects =
+        commitTextEdit
+            (viewRootNodeId model)
+            originalText
+            (readEditInputValue ())
+            model
+    { posted with mode = Selecting }, effects
 
 /// Split the currently-edited node at the cursor position.
 ///
@@ -342,7 +372,7 @@ let splitNode (currentText: string) (cursorPos: int) (model: VM) : VM * Effect l
     match model.mode, model.selectedNodes with
     | Editing (originalText, _), None ->
         // View root is being edited: commit text, no split
-        commitTextEdit (viewRootNodeId model) originalText (readEditInputValue ()) model
+        commitViewRootSelecting originalText model
     | Editing (originalText, _), Some sel ->
         // The node being edited is the focus node.
         let focusedId  = focusedNodeId model.graph sel
@@ -422,7 +452,8 @@ let commitIfEditing (model: VM) : VM * Effect list =
                 match selOpt with
                 | Some sel -> focusedNodeId model.graph sel
                 | None -> viewRootNodeId model
-            commitTextEdit nodeId originalText text model
+            let posted, effects = commitTextEdit nodeId originalText text model
+            { posted with mode = Selecting }, effects
     | _ -> model, []
 
 /// Rebuild the site map after a graph mutation, preserving fold states.
@@ -482,15 +513,16 @@ let moveEditImpl (delta: int) (how: MoveEditCaret) (model: VM) : VM * Effect lis
             commitTextEdit currentId
                 (match model.mode with Editing (t, _) -> t | _ -> "")
                 (readEditInputValue ()) model
+        let leftEdit = { committed with mode = Selecting }
         let rows = getVisibleRowInstanceIds committed.siteMap
         match focusedInstanceId sel with
-        | None -> committed, effects
+        | None -> leftEdit, effects
         | Some focusInstId ->
             match rows |> List.tryFindIndex ((=) focusInstId) with
-            | None -> committed, effects
+            | None -> leftEdit, effects
             | Some idx ->
                 let targetIdx = idx + delta
-                if targetIdx < 0 || targetIdx >= rows.Length then committed, effects
+                if targetIdx < 0 || targetIdx >= rows.Length then leftEdit, effects
                 else
                     let targetInstId = rows.[targetIdx]
                     let targetEntry = committed.siteMap.entries.[targetInstId]

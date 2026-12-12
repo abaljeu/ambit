@@ -471,3 +471,17 @@ let ``a poll ParseFailed sets the command result to that error`` () =
     Assert.Equal(
         polling.graph.nodes.[nodeId].documentState,
         next.graph.nodes.[nodeId].documentState)
+
+[<Fact>]
+let ``commitTextEdit posts text and stays Editing`` () =
+    let parentId, browser, siteMap, nextId = parsedEmptyParent ()
+    let model =
+        { modelFor browser siteMap nextId parentId with
+            mode = Editing ("parent", EditCaret.EndOfText) }
+    let posted, _ =
+        UpdateHelpers.commitTextEdit parentId "parent" "parent next" model
+    match posted.mode with
+    | Editing (text, _) -> Assert.Equal("parent next", text)
+    | _ -> failwith "expected Editing"
+    Assert.Equal("parent next", posted.graph.nodes.[parentId].text)
+    Assert.NotEmpty(posted.syncInfo.pending)
