@@ -1,9 +1,14 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: try
+**Status**: investigate (scope broadened 2026-12-12; the landed fix covers Files only)
 One job: A person Deletes a File, and that Delete succeeds when TRASH already has a File of the same name: the previously trashed File is permanently deleted, and the incoming File keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
 Blockers: none
+
+## Decisions
+
+- Alan 2026-12-12: the purge-before-delete rule applies to every named Node, not only Files. When a Directory or any other named Node is moved to TRASH and TRASH already owns a Node of that name, the older Node in TRASH (with its subtree) is permanently deleted and the incoming Node keeps its name. No numbered rename (`docs` → `docs1`) for any named Node. This replaces the earlier Directory rename recorded with PR 721.
+- Current gap: the landed implementation (PR 721) purges only when both the incoming Node and the TRASH occupant are Files. `claimTrashFileName` in `src/Shared/ViewModelDeleteOps.fs` checks `isFileNode`, and every other named Node still goes through `buildTrashRenameOps`. The purge is planned on the client only; the server has no purge-and-retry. When the client plan omits the purge, `GraphMutate` rejects the TRASH append with `name conflict: '<name>' under 'trash'` (`siblingOwnedNameConflict` / `artifactNameConflict`), and the client shows the reload alert. Alan hit that alert on 2026-12-12 deleting an item whose same-named occupant was already in TRASH.
 
 ## Inputs
 
