@@ -9,6 +9,7 @@ Never read a report unless following a link.
 
 ## Git
 Never push to staging, ready, or master without an explicit instruction naming that branch.
+Each Ambot keeps at most two pull requests open. Tickets may be written in parallel without limit; a ticket whose pull request would be the third waits as a pushed branch without a pull request until one of the two closes (Alan, 2026-12-12).
 
 ## Cheap Scope
 A scope pass follows [Cursor scope](plan/context/cursor-scope.md). The parent prompt names that file, the mode, and the ticket file path. A scope pass writes into the ticket, not a report.

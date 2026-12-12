@@ -155,44 +155,146 @@ module ViewModelDeleteOps =
                     ChildListWire.updateChildAt promoParentId oldChildren promoIdx newChild)
             | _ -> None)
 
-    /// Rename MoveToTrash items that would collide under TRASH (after span remove).
+    let private isFileNode (node: Node) =
+        match node.kind with
+        | Special File -> true
+        | _ -> false
+
+    /// Owned File already stored under TRASH with this lowercase name.
+    let private trashFileWithName (graph: Graph) (nameLower: string) : NodeId option =
+        GraphQuery.ownedArtifactsInUniquenessScope graph Graph.trashId None
+        |> List.tryFind (fun id ->
+            match Map.tryFind id graph.nodes with
+            | Some node when isFileNode node ->
+                match node.name with
+                | Filename.Ok name -> name.ToLowerInvariant() = nameLower
+                | _ -> false
+            | _ -> false)
+
+    /// Rename one MoveToTrash node when TRASH already uses its name.
     let private buildTrashRenameOps
         (graph: Graph)
+        (nodeId: NodeId)
+        (baseName: string)
+        (reserved: Set<string>)
+        : Op option * Set<string> =
+        let newName =
+            GraphQuery.unusedOwnedName graph Graph.trashId baseName reserved
+        let reserved' = Set.add (newName.ToLowerInvariant()) reserved
+        if newName = baseName then
+            None, reserved'
+        else
+            Some (Op.SetName(nodeId, baseName, newName)), reserved'
+
+    /// A File whose name is taken by a TRASH File keeps that name and releases it.
+    /// A later File in the same plan, and every non-File, still uses the rename.
+    let private claimTrashFileName
+        (graph: Graph)
+        (item: ClassifiedDelete)
+        (reserved: Set<string>)
+        : Op option * Set<string> * NodeId option =
+        match Map.tryFind item.child.id graph.nodes with
+        | None -> None, reserved, None
+        | Some node ->
+            match Filename.tryValue node.name with
+            | None -> None, reserved, None
+            | Some baseName ->
+                let lower = baseName.ToLowerInvariant()
+                let occupant =
+                    if isFileNode node && not (Set.contains lower reserved) then
+                        trashFileWithName graph lower
+                    else
+                        None
+                match occupant with
+                | Some occId -> None, Set.add lower reserved, Some occId
+                | None ->
+                    let op, reserved' =
+                        buildTrashRenameOps graph item.child.id baseName reserved
+                    op, reserved', None
+
+    let private buildTrashNamePlan
+        (graph: Graph)
         (classified: ClassifiedDelete list)
-        : Op list
-        =
-        classified
-        |> List.fold
-            (fun (ops, reserved) item ->
-                match item.action with
-                | MoveToTrash ->
-                    match Map.tryFind item.child.id graph.nodes with
-                    | Some node ->
-                        match Filename.tryValue node.name with
-                        | None -> ops, reserved
-                        | Some baseName ->
-                            let newName =
-                                GraphQuery.unusedOwnedName
-                                    graph Graph.trashId baseName reserved
-                            let reserved' =
-                                Set.add (newName.ToLowerInvariant()) reserved
-                            if newName = baseName then
-                                ops, reserved'
-                            else
-                                Op.SetName(item.child.id, baseName, newName) :: ops,
-                                reserved'
-                    | None -> ops, reserved
-                | _ -> ops, reserved)
-            ([], Set.empty)
-        |> fst
-        |> List.rev
+        : Op list * NodeId list =
+        let renames, _, releaseIds =
+            classified
+            |> List.fold
+                (fun (ops, reserved, releases) item ->
+                    match item.action with
+                    | MoveToTrash ->
+                        let op, reserved', release =
+                            claimTrashFileName graph item reserved
+                        let ops' =
+                            match op with
+                            | Some rename -> rename :: ops
+                            | None -> ops
+                        let releases' =
+                            match release with
+                            | Some id -> id :: releases
+                            | None -> releases
+                        ops', reserved', releases'
+                    | _ -> ops, reserved, releases)
+                ([], Set.empty, [])
+        List.rev renames, List.rev releaseIds
+
+    /// A Replace inside an Unparsed or PullingFile document is refused by apply.
+    let private releaseReplaceAllowed (graph: Graph) (parentId: NodeId) =
+        match Map.tryFind parentId graph.nodes with
+        | None -> false
+        | Some node ->
+            not (DocumentPartition.isDocumentRootNode graph parentId)
+            || (Node.documentStateEnum node <> Unparsed
+                && Node.documentStateEnum node <> PullingFile)
+
+    /// Subtree removals for a released TRASH File. The TRASH child itself is separate
+    /// so the append's old span is the list after that removal.
+    let private subtreeReleaseOps (graph: Graph) (releaseIds: NodeId list) : Op list =
+        releaseIds
+        |> List.collect (fun rootId ->
+            hardDeleteSubtreePlan graph rootId
+            |> Map.toList
+            |> List.choose (fun (parentId, indices) ->
+                if parentId = Graph.trashId
+                   || not (releaseReplaceAllowed graph parentId) then
+                    None
+                else
+                    let children = GraphChildren.get graph parentId
+                    Some (
+                        ChildListWire.removeIndices
+                            parentId
+                            children
+                            (Set.ofList indices))))
+
+    let private trashListAfterRelease
+        (graph: Graph)
+        (releaseIds: NodeId list)
+        : Op list * ChildNode list =
+        let oldChildren = GraphChildren.get graph Graph.trashId
+        let releaseSet = Set.ofList releaseIds
+        let indices =
+            oldChildren
+            |> List.indexed
+            |> List.choose (fun (index, child) ->
+                if
+                    Set.contains child.id releaseSet
+                    && Node.childOwnership graph Graph.trashId child = Ownership.Owner
+                then
+                    Some index
+                else
+                    None)
+            |> Set.ofList
+        let remaining = ChildListWire.excludingIndices oldChildren indices
+        if Set.isEmpty indices then
+            [], oldChildren
+        else
+            [ ChildListWire.removeIndices Graph.trashId oldChildren indices ],
+            remaining
 
     /// Build TRASH append op for all MoveToTrash items (one op, appended at end).
     let private buildTrashOp
-        (graph: Graph)
+        (oldChildren: ChildNode list)
         (classified: ClassifiedDelete list)
-        : Op list
-        =
+        : Op list =
         let newOwners =
             classified
             |> List.choose (fun item ->
@@ -202,8 +304,14 @@ module ViewModelDeleteOps =
         match newOwners with
         | [] -> []
         | owners ->
-            let oldChildren = GraphChildren.get graph Graph.trashId
             [ ChildListWire.append Graph.trashId oldChildren owners ]
+
+    /// Renames, then permanent delete of the previous TRASH File, then the append.
+    let private trashPhaseOps (graph: Graph) (classified: ClassifiedDelete list) : Op list =
+        let renames, releaseIds = buildTrashNamePlan graph classified
+        let subtree = subtreeReleaseOps graph releaseIds
+        let removal, remaining = trashListAfterRelease graph releaseIds
+        renames @ subtree @ removal @ (buildTrashOp remaining classified)
 
     /// Build hard-delete ops for HardDeleteSubtreeInTrash items.
     /// selectionParentId is excluded from the plan because spanRemove already removes those entries.
@@ -245,10 +353,8 @@ module ViewModelDeleteOps =
                 parentChildren
                 range.start
                 (range.endd - range.start)
-        let trashRenames = buildTrashRenameOps graph classified
-        let trashOps = buildTrashOp graph classified
         let hardDeleteOps = buildHardDeleteOps graph parentId classified
-        promoteOps @ [ spanRemove ] @ trashRenames @ trashOps @ hardDeleteOps
+        promoteOps @ [ spanRemove ] @ trashPhaseOps graph classified @ hardDeleteOps
 
     let private occurrencesOutsideIndices
         (graph: Graph)
@@ -355,13 +461,11 @@ module ViewModelDeleteOps =
                     let indicesToRemove =
                         items |> List.map (fun item -> item.index) |> Set.ofList
                     ChildListWire.removeIndices parentId children indicesToRemove)
-            let trashRenames = buildTrashRenameOps graph classified
-            let trashOps = buildTrashOp graph classified
             let excluded =
                 classified |> List.map (fun c -> c.parentId) |> Set.ofList
             let hardDeleteOps =
                 buildHardDeleteOpsExcluding graph excluded classified
-            promoteOps @ removeOps @ trashRenames @ trashOps @ hardDeleteOps
+            promoteOps @ removeOps @ trashPhaseOps graph classified @ hardDeleteOps
 
     /// Delete-command disposal for owned children dropped under each parent
     /// (warm parse unmatched Owner rows). One shared TRASH append.
