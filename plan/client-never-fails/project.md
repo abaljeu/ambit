@@ -25,7 +25,7 @@ Started: 2026-10-29
 - [20 — Apply own persist notices during a Poll](issues/20-apply-own-persist-notices-during-a-poll/20-apply-own-persist-notices-during-a-poll-ticket.md) — Status `coded`.
 - [21 — Fill-only Want installs](issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) — Status `coded`. Blockers: none. Addresses incident A, the cursor jump.
 - [22 — Full child-list check in GraphMutate.replace](issues/22-full-child-list-check/22-full-child-list-check-ticket.md) — Status empty. Blockers: none. Needs a short scope pass.
-- [23 — Confirmed-graph baseline](issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md) — Status `review`. Blocked by 21 — Fill-only Want installs.
+- [23 — Confirmed-graph baseline](issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md) — Status `build`. Blocked by 21 — Fill-only Want installs.
 - [24 — Absent Nodes always fill](issues/24-absent-nodes-always-fill/24-absent-nodes-always-fill-ticket.md) — Status empty. Blocked by 21 — Fill-only Want installs. Needs a short scope pass to confirm incident B.
 - [25 — One parse-state representation](issues/25-one-parse-state-representation/25-one-parse-state-representation-ticket.md) — Status empty. Blocked by 23 — Confirmed-graph baseline. The cause of incident C is an inference that needs scope confirmation.
 

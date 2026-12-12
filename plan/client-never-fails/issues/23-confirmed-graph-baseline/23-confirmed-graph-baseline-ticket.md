@@ -1,5 +1,5 @@
 # 23 — Confirmed-graph baseline
-**Status**: review
+**Status**: build
 One job: The Browser's existing event reconcile (undo pending edits, replay the Server events, reapply the remaining pending edits) gives the same correct Graph when a pending edit created a Node, so a replayed or reapplied Node creation keeps that Node's Header, text, and child list. Alan's rule of 2026-12-11 in [Client never fails on server data](plan/client-never-fails/project.md) is the reason: the event reconcile path stays, and it must be idempotent, or as nearly so as possible. Alan rescoped this ticket on 2026-12-11: for tickets 21–25 nothing should be new or become complicated, so this ticket adds no second stored Graph, keeps the existing reconcile and the catch-up snapshot, and fixes only the concrete idempotence defects in that path. The title stays as it is until Alan chooses a new one; the suggested title is "23 — Idempotent reconcile for Node creations".
 
 Type: bug-fixing
