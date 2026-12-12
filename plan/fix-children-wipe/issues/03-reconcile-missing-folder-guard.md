@@ -1,6 +1,6 @@
 # 03 — Guard DirectoryReconcile against a missing folder
 
-**Status**: pending confirmation from 01
+**Status**: parked (Alan 2026-12-12). [01 — Run the event-log queries](01-run-event-log-queries.md) did not confirm reconcile against a missing folder as a cause (the `bentley` history shows no event removing its children), so this is hardening only. Alan's rule below stands if it is ever picked up.
 Blockers: [01 — Run the event-log queries](01-run-event-log-queries.md) — this ticket does not start before the event-log results confirm Rank 1 on [[../project.md]].
 
 ## Scope
