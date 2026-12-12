@@ -1,5 +1,5 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: Investigate
+**Status**: Build
 One job: A person Deletes a File, and that Delete succeeds when TRASH already has a File of the same name: the previously trashed File is permanently deleted, and the incoming File keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
@@ -17,6 +17,8 @@ Blockers: none
 [x] `Op.applyAllowing` in `src/Shared/History.fs` (lines 405–409) returns Invalid with `operation cannot modify an unparsed document; parse it first` (lines 210–211) when `isBlockedByInaccessibleDocument` is true. For `Op.SetName` that predicate (lines 304–308) is true when the node belongs to an Unparsed or PullingFile document. `DocumentPartition.isDocumentRootNode` is true for a File, so the File is its own document root.
 [x] `GraphMutate.replace` in `src/Shared/GraphMutate.fs` (lines 372–382) returns Error `name conflict: '<name>'` when an introduced Owned child repeats a sibling name or an artifact-directory name. The checks are `GraphQuery.siblingOwnedNameConflict` and `GraphQuery.artifactNameConflict`. `ChangeValidation.validateOwnershipForOps` in `src/Shared/ChangeValidation.fs` (lines 253–266) returns `invalid ownership semantics: duplicate name '<name>' in artifact directory` for that artifact clash.
 [x] `DocumentPathMove.planPathMovesBetweenGraphs` in `src/Shared/DocumentPathMove.fs` (lines 59–70) emits a move only when the node has a path in the pre Graph and a different path in the post Graph. A node the post Graph drops emits no disk delete.
+[x] `ChildListWire.removeIndices` on the TRASH child leaves the File in `graph.nodes`. `ownerParentByChild` omits that File. `node.owner` stays `Graph.trashId`.
+[x] `NodeDesktopPath.expandedPathForNodeId` then returns `//TRASH/notes.txt` for a File named `notes.txt`. `DocumentPathMove.planPathMovesBetweenGraphs` emits an empty move list for that removal.
 [x] `DocumentPersistChange.validateDestinationAvailable` in `src/Server/DocumentPersistChange.fs` (lines 95–104) returns Error `disk path already exists: {newFullPath}` when the destination path exists and differs from the source. `validatePathMoves` (lines 112–128) calls it. `FileAgent.validatePostChange` in `src/Server/Core/FileAgent.fs` (lines 93–105) calls `validatePathMoves` for a persisted change. `DbAgentPost.validatePostChange` in `src/Server/Core/DbAgentPost.fs` (lines 97–107) calls it when `liveSaveDataDir` is `Some`.
 [x] `hardDeleteSubtreePlan` in `src/Shared/ViewModelDeleteOps.fs` (lines 97–131) is the permanent-delete plan. `DeleteAction.HardDeleteSubtreeInTrash` is the action when the Owned appearance is already under TRASH and has no other occurrence (`classifyDeleteAtIndices`, lines 306–307).
 [x] ``planDeleteOps second Directory with same name as one already in TRASH applies`` in `tests/Shared.Tests/DeleteOpsTests.fs` (lines 510–558) moves a second Directory named `docs` to TRASH. The first Directory stays, with name `docs`. The incoming Directory is renamed to `docs1`. The apply result is Changed.
@@ -40,8 +42,8 @@ Blockers: none
 ## Process
 
 1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Change the MoveToTrash plan in `ViewModelDeleteOps` for a File whose lowercase name `ownedNameTaken` reports as taken under `Graph.trashId`. Plan `hardDeleteSubtreePlan` for that Owned TRASH File. The incoming File keeps its name. The TRASH append's old span is the child list after that removal. A MoveToTrash node outside this File case still uses `buildTrashRenameOps`.
-3. [ ] Change `DocumentPersistChange` so a File that this Change drops, and that the pre Graph owned under TRASH, loses its disk file as part of placing the incoming File at that path. `validatePathMoves` accepts that destination. `executePathMove` puts the incoming File at that path. A File the post Graph still has keeps its disk file.
+2. [ ] Change the MoveToTrash plan in `ViewModelDeleteOps` for a File whose lowercase name `ownedNameTaken` reports as taken under `Graph.trashId`. Plan `hardDeleteSubtreePlan` for that Owned TRASH File, and run that TRASH removal before the TRASH append. The incoming File keeps its name. The TRASH append's old span is the child list after that removal. When several MoveToTrash Files in one plan share that taken name, the first File keeps the name and plans that hard-delete. Each later File takes its name from `buildTrashRenameOps`. A MoveToTrash node outside this File case still uses `buildTrashRenameOps`.
+3. [ ] Change `DocumentPersistChange` so a File the pre Graph owned under TRASH, and that the post `ownerParentByChild` omits, loses its disk file as part of placing the incoming File at that path. Ownership is the signal. `NodeDesktopPath.expandedPathForNodeId` still returns that TRASH path after the child removal. `validatePathMoves` accepts that destination. `executePathMove` puts the incoming File at that path. A File the post Graph still owns keeps its disk file.
 4. [ ] Add the tests named in Outputs.
 
 ## Outputs
