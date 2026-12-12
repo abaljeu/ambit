@@ -64,6 +64,11 @@ Keys: Ctrl+Y and `y`. Any Mode.
 
 What it does: Applies the last undone change again. When nothing can be redone, Ambit reports that.
 
+## Unparsed document
+
+[x] Undo and Redo work inside an Unparsed document.
+[x] An ordinary edit inside an Unparsed document stays refused.
+
 ## After a restart
 
 [x] After a restart, Undo and Redo reach a change made after that restart.
