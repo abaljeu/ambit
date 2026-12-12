@@ -8,3 +8,4 @@ The server has a merge protocol so no edits get lost, although some conflicts wi
 [x] A poll or a sync update fills a header the browser does not hold.
 [x] A header the browser already holds keeps its text and its children through a poll or a sync update, including a header with no children.
 [x] A poll or a sync update during typing leaves the caret in place.
+[x] An edit made while the status bar shows Checking… is sent when that check ends.

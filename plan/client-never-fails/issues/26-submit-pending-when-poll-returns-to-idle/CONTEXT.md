@@ -8,4 +8,4 @@ This folder is ticket 26 — Submit a pending edit when a Poll returns to Idle.
 
 ## Stage
 
-refactor
+doc
