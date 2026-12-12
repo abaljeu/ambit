@@ -426,16 +426,31 @@ let private withReceivedReady (readyOpt: bool option) (model: VM) : VM =
                 |> SyncInfo.withServerReady ready }
     | None -> model
 
-let private attachPersistFailure
-    (events: Ev list)
+let private commandError (message: string) (model: VM) : VM =
+    { model with
+        lastCmdResult = Some (CmdLastResult.Error (None, message)) }
+
+let private attachFailureMessage
+    (message: string option)
     (model: VM, effects: Effect list)
     : VM * Effect list =
-    match SyncLogic.persistFailedMessage events with
+    match message with
     | None -> model, effects
-    | Some message ->
-        { model with
-            lastCmdResult = Some (CmdLastResult.Error (None, message)) },
-        effects
+    | Some text -> commandError text model, effects
+
+let private attachParseFailure
+    (events: Ev list)
+    (outcome: VM * Effect list)
+    : VM * Effect list =
+    attachFailureMessage (SyncLogic.parseFailedMessage events) outcome
+
+let private attachPersistFailure
+    (events: Ev list)
+    (outcome: VM * Effect list)
+    : VM * Effect list =
+    outcome
+    |> attachFailureMessage (SyncLogic.persistFailedMessage events)
+    |> attachParseFailure events
 
 let private pollWhileUploading
     (busy: SyncState)
@@ -681,6 +696,7 @@ let private loadDone
     | None
     | Some DataOutdated ->
         applyLoadPayload responseRevision syncResponse readyModel si
+        |> attachParseFailure syncResponse.events
     | Some s ->
         { readyModel with syncInfo = SyncInfo.withSyncState s si }, []
 

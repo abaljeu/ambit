@@ -69,6 +69,16 @@ module SyncLogic =
             | _ -> latest)
             None
 
+    /// Latest parse error on this poll. Other events are left alone.
+    let parseFailedMessage (events: Ev list) : string option =
+        events
+        |> List.fold (fun latest event ->
+            match event.body with
+            | EventBody.Notice (Notice.ParseFailed (_, message)) ->
+                Some message
+            | _ -> latest)
+            None
+
     /// Change, undo, and redo ops. A notice contributes none.
     let opsForDownload (event: Ev) : Op list =
         Ev.ops event |> Option.defaultValue []

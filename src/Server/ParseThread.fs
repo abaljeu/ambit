@@ -24,7 +24,8 @@ module ParseThread =
           push: NodeId -> unit
           getGraph: unit -> Async<Result<Graph, string>>
           postOps: NodeId -> Op list -> Async<Result<unit, string>>
-          finishParse: NodeId -> unit }
+          finishParse: NodeId -> unit
+          reportPlanFailure: NodeId -> string -> unit }
 
     let private reportPost (err: string) =
         eprintfn "ParseThread: content post failed: %s" err
@@ -88,7 +89,9 @@ module ParseThread =
                     fileId
                     None
             with
-            | Error _ -> return ()
+            | Error err ->
+                deps.reportPlanFailure fileId err
+                return ()
             | Ok ops ->
                 let! posted = deps.postOps fileId ops
                 return afterPost deps fileId [] posted
@@ -114,7 +117,9 @@ module ParseThread =
         =
         async {
             match reconcileDirectory deps graph directoryId with
-            | Error _ -> return ()
+            | Error err ->
+                deps.reportPlanFailure directoryId err
+                return ()
             | Ok planned ->
                 let! posted = deps.postOps directoryId planned.ops
                 return afterPost deps directoryId planned.push posted
@@ -160,18 +165,39 @@ module ParseThread =
                     thread.Join())
         ServerRunRegistry.registerParseJoin join
 
+    // Optional arguments are members. The let forms pass the silent reporter.
+    type internal ParseThreadStart =
+        static member startPacedParse
+            (deps: ParseThreadDeps,
+             pace: unit -> unit,
+             ?reportPlanFailure: NodeId -> string -> unit)
+            : unit =
+            let report =
+                defaultArg reportPlanFailure (fun _ _ -> ())
+            startInner
+                { dataDir = deps.dataDir
+                  consumer = deps.consumer
+                  push = deps.push
+                  getGraph = deps.getGraph
+                  postOps = deps.postOps
+                  finishParse = deps.finishParse
+                  reportPlanFailure = report }
+                pace
+
+        static member start
+            (deps: ParseThreadDeps,
+             ?reportPlanFailure: NodeId -> string -> unit)
+            : unit =
+            ParseThreadStart.startPacedParse(
+                deps,
+                ignore,
+                ?reportPlanFailure = reportPlanFailure)
+
     let startPacedParse (deps: ParseThreadDeps) (pace: unit -> unit) =
-        startInner
-            { dataDir = deps.dataDir
-              consumer = deps.consumer
-              push = deps.push
-              getGraph = deps.getGraph
-              postOps = deps.postOps
-              finishParse = deps.finishParse }
-            pace
+        ParseThreadStart.startPacedParse(deps, pace)
 
     let start (deps: ParseThreadDeps) =
-        startPacedParse deps ignore
+        ParseThreadStart.start(deps)
 
     /// Posts NodeParsing for this node, then the graph Change.
     /// Notices go through postNotice, which boot hands in.
@@ -211,14 +237,17 @@ module ParseThread =
         let parseHandle =
             CoreDoor.create true core.host core.parseCaller
         let postNotice = CoreMailboxApi.postNotice core.host
-        startInner
+        ParseThreadStart.startPacedParse(
             { dataDir = coreBoot.DataDir
               consumer = consumer
               push = push
               getGraph = graphFromHost core.host
               postOps = postParseOps postNotice parseHandle
+              markUnparsed = ignore
               finishParse =
                 fun nodeId ->
-                    postNotice (Notice.NodeParsed nodeId) }
-            ServerRunRegistry.afterSlice
+                    postNotice (Notice.NodeParsed nodeId) },
+            ServerRunRegistry.afterSlice,
+            fun nodeId err ->
+                postNotice (Notice.ParseFailed(nodeId, err)))
         core
