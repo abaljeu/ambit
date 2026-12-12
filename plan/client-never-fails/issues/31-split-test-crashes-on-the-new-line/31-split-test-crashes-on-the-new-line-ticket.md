@@ -1,5 +1,5 @@
 # 31 — Split test crashes on the new line
-**Status**: build
+**Status**: review
 One job: The shared test of a server merge after a pending split passes, and the graph it reads has the new line absent. Undo removed the Node that split created, and the server merge puts that line's id back on the child list. The Catch-up section of [Multi-client sync](doc/current/sync-mvp.md) is the reason, through [23 — Confirmed-graph baseline](../23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md).
 
 Type: bug-fixing
@@ -39,24 +39,26 @@ Blockers: none
 1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
 2. [x] Investigate: reproduce ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge``, and run the other tests in `tests/Shared.Tests/SplitOriginTraceTests.fs`. The cause is in `31-investigate.md`.
 3. [x] Investigate: write `31-investigate.md` with the cause, the files and functions, and the smallest fix. Change no source code.
-4. [ ] Change the assertion at line 216 of `tests/Shared.Tests/SplitOriginTraceTests.fs` so the test checks that `suffixId` is absent from `next.graph.nodes`. Keep the child-list assertion and the `hel` text assertion.
+4. [x] Change the assertion at line 216 of `tests/Shared.Tests/SplitOriginTraceTests.fs` so the test checks that `suffixId` is absent from `next.graph.nodes`. Keep the child-list assertion and the `hel` text assertion.
 
 ## Outputs
 
 - `tests/Shared.Tests/SplitOriginTraceTests.fs`
 - ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` in that file. The `--filter` name is `FullyQualifiedName~applyOpsForSync Replace mismatch`.
 
+[x] ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` calls `ResidentProjection.applyOpsForSync` and expects `Map.tryFind suffixId next.graph.nodes` to be `None`.
+
 ## Stop when
 
-[ ] Rewrite `31-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `31-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the fix changes a file other than `tests/Shared.Tests/SplitOriginTraceTests.fs`. That change would contradict the Catch-up section of Multi-client sync.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `Shared`: ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge``
 
-[ ] All executed tests pass.
-[ ] Rewrite `31-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `31-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.
