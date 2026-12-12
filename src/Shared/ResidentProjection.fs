@@ -165,14 +165,9 @@ module ResidentProjection =
             | ApplyResult.Invalid (_, reason) -> failedUndo event state reason
             | creations -> combineUndo inverted creations
 
-    let private undoAllPending
-        (sync: SyncPending)
-        (state: GraphAtEvent)
-        : ApplyResult =
-        let events =
-            sync.pending
-            |> List.filter (fun ev -> ev.submissionId <> sync.submissionId)
-            |> List.rev
+    /// Undo these edits from last to first. An Invalid undo is returned
+    /// on the starting Graph.
+    let internal undoPendingEvents (events: Ev list) (state: GraphAtEvent) : ApplyResult =
         let step acc event =
             match acc with
             | ApplyResult.Invalid _ -> acc
@@ -183,7 +178,18 @@ module ResidentProjection =
                     ApplyResult.Invalid(state, reason)
                 | ApplyResult.Unchanged _ -> acc
                 | ApplyResult.Changed next -> ApplyResult.Changed next
-        List.fold step (ApplyResult.Unchanged state) events
+        events
+        |> List.rev
+        |> List.fold step (ApplyResult.Unchanged state)
+
+    let private undoAllPending
+        (sync: SyncPending)
+        (state: GraphAtEvent)
+        : ApplyResult =
+        let events =
+            sync.pending
+            |> List.filter (fun ev -> ev.submissionId <> sync.submissionId)
+        undoPendingEvents events state
 
     /// Poll/sync apply: when the old-value precondition fails, undo every
     /// pending Graph op, then apply the Server payload.

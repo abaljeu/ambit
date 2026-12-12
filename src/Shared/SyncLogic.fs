@@ -197,23 +197,14 @@ module SyncLogic =
         (state: ClientSyncState)
         (pending: Ev list)
         : Result<Graph, string> =
-        let step graph event =
-            match
-                ResidentProjection.undoOnePendingEvent
-                    event
-                    (asProjectionState { state with graph = graph })
-            with
-            | ApplyResult.Invalid (_, msg) -> Error msg
-            | ApplyResult.Changed projected
-            | ApplyResult.Unchanged projected -> Ok projected.graph
-        pending
-        |> List.rev
-        |> List.fold
-            (fun acc event ->
-                match acc with
-                | Error _ -> acc
-                | Ok graph -> step graph event)
-            (Ok state.graph)
+        match
+            ResidentProjection.undoPendingEvents
+                pending
+                (asProjectionState state)
+        with
+        | ApplyResult.Invalid (_, msg) -> Error msg
+        | ApplyResult.Changed projected
+        | ApplyResult.Unchanged projected -> Ok projected.graph
 
     let private applyPendingEvent (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
         let ops = Ev.ops event |> Option.defaultValue []
