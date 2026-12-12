@@ -234,6 +234,40 @@ let private applyPoll (poll: ChangeSuccessResponse) (model: VM) =
     |> fun (next, effects) -> outcome, next, effects
 
 [<Fact>]
+let ``an edit queued while Polling is submitted when PollDone returns to Idle`` () =
+    let fixture = residencyFixture ()
+    let graph = fixture.server
+    let siteMap, nextId =
+        ViewModel.buildSiteMapFrom graph graph.root (Sid 0)
+    let edit =
+        ClientHistory.mintChange
+            "Edit"
+            [ Op.SetText(fixture.parentId, "parent", "parent line") ]
+    let polling =
+        { modelFor graph siteMap nextId graph.root with
+            syncInfo = { SyncInfo.initial with syncState = Polling } }
+    let queued, enqueueEffects =
+        SyncPlanner.enqueuePending edit polling.eventId polling.syncInfo
+    Assert.Equal(Polling, queued.syncState)
+    Assert.Equal<Ev list>([ edit ], queued.pending)
+    Assert.False(submitsBatch enqueueEffects)
+    let model = { polling with syncInfo = queued }
+    let poll = pollAt EventId.zero []
+    let outcome, next, effects = applyPoll poll model
+    Assert.Equal(None, outcome)
+    Assert.Equal(EventId.zero, next.eventId)
+    Assert.Equal<Ev list>([ edit ], next.syncInfo.pending)
+    Assert.Equal(Sending 1, next.syncInfo.syncState)
+    let batches =
+        effects
+        |> List.choose (function
+            | SubmitPendingBatch (baseId, batch) -> Some (baseId, batch)
+            | _ -> None)
+    Assert.Equal<(EventId * Ev list) list>(
+        [ EventId.zero, [ edit ] ],
+        batches)
+
+[<Fact>]
 let ``own persist notices during a Poll submit the pending queue`` () =
     let pending = twoChangePoll ()
     Assert.Equal(Polling, pending.model.syncInfo.syncState)
