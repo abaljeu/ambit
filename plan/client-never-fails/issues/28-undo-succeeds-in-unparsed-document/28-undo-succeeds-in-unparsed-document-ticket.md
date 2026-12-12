@@ -1,5 +1,5 @@
 # 28 — Undo succeeds inside an unparsed document
-**Status**: refactor
+**Status**: doc
 One job: A user can undo an edit inside a document that is Unparsed, and the undo succeeds. Undo never changes the parse state of any Node.
 
 Type: bug-fixing
@@ -43,7 +43,7 @@ Known facts for rule 2, to be confirmed by the investigation:
 
 - [[plan/context/bug-fix-sequence.md]]
 - [[plan/context/ticket-rules.md]]
-- [27 — Investigate](../27-delete-in-unparsed-directory-message/27-investigate.md), for how the unparsed-document check works on a delete. That file is on the branch `bug-delete-unparsed-owner-message` until PR #720 lands.
+- [27 — Investigate](../27-delete-in-unparsed-directory-message/27-investigate.md), for how the unparsed-document check works on a delete. That file is in [Ticket 27 — Name the unparsed owning Directory Node when a delete is refused (PR #720 — Name the unparsed owning Directory Node when a delete is refused)](https://github.com/abaljeu/ambit/pull/720).
 
 ## Do not load
 

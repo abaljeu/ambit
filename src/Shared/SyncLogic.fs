@@ -160,10 +160,7 @@ module SyncLogic =
                 let ops = Ev.ops event |> Option.defaultValue []
                 let mark =
                     Op.persistMarkVersion event.commandName event.id
-                let guard =
-                    Op.guardsUnparsedForBody
-                        (Op.guardsUnparsedDocument event.commandName)
-                        event.body
+                let guard = Op.guardsUnparsedForEvent event
                 match
                     ResidentProjection.applyOpsForSyncAllowing
                         guard
