@@ -428,8 +428,15 @@ module MdDocument =
             |> List.fold (visit documentRootId 0 0) []
             |> List.rev
 
+    /// Md blanks are not nodes; empty graph rows must not project as blank lines.
+    let private isSubstantive (line: SerializedLine) =
+        not (String.IsNullOrWhiteSpace line.content)
+
     let private mapPreviousLines (previousText: string) (graph: Graph) (documentRootId: NodeId) =
-        let serialized = serializeLines graph documentRootId |> List.toArray
+        let serialized =
+            serializeLines graph documentRootId
+            |> List.filter isSubstantive
+            |> List.toArray
 
         parseOutlineLines previousText
         |> List.mapi (fun i line ->
@@ -698,10 +705,6 @@ module MdDocument =
             + line.content
         | Table -> line.content
         | Plain | Blank -> line.content
-
-    /// Md blanks are not nodes; empty graph rows must not project as blank lines.
-    let private isSubstantive (line: SerializedLine) =
-        not (String.IsNullOrWhiteSpace line.content)
 
     let private needsPreBlank
         (prevKind: LineKind option)
