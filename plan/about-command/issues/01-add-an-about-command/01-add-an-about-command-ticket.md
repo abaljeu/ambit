@@ -1,5 +1,5 @@
 # 01 — Add an About command
-**Status**: review
+**Status**: build
 One job: A person runs About from the command palette and sees Ambit, its purpose as an editor of influence, the program version, the build date, and the server start time. The job is Alan's ask on 2026-12-12.
 
 Type: normal
