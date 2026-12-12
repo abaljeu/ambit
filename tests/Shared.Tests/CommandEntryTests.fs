@@ -53,6 +53,20 @@ let ``displayName matches metadata name`` () =
         Assert.False(System.String.IsNullOrWhiteSpace name)
         Assert.Equal(e.name, name)
 
+[<Fact>]
+let ``productAboutLine names Ambit, the version, the build date, and the start`` () =
+    let line =
+        CommandEntry.productAboutLine
+            "abc123"
+            "2026-12-12 09:00:00 ET"
+            "2026-12-12 09:01:00 ET"
+    Assert.Equal(
+        "Ambit. An editor of influence. "
+        + "Version abc123. "
+        + "Built 2026-12-12 09:00:00 ET. "
+        + "Started 2026-12-12 09:01:00 ET.",
+        line)
+
 let private contextualGraph () =
     let graph0 = Graph.create ()
     let fileId = NodeId.New()

@@ -24,6 +24,7 @@ type AmbitApp =
         DataDirResult: Result<string, exn>
         App: WebApplication
         HttpLogFile: string
+        ProcessStartUtc: DateTime
     }
     member this.WebRootPath = this.App.Environment.WebRootPath
     member this.Lifetime = this.App.Lifetime
@@ -52,6 +53,7 @@ module AmbitApp =
         dataDirResult
         app
         httpLogFile
+        processStartUtc
         : AmbitApp =
         {
             Config = config
@@ -60,4 +62,5 @@ module AmbitApp =
             DataDirResult = dataDirResult
             App = app
             HttpLogFile = httpLogFile
+            ProcessStartUtc = processStartUtc
         }

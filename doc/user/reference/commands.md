@@ -18,3 +18,5 @@ Commands are the actions you run from the keyboard or from the command palette.
 - [Search](doc/user/reference/commands/search.md) — find a node, or find a command.
 - [View](doc/user/reference/commands/view.md) — change which part of the outline fills the page.
 - [Run](doc/user/reference/commands/run.md) — run a node, stop that run, or check the outline.
+- [About](doc/user/reference/commands/about.md) — show Ambit, its purpose, the program version, the build date, and the server start time.
+
