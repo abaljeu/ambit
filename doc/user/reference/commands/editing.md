@@ -28,6 +28,11 @@ What it does: Delete removes that link to the node. When the link is the owner a
 
 [x] Delete of a file in an Unparsed folder, when refused, names that folder. A folder named docs shows `Delete: the owning directory docs is unparsed; parse it first`.
 [x] Load that folder, then delete the file.
+[x] Delete of a File node whose name matches a File node in Trash, ignoring case, removes that earlier File node for good.
+[x] The File node you delete keeps its name.
+[x] The Trash path holds the file you just deleted.
+[x] Several File nodes in one Delete share that name: the first File node keeps the name.
+[x] Each later File node takes the next unused name. `notes.txt` is followed by `notes1.txt`.
 
 ## Join with previous
 

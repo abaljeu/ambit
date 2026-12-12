@@ -557,6 +557,99 @@ let ``planDeleteOps second Directory with same name as one already in TRASH appl
         Assert.Equal(Filename.Ok "docs", s.graph.nodes.[dir1].name)
         Assert.Equal(Filename.Ok "docs1", s.graph.nodes.[dir2].name)
 
+let private fileNode
+    (id: NodeId)
+    (name: string)
+    (owner: NodeId)
+    (state: DocumentStateEnum)
+    : Node =
+    Node.Create(
+        id,
+        text = name,
+        name = Filename.create name,
+        owner = owner,
+        kind = Special File,
+        documentState = state)
+
+/// Workspace `home` owns `notes.txt`. TRASH already owns another `notes.txt`.
+let private workspaceFileWithTrashTwin
+    (state: DocumentStateEnum)
+    : Graph * NodeId * NodeId * NodeId =
+    let wsId = NodeId.New()
+    let incomingId = NodeId.New()
+    let previousId = NodeId.New()
+    let graph1 =
+        Graph.create ()
+        |> addDetachedMany
+            [ specialNode wsId Workspace "home" Graph.workspacesId
+              fileNode incomingId "notes.txt" wsId state
+              fileNode previousId "notes.txt" Graph.trashId state ]
+    let graph2 =
+        Graph.replace Graph.workspacesId 0 [] (owned [ wsId ]) graph1
+        |> ModelBuilder.requireOk "workspaces->ws"
+    let graph3 =
+        Graph.replace wsId 0 [] (owned [ incomingId ]) graph2
+        |> ModelBuilder.requireOk "ws->file"
+    let trashLen = (Graph.children graph3 Graph.trashId).Length
+    let graph4 =
+        Graph.replace Graph.trashId trashLen [] (owned [ previousId ]) graph3
+        |> ModelBuilder.requireOk "trash->file"
+    graph4, wsId, incomingId, previousId
+
+let private assertIncomingKeepsTrashName
+    (state: DocumentStateEnum)
+    (result: ApplyResult)
+    (incomingId: NodeId)
+    (previousId: NodeId)
+    =
+    match result with
+    | ApplyResult.Invalid(_, msg) -> Assert.True(false, $"Invalid: {msg}")
+    | ApplyResult.Unchanged _ -> Assert.True(false, "Expected Changed")
+    | ApplyResult.Changed s ->
+        Assert.False(
+            Map.containsKey previousId s.graph.ownerParentByChild,
+            "previous File is omitted from ownership")
+        Assert.False(
+            Graph.children s.graph Graph.trashId
+            |> List.exists (fun c -> c.id = previousId),
+            "previous File is absent from TRASH")
+        Assert.Equal(state, Node.documentStateEnum s.graph.nodes.[incomingId])
+        Assert.Equal(Filename.Ok "notes.txt", s.graph.nodes.[incomingId].name)
+        Assert.Equal(
+            Some Graph.trashId,
+            Map.tryFind incomingId s.graph.ownerParentByChild)
+        Assert.True(
+            Graph.children s.graph Graph.trashId
+            |> List.exists (fun c ->
+                c.id = incomingId && c.ref = Ownership.Owner),
+            "incoming File is Owned under TRASH")
+
+[<Fact>]
+let ``Delete of an Unparsed File succeeds when TRASH has that File name`` () =
+    let graph, wsId, incomingId, previousId =
+        workspaceFileWithTrashTwin Unparsed
+    let range = parentRange wsId 0 1
+    let classified = ViewModelDeleteOps.classifyDeleteForSelection graph range
+    let ops = ViewModelDeleteOps.planDeleteOps graph range classified
+    let result =
+        SpecialNodeTestHelpers.applyChange
+            (SpecialNodeTestHelpers.changeEventZero "" ops)
+            (stateOf graph)
+    assertIncomingKeepsTrashName Unparsed result incomingId previousId
+
+[<Fact>]
+let ``Delete of a File keeps its name when TRASH has that File name`` () =
+    let graph, wsId, incomingId, previousId =
+        workspaceFileWithTrashTwin Current
+    let range = parentRange wsId 0 1
+    let classified = ViewModelDeleteOps.classifyDeleteForSelection graph range
+    let ops = ViewModelDeleteOps.planDeleteOps graph range classified
+    let result =
+        SpecialNodeTestHelpers.applyChange
+            (SpecialNodeTestHelpers.changeEventZero "" ops)
+            (stateOf graph)
+    assertIncomingKeepsTrashName Current result incomingId previousId
+
 // ---------------------------------------------------------------------------
 // Self-Ref: Delete of the Owned appearance
 // ---------------------------------------------------------------------------
