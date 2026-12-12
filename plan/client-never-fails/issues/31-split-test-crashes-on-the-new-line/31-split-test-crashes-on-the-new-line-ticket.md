@@ -1,5 +1,5 @@
 # 31 — Split test crashes on the new line
-**Status**: review
+**Status**: refactor
 One job: The shared test of a server merge after a pending split passes, and the graph it reads has the new line absent. Undo removed the Node that split created, and the server merge puts that line's id back on the child list. The Catch-up section of [Multi-client sync](doc/current/sync-mvp.md) is the reason, through [23 — Confirmed-graph baseline](../23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md).
 
 Type: bug-fixing
