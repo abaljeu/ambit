@@ -4,7 +4,7 @@ Ticket: [[03-delete-when-trash-has-same-name-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-Check: fail: the Shared suite fails ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` on commit `97dbf364`. That assertion is the one [31 — Split test crashes on the new line](../../../client-never-fails/issues/31-split-test-crashes-on-the-new-line/31-split-test-crashes-on-the-new-line-ticket.md) already changed on `origin/staging`.
+Check: pass
 
 ## 1. Standards
 
@@ -32,11 +32,11 @@ Check: fail: the Shared suite fails ``applyOpsForSync Replace mismatch undoes al
 
 ## 4. Tests
 
-- `scripts/agent-test.sh --full` printed pid `2721` and `/tmp/ambit-full-suite-20261212-225222.log`. `scripts/check-test.sh 2721` printed `DONE` and that log path.
+- `scripts/agent-test.sh --full` on merge commit `8474833a` printed pid `2890` and `/tmp/ambit-full-suite-20261212-230808.log`. `scripts/check-test.sh 2890` printed `DONE` and that log path.
 - `tests/Server.Tests` passed 840, failed 0, skipped 1, total 841. The skip is ``DocumentPersistenceTests.Change.upload structure persistence preserves existing file mtime``.
-- `tests/Shared.Tests` passed 1968, failed 1, skipped 4, total 1973. The failure is ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` in `tests/Shared.Tests/SplitOriginTraceTests.fs`. The throw is `KeyNotFoundException` at the `nodes` indexer for the suffix id.
+- `tests/Shared.Tests` passed 1970, failed 0, skipped 4, total 1974.
 - The four Shared skips are ``WorkspaceUploadStructureTests.reuses existing owned path without duplicating``, ``WorkspaceUploadStructureTests.planServerFilePresentOps transitions only matching absent files``, ``EventTests.recover silently drops a stale Replace and freezes the parent's children empty``, and ``WorkspaceLocalInventoryTests.listForPush without git still returns walk``.
-- The branch point with `origin/staging` is `6c36f358`. `origin/staging` adds `f2a77ca2`, 31 — Split test crashes on the new line. That commit sets the suffix assertion to `Map.tryFind suffixId = None`. This branch still asserts the text `lo`. The Header is absent after the undo, so the indexer throws. A merge of `origin/staging` into this commit keeps that assertion. The merged tree passes this test. `ResidentProjection.applyOpsForSync` and `ChangeAmendment.applyPosted` are separate paths.
+- The merge of `origin/staging` (`e404322c`) brings [31 — Split test crashes on the new line](../../../client-never-fails/issues/31-split-test-crashes-on-the-new-line/31-split-test-crashes-on-the-new-line-ticket.md). That commit sets the suffix assertion to `Map.tryFind suffixId = None`. ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` passes. `ResidentProjection.applyOpsForSync` and `ChangeAmendment.applyPosted` are separate paths.
 - ``applyPosted deletes the older TRASH File and keeps the incoming name`` in `tests/Shared.Tests/ChangeAmendmentTests.fs` calls `ViewModelDeleteOps.classifyDeleteForChildSpan` and `ViewModelDeleteOps.planDeleteChildSpan` on the closure, then `ChangeValidation.applyOps` and `ChangeAmendment.applyPosted` on the server Graph.
 - ``applyPosted deletes the older TRASH Directory and keeps the incoming name`` uses that seam and asserts the child of the older Directory leaves `ownerParentByChild`.
 - ``applyPosted rejects a name conflict outside TRASH`` posts a Workspace append and asserts `amended` is false.
@@ -46,7 +46,7 @@ Check: fail: the Shared suite fails ``applyOpsForSync Replace mismatch undoes al
 
 ## 5. Miss
 
-- **Failing test.** ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` in `tests/Shared.Tests/SplitOriginTraceTests.fs` fails on `97dbf364`. The three-dot diff against `origin/staging` leaves that file alone. The tree of this branch still has the pre-`f2a77ca2` assertion `Assert.Equal("lo", next.graph.nodes.[suffixId].text)`. The suffix Header is absent, and the indexer throws.
+- No findings.
 
 ## 6. Found elsewhere
 
@@ -55,8 +55,3 @@ The following issues were found beyond the ticket scope.  The fixes are suggeste
 The PR body has no Found elsewhere list.
 
 - No findings.
-
-## Fix brief
-
-- Read `tests/Shared.Tests/SplitOriginTraceTests.fs` on this branch and the same file at `origin/staging` commit `f2a77ca2`.
-- Merge `origin/staging` into this branch. The assertion becomes `Assert.Equal(None, Map.tryFind suffixId next.graph.nodes)`.
