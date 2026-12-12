@@ -3,7 +3,7 @@
 Rules every ticket work file follows.
 
 - Tickets are numbered in order of creation, never to show sequence. No ticket is ever numbered 0. The next ticket is always N+1, where N is the highest existing ticket number in that Project. Run order comes from each ticket's dependency or ordering note, not from its number.
-- A ticket's Status is `done`, `cancelled`, or the name of its next step from the Project's CONTEXT.md. A worker writes the next step's name when it finishes its step. Status becomes `done` only after Alan tries the program.
+- A ticket's Status is `done`, `cancelled`, or the name of the step that comes next. Every step of working a ticket, ticket creation included, must set Status to the name of the step that comes after it when it finishes. Ticket creation sets Status to `build`, the first step in [[plan/context/ticket-sequence.md]]. Status is never left blank. Status becomes `done` only after Alan tries the program.
 - A ticket's stage is set by the worker when it starts that stage. Status and stage stay as those rules set them.
 - When you change a ticket's Status, add a ticket, finish a ticket, or cancel a ticket, update [Projects overview](../index.md) following [Project work](project-work.md).
 - The build checks boxes in the ticket file. The build leaves the rest of the ticket under the stage rules.
