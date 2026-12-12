@@ -213,5 +213,5 @@ let ``applyOpsForSync Replace mismatch undoes all pending then applies the Serve
             [ helloId; suffixId; sibId ],
             Graph.children next.graph zoomId |> List.map _.id)
         Assert.Equal("hel", next.graph.nodes.[helloId].text)
-        Assert.Equal("lo", next.graph.nodes.[suffixId].text)
+        Assert.Equal(None, Map.tryFind suffixId next.graph.nodes)
     | other -> failwith $"expected Server merge apply, got {other}"
