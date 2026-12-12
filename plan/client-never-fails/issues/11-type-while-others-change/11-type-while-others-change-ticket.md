@@ -9,20 +9,20 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ### Working
 
-[ ] `RowView.Layout.onEditKeyDown` in `src/Client/RowView.fs`.
-[ ] `AutoDownloadTimer.armOrRearm` in `src/Client/AutoDownloadTimer.fs` takes `delayMs` and `onFire`.
-[ ] `UpdateHelpers.commitTextEdit` in `src/Client/UpdateHelpers.fs` sets `mode` to `Selecting` after a post today.
-[ ] `armOrRearm` clears the previous timeout id, stores the new id, and clears it when the callback fires.
-[ ] `commitTextEdit` posts through `applyAndPost` when `tryTextCommitOps` returns ops.
-[ ] No fact calls `commitTextEdit` or `onEditKeyDown`.
-[ ] `AutoDownloadTimer.armOrRearm` is the timer helper. The auto-download caller passes its own delay. This ticket passes 1000 for the edit box.
-[ ] [[src/Client/RowView.fs]] — `onEditKeyDown` re-arms the timer on each key.
-[ ] [[src/Client/UpdateHelpers.fs]] — `commitTextEdit` posts the text and leaves `mode` as `Editing`.
-[ ] [[src/Client/AutoDownloadTimer.fs]] — `armOrRearm` holds the timer. The delay for this path is 1000.
+[x] `RowView.Layout.onEditKeyDown` in `src/Client/RowView.fs`.
+[x] `AutoDownloadTimer.armOrRearm` in `src/Client/AutoDownloadTimer.fs` takes `delayMs` and `onFire`.
+[x] `UpdateHelpers.commitTextEdit` in `src/Client/UpdateHelpers.fs` sets `mode` to `Selecting` after a post today.
+[x] `armOrRearm` clears the previous timeout id, stores the new id, and clears it when the callback fires.
+[x] `commitTextEdit` posts through `applyAndPost` when `tryTextCommitOps` returns ops.
+[x] No fact calls `commitTextEdit` or `onEditKeyDown`.
+[ ] `AutoDownloadTimer.armOrRearm` is the timer helper. The auto-download caller passes its own delay. This ticket passes 1000 for the edit box. `UpdateWorkspaceDownload.fs` sets `autoDownloadDebounceMs` to 400 and `App.fs` `runScheduleAutoDownloadTick` passes that `delayMs` to `armOrRearm`; no edit path calls `armOrRearm` today.
+[ ] [[src/Client/RowView.fs]] — `onEditKeyDown` re-arms the timer on each key. `RowView.Layout.onEditKeyDown` calls `Controller.handleKey` for normal keys and does not call `armOrRearm`.
+[ ] [[src/Client/UpdateHelpers.fs]] — `commitTextEdit` posts the text and leaves `mode` as `Editing`. `UpdateHelpers.commitTextEdit` sets `mode` to `Selecting` on every branch that posts or finds no ops.
+[ ] [[src/Client/AutoDownloadTimer.fs]] — `armOrRearm` holds the timer. The delay for this path is 1000. Only `App.fs` `runScheduleAutoDownloadTick` calls `armOrRearm` today with the auto-download delay 400 from `UpdateWorkspaceDownload.fs`.
 
 ### Reference
 
-[ ] Story order in [[plan/client-never-fails/arch.md]]
+[x] Story order in [[plan/client-never-fails/arch.md]]
 
 ## Do not load
 
@@ -43,6 +43,7 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 [ ] `src/Client/UpdateHelpers.fs`
 [ ] `src/Client/AutoDownloadTimer.fs`
 [ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``commitTextEdit posts text and stays Editing``
+[x] ``commitTextEdit posts text and stays Editing`` calls public `UpdateHelpers.commitTextEdit` with a VM in `Editing` and new text that yields ops, and asserts the returned VM keeps `mode` as `Editing` and `syncInfo.pending` is non-empty.
 
 ## Stop when
 
