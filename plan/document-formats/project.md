@@ -2,12 +2,13 @@
 
 Stage: build
 Summary: Remaining document formats (including XML read/write) after the workspace file model baseline.
-Updated: 2026-09-30
+Updated: 2026-12-12
 Started: 2026-09-29
 Actual: 4h10m
 
 ## Notes
 
+- 2026-12-12 — [04 — Markdown parse handles tables](plan/document-formats/issues/04-markdown-parse-handles-tables/04-markdown-parse-handles-tables-ticket.md) Status `investigate`. Alan: Load of an Unparsed markdown File Node held table elements, and Load completed after the tables were replaced. Silence of that failure is [19 — Load parse failure is not silent](plan/parse-thread/issues/19-load-parse-failure-is-not-silent/19-load-parse-failure-is-not-silent-ticket.md). The pipe-table reader from 03 — Parse and write markdown lists, sentences, and tables returns `Ok` on the traced table shapes. Stage stays `build`.
 - 2026-09-30 — Alan locked the Paste markdown line test on [Document formats](plan/document-formats/map.md). External paste uses that test. Stage stays `build`.
 - 2026-09-29 — [03 — Parse and write markdown lists, sentences, and tables](plan/document-formats/issues/03-parse-and-write-markdown-lists-sentences-and-tables.md) Status `done`. Alan accepted; squash-landed onto staging. The rest of this chart stays open. Stage stays `build`.
 - 2026-09-29 — Cold read, warm write, and Persist bytes for that ticket are [Markdown parse and write design](plan/document-formats/arch-md-parse-write.md). Persist file-format processing in that design keeps `DocumentWarm.writeArtifact` as the caller and names the MdDocument write amendments. That file is not a project-wide architecture.
