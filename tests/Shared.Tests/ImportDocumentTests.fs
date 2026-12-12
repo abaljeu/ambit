@@ -136,7 +136,7 @@ let ``planParseFile md reorder updates child order`` () =
         Graph.replace Graph.rootId idx [] [ ChildNode.owner fileId ] graph1
         |> requireOk "root->file"
     let cold =
-        MdDocument.read orderA fileId graph2
+        MdRead.read orderA fileId graph2
         |> requireOk "cold"
     let graph =
         DocumentFormat.mergeReadResult
@@ -1004,3 +1004,42 @@ let ``planParseFile after Insert Ref reaches Current`` () =
             ("parsed" + Environment.NewLine)
         |> requireOk "planParseFile"
     applyParseThenCurrent graph fileId ops |> ignore
+
+[<Fact>]
+let ``second planParseFile of a carrier table applies`` () =
+    let nl = Environment.NewLine
+    let text =
+        "| first | second | third |" + nl
+        + "|-----|------|-----|" + nl
+        + "|first | second | third |" + nl
+
+    let graph0 = Graph.create ()
+    let fileId = NodeId.New()
+    let file =
+        Node.Create(
+            fileId,
+            text = "table.md",
+            name = Filename.create "table.md",
+            owner = graph0.root,
+            kind = Special File,
+            documentState = Unparsed)
+    let graph = Graph.addDetachedNode file graph0
+
+    let first =
+        ImportDocument.planParseFile graph fileId text
+        |> requireOk "planParseFile"
+    let parsed = applyGraphOnly graph first
+    let carrierId = (Graph.children parsed fileId).Head.id
+    let headerId = (Graph.children parsed carrierId).Head.id
+    Assert.Equal("", parsed.nodes.[carrierId].text)
+    Assert.Equal("| first | second | third |", parsed.nodes.[headerId].text)
+
+    let second =
+        ImportDocument.planParseFile parsed fileId text
+        |> requireOk "planParseFile"
+    let again = applyGraphOnly parsed second
+
+    Assert.Equal(carrierId, (Graph.children again fileId).Head.id)
+    Assert.Equal("", again.nodes.[carrierId].text)
+    Assert.Equal(headerId, (Graph.children again carrierId).Head.id)
+    Assert.Equal("| first | second | third |", again.nodes.[headerId].text)

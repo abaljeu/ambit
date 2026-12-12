@@ -20,6 +20,10 @@ Keys: Ctrl+Shift+`>`. Selection Mode.
 
 What it does: A git pull happens only when the subject is a Workspace. Workspace Load runs the transport step (desk Load when only a local mapping exists, git Load pull when a git remote exists, nothing otherwise), then reconciles that Workspace. ROOT is a Workspace with no work tree, so its Load runs no transport and then reconciles. A failed step aborts with no reconcile. Any Load (plain or git Load) of a File, a Directory, or another non-Workspace node does no git pull or push and only reconciles that selected node from disk. desk Load uploads the selected Workspace, Directory, or File when the Desktop app has a workspace mapping. A selection that spans more than one Workspace does not load.
 
+[x] A failed parse shows that failure message.
+[x] The file, folder, or workspace stays Unparsed.
+[x] A poll that reports a failed write and a failed parse shows the parse message.
+
 ## Save
 
 Keys: Ctrl+S and Ctrl+Shift+`<`. Any Mode.

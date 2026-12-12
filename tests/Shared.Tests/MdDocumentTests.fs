@@ -72,7 +72,7 @@ let ``read heading nesting creates hierarchy`` () =
         + Environment.NewLine
         + "## two"
         + Environment.NewLine
-    let result = MdDocument.read text docId graph |> requireOk "read"
+    let result = MdRead.read text docId graph |> requireOk "read"
     let h1 = (kids result.childMap docId).Head.id
     Assert.Equal("one", result.nodes.[h1].text)
     Assert.True(hasClass result.nodes h1 "md-head")
@@ -86,7 +86,7 @@ let ``read heading nesting creates hierarchy`` () =
 let ``read tag line stays plain not heading`` () =
     let graph, docId = graphWithDocument []
     let text = "#tag" + Environment.NewLine + "# real" + Environment.NewLine
-    let result = MdDocument.read text docId graph |> requireOk "read"
+    let result = MdRead.read text docId graph |> requireOk "read"
     let tagId = (kids result.childMap docId).Head.id
     Assert.Equal("#tag", result.nodes.[tagId].text)
     Assert.False(hasClass result.nodes tagId "md-head")
@@ -104,7 +104,7 @@ let ``read list and nested list`` () =
         + Environment.NewLine
         + "  - nested"
         + Environment.NewLine
-    let result = MdDocument.read text docId graph |> requireOk "read"
+    let result = MdRead.read text docId graph |> requireOk "read"
     let headId = (kids result.childMap docId).Head.id
     let listId = (kids result.childMap headId).Head.id
     Assert.Equal("item", result.nodes.[listId].text)
@@ -123,7 +123,7 @@ let ``read plain line under heading is sibling depth`` () =
         + Environment.NewLine
         + "body two"
         + Environment.NewLine
-    let result = MdDocument.read text docId graph |> requireOk "read"
+    let result = MdRead.read text docId graph |> requireOk "read"
     let headId = (kids result.childMap docId).Head.id
     Assert.Equal<string list>(
         [ "body one"; "body two" ],
@@ -138,7 +138,7 @@ let ``read blank lines do not create nodes`` () =
         + Environment.NewLine
         + "beta"
         + Environment.NewLine
-    let result = MdDocument.read text docId graph |> requireOk "read"
+    let result = MdRead.read text docId graph |> requireOk "read"
     Assert.Equal(2, (kids result.childMap docId).Length)
     Assert.Equal<string list>(
         [ "alpha"; "beta" ],
@@ -203,7 +203,7 @@ let ``write cold emits headings and lists`` () =
         Graph.addDetachedNode listItem graph0
         |> setChildren headId (owned [ listId ])
     let text =
-        MdDocument.write graph' docId emptyComplement None
+        MdWrite.write graph' docId emptyComplement None
         |> requireOk "write"
     Assert.Equal(
         "# section"
@@ -221,7 +221,7 @@ let ``write with md-head emits hash line`` () =
             cssClasses = CssClass.ofList [ "md-head" ] }
     let graph, docId = graphWithDocument [ head ]
     let text =
-        MdDocument.write graph docId emptyComplement None
+        MdWrite.write graph docId emptyComplement None
         |> requireOk "write"
     Assert.Equal("# Title" + Environment.NewLine, text)
 
@@ -231,7 +231,7 @@ let ``write without class at same depth emits plain line`` () =
     let plain = normalNode plainId "Title" Graph.rootId
     let graph, docId = graphWithDocument [ plain ]
     let text =
-        MdDocument.write graph docId emptyComplement None
+        MdWrite.write graph docId emptyComplement None
         |> requireOk "write"
     Assert.Equal("Title" + Environment.NewLine, text)
     Assert.False(text.StartsWith("#"))
@@ -248,7 +248,7 @@ let ``write cold keeps plain siblings tight and pre-blanks heading`` () =
             cssClasses = CssClass.ofList [ "md-head" ] }
     let graph, docId = graphWithDocument [ a; b; head ]
     let text =
-        MdDocument.write graph docId emptyComplement None
+        MdWrite.write graph docId emptyComplement None
         |> requireOk "write"
     let nl = Environment.NewLine
     Assert.Equal(
@@ -269,7 +269,7 @@ let ``write cold pre-blanks first list item of a run`` () =
             cssClasses = CssClass.ofList [ "md-list" ] }
     let graph, docId = graphWithDocument [ plain; a; b ]
     let text =
-        MdDocument.write graph docId emptyComplement None
+        MdWrite.write graph docId emptyComplement None
         |> requireOk "write"
     let nl = Environment.NewLine
     Assert.Equal("intro" + nl + nl + "- one" + nl + "- two" + nl, text)
@@ -284,7 +284,7 @@ let ``write cold skips empty nodes and does not multiply blanks`` () =
     let b = normalNode bId "beta" Graph.rootId
     let graph, docId = graphWithDocument [ a; empty; b ]
     let text =
-        MdDocument.write graph docId emptyComplement None
+        MdWrite.write graph docId emptyComplement None
         |> requireOk "write"
     let nl = Environment.NewLine
     Assert.Equal("alpha" + nl + "beta" + nl, text)
@@ -298,7 +298,7 @@ let ``write warm does not append blank for empty new node`` () =
         + Environment.NewLine
         + "beta"
         + Environment.NewLine
-    let readResult = MdDocument.read previous docId graph |> requireOk "read"
+    let readResult = MdRead.read previous docId graph |> requireOk "read"
     let emptyId = NodeId.New()
     let alphaId = (kids readResult.childMap docId).Head.id
     let betaId = (kids readResult.childMap docId).[1].id
@@ -308,7 +308,7 @@ let ``write warm does not append blank for empty new node`` () =
         |> Graph.addDetachedNode empty
         |> setChildren docId (owned [ alphaId; emptyId; betaId ])
     let text =
-        MdDocument.writeWarm
+        MdWrite.writeWarm
             OutlineLcs.diffTexts
             graph'
             docId
@@ -322,7 +322,7 @@ let ``write warm delete drops absorbed trailing blanks`` () =
     let graph0, docId = graphWithDocument []
     let nl = Environment.NewLine
     let previous = "alpha" + nl + nl + nl + "beta" + nl
-    let readResult = MdDocument.read previous docId graph0 |> requireOk "read"
+    let readResult = MdRead.read previous docId graph0 |> requireOk "read"
     let alphaId = (kids readResult.childMap docId).Head.id
     let betaId = (kids readResult.childMap docId).[1].id
     let graph =
@@ -331,7 +331,7 @@ let ``write warm delete drops absorbed trailing blanks`` () =
             fromExisting g (Map.remove alphaId g.nodes)
             |> setChildren docId (owned [ betaId ])
     let text =
-        MdDocument.writeWarm
+        MdWrite.writeWarm
             OutlineLcs.diffTexts
             graph
             docId
@@ -349,9 +349,9 @@ let ``round trip preserves blank lines in previous text`` () =
         + Environment.NewLine
         + "body"
         + Environment.NewLine
-    let readResult = MdDocument.read input docId graph |> requireOk "read"
+    let readResult = MdRead.read input docId graph |> requireOk "read"
     let output =
-        MdDocument.writeWarm
+        MdWrite.writeWarm
             OutlineLcs.diffTexts
             (withRead graph readResult.nodes readResult.childMap)
             docId
@@ -364,7 +364,7 @@ let ``round trip preserves blank lines in previous text`` () =
 let ``unchanged export reconciles with same node ids`` () =
     let graph, docId = graphWithDocument []
     let previous = "# title" + Environment.NewLine + "body" + Environment.NewLine
-    let readResult = MdDocument.read previous docId graph |> requireOk "read"
+    let readResult = MdRead.read previous docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
     let bodyId = (kids readResult.childMap titleId).Head.id
@@ -378,7 +378,7 @@ let ``unchanged export reconciles with same node ids`` () =
 let ``reconcile line text edit keeps ids`` () =
     let graph, docId = graphWithDocument []
     let previous = "# title" + Environment.NewLine + "body" + Environment.NewLine
-    let readResult = MdDocument.read previous docId graph |> requireOk "read"
+    let readResult = MdRead.read previous docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
     let bodyId = (kids readResult.childMap titleId).Head.id
@@ -396,13 +396,13 @@ let ``reconcile sibling reorder updates child order`` () =
     let nl = Environment.NewLine
     let orderA = "# Title" + nl + "alpha" + nl + "beta" + nl
     let orderB = "# Title" + nl + "beta" + nl + "alpha" + nl
-    let readResult = MdDocument.read orderA docId graph |> requireOk "read"
+    let readResult = MdRead.read orderA docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
     let alphaId = (kids readResult.childMap titleId).[0].id
     let betaId = (kids readResult.childMap titleId).[1].id
     let previous =
-        MdDocument.write graph' docId readResult.complement None
+        MdWrite.write graph' docId readResult.complement None
         |> requireOk "write"
     let result =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId orderB
@@ -429,14 +429,14 @@ let ``reconcile section reorder updates outline under h1`` () =
         + "body" + nl
         + "## First" + nl
         + "Read this after AGENTS.md." + nl
-    let readResult = MdDocument.read orderA docId graph |> requireOk "read"
+    let readResult = MdRead.read orderA docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let h1 = (kids readResult.childMap docId).Head.id
     Assert.Equal<string list>(
         [ "First"; "Second" ],
         childTexts readResult.childMap readResult.nodes h1)
     let previous =
-        MdDocument.write graph' docId readResult.complement None
+        MdWrite.write graph' docId readResult.complement None
         |> requireOk "write"
     let result =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId orderB
@@ -450,11 +450,11 @@ let ``unchanged bytes still rebuild outline from file not graph copy`` () =
     let graph, docId = graphWithDocument []
     let nl = Environment.NewLine
     let text = "# Title" + nl + "alpha" + nl + "beta" + nl
-    let readResult = MdDocument.read text docId graph |> requireOk "read"
+    let readResult = MdRead.read text docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
     let previous =
-        MdDocument.write graph' docId readResult.complement None
+        MdWrite.write graph' docId readResult.complement None
         |> requireOk "write"
     let result =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId previous
@@ -468,11 +468,11 @@ let private nl = Environment.NewLine
 
 let private readDoc text =
     let graph, docId = graphWithDocument []
-    let result = MdDocument.read text docId graph |> requireOk "read"
+    let result = MdRead.read text docId graph |> requireOk "read"
     graph, docId, result
 
 let private coldText (graph: Graph) docId (result: MdReadResult) =
-    MdDocument.write
+    MdWrite.write
         (withRead graph result.nodes result.childMap)
         docId
         result.complement
@@ -677,7 +677,7 @@ let ``write joins childless plain tails onto one file line`` () =
         Graph.addDetachedNode child graph
         |> setChildren parentId (owned [ childId ])
     let text =
-        MdDocument.write graph' docId emptyComplement None |> requireOk "write"
+        MdWrite.write graph' docId emptyComplement None |> requireOk "write"
     Assert.Equal("One. Two." + nl, text)
 
 [<Fact>]
@@ -799,9 +799,9 @@ let ``sentence tail that owns a table writes on its own line`` () =
 let ``warm write keeps a joined sentence line`` () =
     let graph, docId = graphWithDocument []
     let previous = "One. Two." + nl
-    let result = MdDocument.read previous docId graph |> requireOk "read"
+    let result = MdRead.read previous docId graph |> requireOk "read"
     let text =
-        MdDocument.writeWarm
+        MdWrite.writeWarm
             OutlineLcs.diffTexts
             (withRead graph result.nodes result.childMap)
             docId

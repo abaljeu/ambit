@@ -326,10 +326,10 @@ module DocumentColdParse =
         line.TrimEnd().StartsWith "|"
 
     let private isHeadingLine (line: string) =
-        MdDocument.parseAtxHeading line |> Option.isSome
+        MdOutline.parseAtxHeading line |> Option.isSome
 
     let private isListLine (line: string) =
-        MdDocument.parseMarker line |> Option.isSome
+        MdOutline.parseMarker line |> Option.isSome
 
     let private nonBlankLines (text: string) =
         text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n')
