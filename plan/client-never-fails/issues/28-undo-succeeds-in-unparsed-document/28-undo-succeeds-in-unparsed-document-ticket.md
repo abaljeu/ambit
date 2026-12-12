@@ -1,5 +1,5 @@
 # 28 — Undo succeeds inside an unparsed document
-**Status**: investigate
+**Status**: build
 One job: A user can undo an edit inside a document that is Unparsed, and the undo succeeds. Undo never changes the parse state of any Node.
 
 Type: bug-fixing
@@ -12,6 +12,7 @@ This ticket is separate from [23 — Confirmed-graph baseline](../23-confirmed-g
 ## Incident
 
 [ ] On 2026-12-12, during work on the event reconcile, undo inside an unparsed document was found to be refused. `Op.undo` in `src/Shared/History.fs` returns `ApplyResult.Invalid` with `unparsedDocumentError` when `isBlockedByInaccessibleDocument op state.graph` is true.
+[ ] The user Undo command reaches the same refusal through `Op.applyAllowing`. The report is [28 — Investigate](28-investigate.md).
 
 ## Rules
 
@@ -29,14 +30,14 @@ Known facts for rule 2, to be confirmed by the investigation:
 
 ### Working
 
-[ ] `Op.undo` in `src/Shared/History.fs` (lines 501–505 on staging) returns `ApplyResult.Invalid(state, unparsedDocumentError)` when `isBlockedByInaccessibleDocument op state.graph` is true, and otherwise calls `undoAllowed`. `unparsedDocumentError` (lines 210–211) is the literal `"operation cannot modify an unparsed document; parse it first"`.
-[ ] `Op.isBlockedByInaccessibleDocument` in `src/Shared/History.fs` (lines 292–307) returns false for `Op.SetUpdateTime` and `Op.NewSpecialNode`, applies `replaceIsBlocked` to `Op.Replace`, and for other ops checks whether an involved Node is a member of an inaccessible document.
-[ ] `DocumentPartition.isMemberOfInaccessibleDocument` in `src/Shared/DocumentPartition.fs` (lines 147–154) is true when a containing document root is Unparsed or PullingFile.
-[ ] `Op.undoAllowed` in `src/Shared/History.fs` restores the old value of each Op. For `Op.NewNode` and `Op.NewSpecialNode` it removes the Node from `nodes` and `childMap` and rebuilds the Graph with `Graph.fromNodes`.
-[ ] The user's Undo command does not call `Op.undo` directly. `SyncLogic.applyLocalUndo` in `src/Shared/SyncLogic.fs` (line 360) takes the inverse Event from `ClientHistory.undo`, and `applyInverse` (lines 332–357) applies its ops, from `Ev.inverseOps` and `Op.invertAll`, through `ResidentProjection.applyOpsAllowing true`. That reaches `Op.applyAllowing`, which refuses with `unparsedDocumentError` when `blockedForApply true` is true. The investigation must find every path by which an undo reaches the unparsed-document check, including this one.
-[ ] `ResidentProjection.undoAllPending` in `src/Shared/ResidentProjection.fs` (lines 117–127 on staging) applies `Op.invertAll pendingOps` and returns `ApplyResult.Unchanged state` when that fails with `Invalid`.
-[ ] `SyncLogic.undoPendingGraph` in `src/Shared/SyncLogic.fs` (lines 196–213 on staging) applies `Ev.inverseOps` of each pending Event in reverse order and keeps the Graph as it was when an inverse is `Invalid`.
-[ ] On the branch `cursor/confirmed-graph-baseline-589b` of [PR #715](https://github.com/abaljeu/ambit/pull/715), which is not landed, both of those callers also call `Op.withoutCreatedNodes`. That helper removes a created Node from `nodes` and `childMap` but does not remove its id from its parent's child list, so the fallback after an Invalid undo can leave a child id in a parent's child list.
+[x] `Op.undo` in `src/Shared/History.fs` (lines 549–553) returns `ApplyResult.Invalid(state, unparsedDocumentError)` when `isBlockedByInaccessibleDocument op state.graph` is true, and otherwise calls `undoAllowed`. `unparsedDocumentError` (lines 210–211) is the literal `"operation cannot modify an unparsed document; parse it first"`.
+[x] `Op.isBlockedByInaccessibleDocument` in `src/Shared/History.fs` (lines 295–311) returns false for `Op.SetUpdateTime` and `Op.NewSpecialNode`, applies `replaceIsBlocked` to `Op.Replace`, and for other ops checks whether an involved Node is a member of an inaccessible document.
+[x] `DocumentPartition.isMemberOfInaccessibleDocument` in `src/Shared/DocumentPartition.fs` (lines 147–154) is true when a containing document root is Unparsed or PullingFile.
+[x] `Op.undoAllowed` in `src/Shared/History.fs` restores the old value of each Op. For `Op.NewNode` and `Op.NewSpecialNode` it removes the Node from `nodes` and `childMap` and rebuilds the Graph with `Graph.fromNodes`.
+[x] The user's Undo command does not call `Op.undo` directly. `SyncLogic.applyLocalUndo` in `src/Shared/SyncLogic.fs` (line 360) takes the inverse Event from `ClientHistory.undo`, and `applyInverse` (lines 332–357) applies its ops, from `Ev.inverseOps` and `Op.invertAll`, through `ResidentProjection.applyOpsAllowing true`. That reaches `Op.applyAllowing`, which refuses with `unparsedBlockMessage` when `blockedForApply true` is true. For a File Node that message is `unparsedDocumentError`. For a Directory Node or a Workspace Node the message names that Node.
+[x] `ResidentProjection.undoAllPending` in `src/Shared/ResidentProjection.fs` (lines 117–127) applies `Op.invertAll pendingOps` and returns `ApplyResult.Unchanged state` when that fails with `Invalid`.
+[x] `SyncLogic.undoPendingGraph` in `src/Shared/SyncLogic.fs` (lines 196–213) applies `Ev.inverseOps` of each pending Event in reverse order and keeps the Graph as it was when an inverse is `Invalid`.
+[x] On the branch `cursor/confirmed-graph-baseline-589b` of [Confirmed-graph baseline (#715)](https://github.com/abaljeu/ambit/pull/715), which is not landed, both of those callers also call `Op.withoutCreatedNodes`. That helper removes a created Node from `nodes`, `childMap`, `parentByChild`, and `ownerParentByChild`, and leaves its id in its parent's child list.
 
 ### Reference
 
@@ -56,16 +57,17 @@ Known facts for rule 2, to be confirmed by the investigation:
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Investigate: reproduce an undo that is refused because a document is Unparsed or PullingFile, or name the evidence that shows it. Trace every undo path, including the user's Undo command through `applyInverse` and `Op.applyAllowing`, and the reconcile undos `ResidentProjection.undoAllPending` and `SyncLogic.undoPendingGraph`.
-3. [ ] Investigate: confirm or correct the known facts for the safety valve, and say how a test can enumerate each Op kind and assert that undo leaves every Node's document state and parse state unchanged.
-4. [ ] Investigate: answer whether the fallback handling for an Invalid undo in the callers can be removed once undo no longer refuses. Do not decide this for Alan.
-5. [ ] Investigate: write `28-investigate.md` with the cause, the files and functions, and the smallest fix that meets rules 1 and 2. Change no source code.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Investigate: reproduce an undo that is refused because a document is Unparsed or PullingFile, or name the evidence that shows it. Trace every undo path, including the user's Undo command through `applyInverse` and `Op.applyAllowing`, and the reconcile undos `ResidentProjection.undoAllPending` and `SyncLogic.undoPendingGraph`.
+3. [x] Investigate: confirm or correct the known facts for the safety valve, and say how a test can enumerate each Op kind and assert that undo leaves every Node's document state and parse state unchanged.
+4. [x] Investigate: answer whether the fallback handling for an Invalid undo in the callers can be removed once undo no longer refuses. Do not decide this for Alan.
+5. [x] Investigate: write `28-investigate.md` with the cause, the files and functions, and the smallest fix that meets rules 1 and 2. Change no source code.
 
 ## Outputs
 
-- `src/Shared/History.fs`, if the investigation confirms the change there.
-- A test that enumerates each Op kind and asserts that undo leaves every Node's document state and parse state unchanged.
+- `Op.undo` in `src/Shared/History.fs` calls `undoAllowed` with no inaccessible-document check.
+- Undo apply passes `guardUnparsed` false at `SyncLogic.applyInverse`, `ResidentProjection.undoAllPending`, `SyncLogic.undoPendingGraph`, `ChangeAmendment.applyPosted` for an Undo or Redo body, `Ev.apply` for an Undo or Redo body, `SyncLogic.foldProjectedEvents`, and `BootCache.applyLoggedEvent`.
+- A test that enumerates each Op kind and asserts that undo leaves every remaining Node's document state and parse state unchanged. The comparison is `parseState`, `pullingFile`, and the document-state enum.
 - A test that an undo inside an Unparsed document succeeds.
 
 ## Stop when
