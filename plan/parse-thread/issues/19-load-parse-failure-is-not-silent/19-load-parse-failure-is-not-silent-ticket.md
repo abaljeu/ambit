@@ -1,5 +1,5 @@
 # 19 — Load parse failure is not silent
-**Status**: refactor
+**Status**: doc
 One job: The user sees that Load's Parse failed and reads the reason.
 
 Alan's field report on 2026-12-12 is the reason: the File Node was Unparsed and held table elements, and Load completed after those tables were replaced.
