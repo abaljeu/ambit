@@ -1,5 +1,5 @@
 # 28 — Undo succeeds inside an unparsed document
-**Status**: review
+**Status**: refactor
 One job: A user can undo an edit inside a document that is Unparsed, and the undo succeeds. Undo never changes the parse state of any Node.
 
 Type: bug-fixing
