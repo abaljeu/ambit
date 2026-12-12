@@ -26,6 +26,9 @@ Keys: Delete and Backspace. Selection Mode.
 
 What it does: Delete removes that link to the node. When the link is the owner and another link exists, that other link becomes the owner. When it is the last link, Trash becomes the owner, and deleting it from Trash removes the node for good.
 
+[x] Delete of a file in an Unparsed folder, when refused, names that folder. A folder named docs shows `Delete: the owning directory docs is unparsed; parse it first`.
+[x] Load that folder, then delete the file.
+
 ## Join with previous
 
 Keys: Backspace. Edit Mode.
