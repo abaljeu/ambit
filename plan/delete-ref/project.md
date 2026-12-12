@@ -6,4 +6,4 @@ Updated: 2026-12-12
 
 ## Notes
 
-- 2026-12-12 — [03 — Delete succeeds when trash has a same-named file](issues/03-delete-when-trash-has-same-name/03-delete-when-trash-has-same-name-ticket.md) Status is review. `ChangeAmendment.applyPosted` adds the purge when a posted change puts a named Node into TRASH under a name an owned TRASH Node already has.
+- 2026-12-12 — [03 — Delete succeeds when trash has a same-named file](issues/03-delete-when-trash-has-same-name/03-delete-when-trash-has-same-name-ticket.md) Status is build. The review of `97dbf364` finds the Shared suite fails ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` because this branch lacks `f2a77ca2`. The Delete decisions hold.
