@@ -10,7 +10,7 @@ Write `plan/<slug>/issues/NN-<ticket-name>.md` from the template in section 2. U
 
 Tickets are numbered in order of creation, never to show sequence. No ticket is ever numbered 0. The next ticket is always N+1, where N is the highest existing ticket number in that Project. Run order comes from each ticket's dependency or ordering note, not from its number.
 
-Follow the shared rules in [[plan/context/ticket-rules.md]]. Set Status to `build` before handing back.
+Follow the shared rules in [[plan/context/ticket-rules.md]]. Set Status to the first step of this ticket's sequence before handing back.
 
 Hand the written ticket back to slicing.
 
@@ -22,7 +22,7 @@ The template is one stage contract: Inputs, Process, and Outputs (Interpretable 
 
 ```
 # <NN> — <ticket name>
-**Status**: build
+**Status**: <first step of this ticket's sequence>
 One job: <plain prose>
 
 Type: <coding or bug-fixing>
