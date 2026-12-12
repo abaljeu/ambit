@@ -1,11 +1,11 @@
 # 26 — Submit a pending edit when a Poll returns to Idle
-**Status**: review
+**Status**: refactor
 One job: An edit made while a Poll is in flight is sent to the Server as soon as that Poll ends, instead of waiting for the next edit.
 
 Type: bug-fixing
 Blockers: none
 
-This ticket was written after the fix landed, to record the work under the bug-fix sequence. The investigation and the build happened on 2026-12-11 and landed as [PR #716](https://github.com/abaljeu/ambit/pull/716), commit `c2b6391b`. No review, refactor or doc step has run yet.
+This ticket was written after the fix landed, to record the work under the bug-fix sequence. The investigation and the build happened on 2026-12-11 and landed as [PR #716](https://github.com/abaljeu/ambit/pull/716), commit `c2b6391b`. Alan reviewed the ticket and the code on 2026-12-12, and both pass. Refactor and doc have not run yet.
 
 ## Incident
 
