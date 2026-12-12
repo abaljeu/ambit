@@ -30,7 +30,7 @@ A Find or Move server reply includes the found Nodes on the Want answer `nodes` 
 ## Interface
 
 [x] The result's Nodes are added to the Want answer `nodes` list.
-[x] [installWantAnswer](../../src/Shared/ResidentProjection.fs) merges `nodes` and `childMap`.
+[x] [Browser](browser.md) installs that Want answer.
 [ ] Ordinary Want edges stay `childMap`.
 [ ] The result does not add a `childMap` key only to carry a hit Header.
 
