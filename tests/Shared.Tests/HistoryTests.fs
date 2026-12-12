@@ -3,6 +3,7 @@ module HistoryTests
 open System
 open Gambol.Shared
 open GraphChildMapHelpers
+open Microsoft.FSharp.Reflection
 open Xunit
 
 let private expectChanged (result: ApplyResult) : GraphAtEvent =
@@ -343,6 +344,126 @@ let ``SetUpdateTime on unparsed file root succeeds`` () =
         |> expectChanged
     Assert.Equal(NodeUpdateTime.toDbPrecision newStamp, changed.graph.nodes.[fileId].updateTime)
     Assert.Equal(Unparsed, changed.graph.nodes.[fileId].documentState.AsEnum)
+
+[<Fact>]
+let ``undo of SetText inside an Unparsed File restores the text`` () =
+    let state, fileId, _, _, _ = unparsedFileState ()
+    let current = withDocumentState fileId Current state
+    let op = Op.SetText(fileId, "file.txt", "changed")
+    let edited = Op.apply op current |> expectChanged
+    let blocked = withDocumentState fileId Unparsed edited
+    let undone = Op.undo op blocked |> expectChanged
+    Assert.Equal("file.txt", undone.graph.nodes.[fileId].text)
+    Assert.Equal(Unparsed, undone.graph.nodes.[fileId].documentState.AsEnum)
+    let pulling = withDocumentState fileId PullingFile edited
+    let undonePulling = Op.undo op pulling |> expectChanged
+    Assert.Equal("file.txt", undonePulling.graph.nodes.[fileId].text)
+    Assert.Equal(
+        PullingFile,
+        undonePulling.graph.nodes.[fileId].documentState.AsEnum)
+
+[<Fact>]
+let ``applyLocalUndo inside an Unparsed File restores the text`` () =
+    let state, fileId, _, _, _ = unparsedFileState ()
+    let history =
+        ClientHistory.clear ()
+        |> ClientHistory.record (
+            ClientHistory.mintChange
+                "Edit"
+                [ Op.SetText(fileId, "before", "file.txt") ])
+    let client = ClientSyncState.create state.graph EventId.zero history
+    match SyncLogic.applyLocalUndo (Guid.NewGuid()) client with
+    | Some (Ok (next, _)) ->
+        let node = next.graph.nodes.[fileId]
+        Assert.Equal("before", node.text)
+        Assert.Equal(Unparsed, node.documentState.AsEnum)
+        Assert.Equal(ParseState.Unparsed, node.documentState.parseState)
+        Assert.False(node.documentState.pullingFile)
+    | other -> failwith $"expected Undo, got {other}"
+
+let private parseAxes (node: Node) =
+    let document = node.documentState
+    document.parseState, document.pullingFile, Node.documentStateEnum node
+
+let private snapshotAxes (graph: Graph) =
+    graph.nodes |> Map.map (fun _ node -> parseAxes node)
+
+let private assertAxesHeld
+    (before: Map<NodeId, ParseState * bool * DocumentStateEnum>)
+    (after: Graph) =
+    after.nodes
+    |> Map.iter (fun id node ->
+        match Map.tryFind id before with
+        | None -> failwith "undo added a node"
+        | Some expected -> Assert.Equal(expected, parseAxes node))
+
+let private opCaseName (op: Op) =
+    let case, _ = FSharpValue.GetUnionFields(op, typeof<Op>)
+    case.Name
+
+type private UndoCase =
+    { op: Op
+      state: GraphAtEvent
+      fileId: NodeId
+      otherId: NodeId }
+
+let private currentFilePair () =
+    let state, fileId, childId, otherId, _ = unparsedFileState ()
+    withDocumentState fileId Current state, fileId, childId, otherId
+
+let private undoCases () =
+    let state, fileId, childId, otherId = currentFilePair ()
+    let child = state.graph.nodes.[childId]
+    let file = state.graph.nodes.[fileId]
+    let created = NodeId.New()
+    let specialId = NodeId.New()
+    let attached = NodeId.New()
+    let withAttached =
+        Op.apply (Op.NewNode(attached, "attached")) state |> expectChanged
+    let oldChildren = Graph.children withAttached.graph fileId
+    let added = ChildNode.owner attached
+    let stamp = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
+    let fileName =
+        match Filename.tryValue file.name with
+        | Some name -> name
+        | None -> failwith "file has no name"
+    let case op caseState =
+        { op = op
+          state = caseState
+          fileId = fileId
+          otherId = otherId }
+    [ case (Op.NewNode(created, "created")) state
+      case (Op.SetText(childId, child.text, child.text + "!")) state
+      case
+          (Op.SetClasses(childId, child.cssClasses, CssClass.ofList [ "note" ]))
+          state
+      case (Op.Replace(fileId, oldChildren, added :: oldChildren)) withAttached
+      case (Op.NewSpecialNode(specialId, File, "extra.txt")) state
+      case (Op.SetName(fileId, fileName, "renamed.txt")) state
+      case (Op.SetUpdateTime(fileId, file.updateTime, stamp)) state ]
+
+let private runUndoCase (case: UndoCase) =
+    try
+        let applied = Op.apply case.op case.state |> expectChanged
+        let unparsed = withDocumentState case.fileId Unparsed applied
+        let marked = withDocumentState case.otherId PullingFile unparsed
+        let before = snapshotAxes marked.graph
+        let undone = Op.undo case.op marked |> expectChanged
+        assertAxesHeld before undone.graph
+    with ex ->
+        failwith $"{opCaseName case.op}: {ex.Message}"
+
+[<Fact>]
+let ``Op.undo of each Op kind on a Current graph leaves parse state`` () =
+    let cases = undoCases ()
+    let actual = cases |> List.map (fun case -> opCaseName case.op) |> List.sort
+    let declared =
+        FSharpType.GetUnionCases(typeof<Op>)
+        |> Array.map (fun case -> case.Name)
+        |> Array.toList
+        |> List.sort
+    Assert.Equal<string list>(declared, actual)
+    cases |> List.iter runUndoCase
 
 [<Fact>]
 let ``edit or rename of unparsed file root is rejected`` () =

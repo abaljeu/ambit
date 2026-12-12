@@ -8,4 +8,4 @@ This folder is ticket 28 — Undo succeeds inside an unparsed document.
 
 ## Stage
 
-investigate
+build

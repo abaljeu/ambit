@@ -127,7 +127,10 @@ module BootCache =
             let ops = Ev.ops event |> Option.defaultValue []
             let mark =
                 Op.persistMarkVersion event.commandName event.id
-            let guard = Op.guardsUnparsedDocument event.commandName
+            let guard =
+                Op.guardsUnparsedForBody
+                    (Op.guardsUnparsedDocument event.commandName)
+                    event.body
             match ResidentProjection.applyOpsAllowing guard mark ops st with
             | ApplyResult.Invalid (_, msg) -> Error msg
             | applied ->
