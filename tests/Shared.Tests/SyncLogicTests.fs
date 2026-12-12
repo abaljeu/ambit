@@ -1603,3 +1603,109 @@ let ``applySyncResponse Undo and Redo do not mark created specials Unparsed`` ()
             (syncAt graph)
     assertParseState fileId ParseState.Parsed redo.graph
     assertParseState subId ParseState.Parsed redo.graph
+
+let private graphAfterOps (graph: Graph) (ops: Op list) : Graph =
+    match Op.applyAll ops { graph = graph; eventId = EventId.zero } with
+    | ApplyResult.Changed next
+    | ApplyResult.Unchanged next -> next.graph
+    | ApplyResult.Invalid (_, msg) -> failwith msg
+
+let private pendingChange (submissionId: System.Guid) (ops: Op list) : Ev =
+    { id = EventId.zero
+      submissionId = submissionId
+      authority = Authority "Browser"
+      commandName = "Edit node"
+      body = EventBody.Change ops }
+
+[<Fact>]
+let ``creation echo keeps later edits`` () =
+    let createdId = NodeId.New()
+    let creationId = System.Guid.NewGuid()
+    let textId = System.Guid.NewGuid()
+    let creation = pendingChange creationId [ Op.NewNode(createdId, "born") ]
+    let textEdit =
+        pendingChange textId [ Op.SetText(createdId, "born", "later") ]
+    let graph =
+        Graph.create ()
+        |> fun start -> graphAfterOps start [ Op.NewNode(createdId, "born") ]
+        |> fun created -> graphAfterOps created [ Op.SetText(createdId, "born", "later") ]
+    let state =
+        { ClientSyncState.create graph EventId.zero (ClientHistory.clear ()) with
+            pending = [ creation; textEdit ] }
+    let made = state.graph.nodes.[createdId]
+    let echo = { creation with id = EventIdFixtures.storedId 1 }
+    let result =
+        requireSync
+            "echo"
+            { events = [ echo ]; nodes = []; childMap = Map.empty }
+            state
+    let header = result.graph.nodes.[createdId]
+    Assert.Equal(made, header)
+    Assert.Equal("later", header.text)
+    Assert.Equal(CssClass.empty, header.cssClasses)
+    Assert.Equal(Filename.Empty, header.name)
+    Assert.Equal<Ev list>([ creation; textEdit ], result.pending)
+
+[<Fact>]
+let ``creation undo in the Poll reconcile`` () =
+    let graph0 = Graph.create ()
+    let graphP, parentId = Graph.newNode "parent" graph0
+    let graphS, siblingId = Graph.newNode "sib" graphP
+    let graphO, otherId = Graph.newNode "other" graphS
+    let baseGraph =
+        match
+            Graph.replace
+                graph0.root
+                0
+                []
+                [ ChildNode.owner parentId ]
+                graphO
+        with
+        | Error msg -> failwith msg
+        | Ok rooted ->
+            match
+                Graph.replace
+                    parentId
+                    0
+                    []
+                    [ ChildNode.owner siblingId ]
+                    rooted
+            with
+            | Error msg -> failwith msg
+            | Ok parented -> parented
+    let createdId = NodeId.New()
+    let creation =
+        pendingChange
+            (System.Guid.NewGuid())
+            [ Op.NewNode(createdId, "born")
+              Op.Replace(parentId, [], [ ChildNode.owner createdId ]) ]
+    let optimistic =
+        graphAfterOps
+            baseGraph
+            [ Op.NewNode(createdId, "born")
+              Op.Replace(parentId, [], [ ChildNode.owner createdId ]) ]
+    let state =
+        { ClientSyncState.create
+            optimistic
+            EventId.zero
+            (ClientHistory.clear ()) with
+            pending = [ creation ] }
+    let made = state.graph.nodes.[createdId]
+    let serverEdit =
+        pendingChange
+            (System.Guid.NewGuid())
+            [ Op.Replace(
+                  parentId,
+                  [ ChildNode.owner siblingId ],
+                  [ ChildNode.owner otherId ]) ]
+        |> fun event -> { event with id = EventIdFixtures.storedId 1 }
+    let result =
+        requireSync
+            "poll"
+            { events = [ serverEdit ]; nodes = []; childMap = Map.empty }
+            state
+    let header = result.graph.nodes.[createdId]
+    Assert.Equal({ made with updateTime = header.updateTime }, header)
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner createdId; ChildNode.owner otherId ],
+        Graph.children result.graph parentId)

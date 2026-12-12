@@ -1,5 +1,5 @@
 # 23 — Confirmed-graph baseline
-**Status**: build
+**Status**: review
 One job: The Browser's existing event reconcile (undo pending edits, replay the Server events, reapply the remaining pending edits) gives the same correct Graph when a pending edit created a Node, so a replayed or reapplied Node creation keeps that Node's Header, text, and child list. Alan's rule of 2026-12-11 in [Client never fails on server data](plan/client-never-fails/project.md) is the reason: the event reconcile path stays, and it must be idempotent, or as nearly so as possible. Alan rescoped this ticket on 2026-12-11: for tickets 21–25 nothing should be new or become complicated, so this ticket adds no second stored Graph, keeps the existing reconcile and the catch-up snapshot, and fixes only the concrete idempotence defects in that path. The title stays as it is until Alan chooses a new one; the suggested title is "23 — Idempotent reconcile for Node creations".
 
 Type: bug-fixing
@@ -7,12 +7,12 @@ Blockers: [21 — Fill-only Want installs](plan/client-never-fails/issues/21-fil
 
 ## Design
 
-[ ] No second Graph is added. `VM.graph`, `ClientSyncState.graph`, `SyncInfo.catchUp`, and `CatchUpBaseline` stay as they are.
-[ ] The existing reconcile stays: undo pending edits to the baseline, replay the Server events, reapply the remaining pending edits.
-[ ] When the reconcile undoes pending edits, a pending `Op.NewNode` or `Op.NewSpecialNode` is undone too, so the Node it created leaves the Graph, as `Op.undo` already does for a local undo of a creation.
-[ ] Applying `Op.NewNode` or `Op.NewSpecialNode` for an id that the Graph already holds leaves that Node's Header and child list as they are.
-[ ] `Op.invertAll` and `Ev.inverseOps` stay as they are, because local undo and redo and the Server use them, and local undo of a creation keeps the detached Node on purpose.
-[ ] A pending edit that no longer applies stays in the pending queue and is left off the displayed Graph, as today. Reporting and dropping it is not part of this ticket.
+[x] No second Graph is added. `VM.graph`, `ClientSyncState.graph`, `SyncInfo.catchUp`, and `CatchUpBaseline` stay as they are.
+[x] The existing reconcile stays: undo pending edits to the baseline, replay the Server events, reapply the remaining pending edits.
+[x] When the reconcile undoes pending edits, a pending `Op.NewNode` or `Op.NewSpecialNode` is undone too, so the Node it created leaves the Graph, as `Op.undo` already does for a local undo of a creation.
+[x] Applying `Op.NewNode` or `Op.NewSpecialNode` for an id that the Graph already holds leaves that Node's Header and child list as they are.
+[x] `Op.invertAll` and `Ev.inverseOps` stay as they are, because local undo and redo and the Server use them, and local undo of a creation keeps the detached Node on purpose.
+[x] A pending edit that no longer applies stays in the pending queue and is left off the displayed Graph, as today. Reporting and dropping it is not part of this ticket.
 
 ## Inputs
 
@@ -58,28 +58,28 @@ Blockers: [21 — Fill-only Want installs](plan/client-never-fails/issues/21-fil
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Change the `Op.NewNode` and `Op.NewSpecialNode` applies in `src/Shared/History.fs` so that an id the Graph already holds leaves that Node as it is.
-3. [ ] Change `ResidentProjection.undoAllPending` in `src/Shared/ResidentProjection.fs` so that, after the inverse ops, it removes each Node that the undone pending ops created with `Op.NewNode` or `Op.NewSpecialNode`.
-4. [ ] Change `SyncLogic.undoPendingGraph` in `src/Shared/SyncLogic.fs` so that, after each pending Event's inverse ops, it removes each Node that Event created with `Op.NewNode` or `Op.NewSpecialNode`.
-5. [ ] Add the tests named in Outputs.
-6. [ ] Run the existing tests named in Outputs unchanged.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Change the `Op.NewNode` and `Op.NewSpecialNode` applies in `src/Shared/History.fs` so that an id the Graph already holds leaves that Node as it is.
+3. [x] Change `ResidentProjection.undoAllPending` in `src/Shared/ResidentProjection.fs` so that, after the inverse ops, it removes each Node that the undone pending ops created with `Op.NewNode` or `Op.NewSpecialNode`.
+4. [x] Change `SyncLogic.undoPendingGraph` in `src/Shared/SyncLogic.fs` so that, after each pending Event's inverse ops, it removes each Node that Event created with `Op.NewNode` or `Op.NewSpecialNode`.
+5. [x] Add the tests named in Outputs.
+6. [x] Run the existing tests named in Outputs unchanged.
 
 ## Outputs
 
-[ ] The three defect fixes in `src/Shared/History.fs`, `src/Shared/ResidentProjection.fs`, and `src/Shared/SyncLogic.fs`.
-[ ] Test — creation echo keeps later edits: a pending Node creation, followed by a pending text edit of the created Node, then a Server reply that carries the client's own creation Event, leaves the created Node with the later text, and leaves both edits in the pending queue.
-[ ] That test calls `SyncLogic.applySyncResponse` and reads the created Node's text, classes, and name on `ClientSyncState.graph`, and `ClientSyncState.pending`.
-[ ] Test — creation undo in the Poll reconcile: a pending Node creation attached under a parent, then a Server Event from another client that changes that parent's child list, leaves the displayed Graph equal to the Server Graph with the creation and its attachment reapplied, with the created Node's Header as the client made it.
-[ ] That test calls `SyncLogic.applySyncResponse` and reads the created Node's Header and its parent's child list on `ClientSyncState.graph`.
-[ ] Test — creation undo in the catch-up baseline: an acknowledgement that needs catch-up while a Node creation is pending notes a baseline that does not hold the created Node.
-[ ] That test calls `SyncLogic.reconcileExternalAck` and reads `catchUp.graph` on the returned `SyncInfo`.
-[ ] Existing tests that stay unchanged and keep passing: `applySyncResponse re-applies trailing pending after precondition undo` and `consumeCatchUpPoll rewinds to baseline and preserves History` and `applySyncResponse re-applies pending after Want rewind` in `tests/Shared.Tests/SyncLogicTests.fs`, and `externalChanges ACK notes catch-up without rejecting or changing graph` in `tests/Shared.Tests/AckReconcileTests.fs`. Also unchanged: `create inverse retains detached nodes and Redo reconnects their identities` in `tests/Shared.Tests/ClientHistoryTests.fs` and `Ev.inverseOps inverts EventBody ops and drops NewNode` in `tests/Shared.Tests/OpListApplyTests.fs`.
-[ ] `plan/client-never-fails/issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md`
+[x] The three defect fixes in `src/Shared/History.fs`, `src/Shared/ResidentProjection.fs`, and `src/Shared/SyncLogic.fs`.
+[x] Test — creation echo keeps later edits: a pending Node creation, followed by a pending text edit of the created Node, then a Server reply that carries the client's own creation Event, leaves the created Node with the later text, and leaves both edits in the pending queue.
+[x] That test calls `SyncLogic.applySyncResponse` and reads the created Node's text, classes, and name on `ClientSyncState.graph`, and `ClientSyncState.pending`.
+[x] Test — creation undo in the Poll reconcile: a pending Node creation attached under a parent, then a Server Event from another client that changes that parent's child list, leaves the displayed Graph equal to the Server Graph with the creation and its attachment reapplied, with the created Node's Header as the client made it.
+[x] That test calls `SyncLogic.applySyncResponse` and reads the created Node's Header and its parent's child list on `ClientSyncState.graph`.
+[x] Test — creation undo in the catch-up baseline: an acknowledgement that needs catch-up while a Node creation is pending notes a baseline that does not hold the created Node.
+[x] That test calls `SyncLogic.reconcileExternalAck` and reads `catchUp.graph` on the returned `SyncInfo`.
+[x] Existing tests that stay unchanged and keep passing: `applySyncResponse re-applies trailing pending after precondition undo` and `consumeCatchUpPoll rewinds to baseline and preserves History` and `applySyncResponse re-applies pending after Want rewind` in `tests/Shared.Tests/SyncLogicTests.fs`, and `externalChanges ACK notes catch-up without rejecting or changing graph` in `tests/Shared.Tests/AckReconcileTests.fs`. Also unchanged: `create inverse retains detached nodes and Redo reconnects their identities` in `tests/Shared.Tests/ClientHistoryTests.fs` and `Ev.inverseOps inverts EventBody ops and drops NewNode` in `tests/Shared.Tests/OpListApplyTests.fs`.
+[x] `plan/client-never-fails/issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md`
 
 ## Stop when
 
-[ ] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the edit needs more than 10 source files, and report the count.
 [ ] Stop when the design needs a wire change.
 [ ] Stop when a Want answer would alter a held Node.
@@ -89,7 +89,7 @@ Blockers: [21 — Fill-only Want installs](plan/client-never-fails/issues/21-fil
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names in Outputs, new and existing. The builder runs targeted tests only.
-[ ] All executed tests pass.
-[ ] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names in Outputs, new and existing. The builder runs targeted tests only.
+[x] All executed tests pass.
+[x] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

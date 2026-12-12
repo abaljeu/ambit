@@ -118,13 +118,25 @@ module ResidentProjection =
         (sync: SyncPending)
         (state: GraphAtEvent)
         : ApplyResult =
-        let inverses = pendingOps sync |> Op.invertAll
-        if inverses.IsEmpty then
-            ApplyResult.Unchanged state
+        let ops = pendingOps sync
+        let inverses = Op.invertAll ops
+        let afterInverse =
+            if List.isEmpty inverses then
+                ApplyResult.Unchanged state
+            else
+                match applyOps inverses state with
+                | ApplyResult.Invalid _ -> ApplyResult.Unchanged state
+                | other -> other
+        let kept =
+            match afterInverse with
+            | ApplyResult.Changed next
+            | ApplyResult.Unchanged next -> next
+            | ApplyResult.Invalid _ -> state
+        let graph = Op.withoutCreatedNodes ops kept.graph
+        if System.Object.ReferenceEquals(graph, kept.graph) then
+            afterInverse
         else
-            match applyOps inverses state with
-            | ApplyResult.Invalid _ -> ApplyResult.Unchanged state
-            | other -> other
+            ApplyResult.Changed { kept with graph = graph }
 
     let private stateAfterUndo (result: ApplyResult) (fallback: GraphAtEvent) =
         match result with
