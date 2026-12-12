@@ -1,5 +1,5 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: Doc
+**Status**: try
 One job: A person Deletes a File, and that Delete succeeds when TRASH already has a File of the same name: the previously trashed File is permanently deleted, and the incoming File keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
