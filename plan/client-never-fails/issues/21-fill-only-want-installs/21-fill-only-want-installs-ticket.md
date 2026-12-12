@@ -1,5 +1,5 @@
 # 21 — Fill-only Want installs
-**Status**: refactor
+**Status**: doc
 One job: The outliner who edits with Enter and Backspace keeps the cursor on the row being edited when a Want answer arrives, and the Browser stops asking the Server for Nodes it already holds. Alan's rule of 2026-12-11 in [Client never fails on server data](plan/client-never-fails/project.md) is the reason: once the Browser holds a Node, only an Event alters it locally, and a Poll or Want answer only fills Absent Nodes.
 
 Type: bug-fixing

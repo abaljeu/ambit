@@ -305,7 +305,7 @@ let ``compose leaves a held Parsed leaf off the Want list`` () =
     Assert.Equal<NodeId list>([], unparsedWant)
 
 [<Fact>]
-let ``installWantAnswer refuses a dangling edge on a held child list`` () =
+let ``installWantAnswer returns Ok and keeps the held child list`` () =
     let graph, _, _, childIds = zoomWithChildren [ "a" ]
     let missing = NodeId.New()
     let parentId = childIds.[0]

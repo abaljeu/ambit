@@ -2,7 +2,7 @@
 
 Stage: slicing
 Summary: The Browser takes in every Event and answer that the Server sends, and never asks the user to reload because of server data.
-Updated: 2026-12-11
+Updated: 2026-12-12
 Started: 2026-10-29
 
 ## Notes
@@ -22,7 +22,7 @@ Started: 2026-10-29
 ## Tickets
 
 - [20 — Apply own persist notices during a Poll](issues/20-apply-own-persist-notices-during-a-poll/20-apply-own-persist-notices-during-a-poll-ticket.md) — Status `coded`.
-- [21 — Fill-only Want installs](issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) — Status `refactor`. Blockers: none. Addresses incident A, the cursor jump.
+- [21 — Fill-only Want installs](issues/21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) — Status `doc`. Blockers: none. Addresses incident A, the cursor jump.
 - [22 — Full child-list check in GraphMutate.replace](issues/22-full-child-list-check/22-full-child-list-check-ticket.md) — Status empty. Blockers: none. Needs a short scope pass.
 - [23 — Confirmed-graph baseline](issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md) — Status empty. Blocked by 21 — Fill-only Want installs.
 - [24 — Absent Nodes always fill](issues/24-absent-nodes-always-fill/24-absent-nodes-always-fill-ticket.md) — Status empty. Blocked by 21 — Fill-only Want installs. Needs a short scope pass to confirm incident B.

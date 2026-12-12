@@ -323,25 +323,6 @@ let private changeEvent (commandName: string) (ops: Op list) : Ev =
       commandName = commandName
       body = EventBody.Change ops }
 
-let private helloSibZoom () =
-    let g0 = Graph.create ()
-    let g1, zoomIds = ModelBuilder.createNodes [ "zoom" ] g0
-    let zoomId = zoomIds.[0]
-    let g2, childIds = ModelBuilder.createNodes [ "hello"; "sib" ] g1
-    let helloId, sibId = childIds.[0], childIds.[1]
-    let g3 =
-        Graph.replace g2.root 0 [] [ ChildNode.owner zoomId ] g2
-        |> requireOk "enter-root"
-    let graph =
-        Graph.replace
-            zoomId
-            0
-            []
-            [ ChildNode.owner helloId; ChildNode.owner sibId ]
-            g3
-        |> requireOk "enter-zoom"
-    graph, zoomId, helloId, sibId
-
 let private applyOpsOrFail (ops: Op list) (graph: Graph) =
     match ChangeValidation.applyOps ops { graph = graph; eventId = EventId.zero } with
     | ApplyResult.Changed state -> state.graph
@@ -350,13 +331,10 @@ let private applyOpsOrFail (ops: Op list) (graph: Graph) =
 
 [<Fact>]
 let ``PollDone keeps the Enter row selected when a Want answer is stale`` () =
-    let graph, zoomId, helloId, sibId = helloSibZoom ()
+    let graph, _, zoomId, helloId, sibId = SplitOriginFixtures.zoomHelloSib ()
     let suffixId = NodeId.New()
-    let before = Graph.children graph zoomId
     let enterOps =
-        [ Op.NewNode(suffixId, "lo")
-          ChildListWire.insertAt zoomId before 1 [ ChildNode.owner suffixId ]
-          Op.SetText(helloId, "hello", "hel") ]
+        SplitOriginFixtures.middleSplitOps helloId sibId zoomId graph suffixId
     let secondOps = [ Op.SetText(suffixId, "lo", "lo!") ]
     let edited =
         graph
