@@ -1,5 +1,5 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: Build
+**Status**: Review
 One job: A person Deletes a File, and that Delete succeeds when TRASH already has a File of the same name: the previously trashed File is permanently deleted, and the incoming File keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
@@ -41,18 +41,21 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Change the MoveToTrash plan in `ViewModelDeleteOps` for a File whose lowercase name `ownedNameTaken` reports as taken under `Graph.trashId`. Plan `hardDeleteSubtreePlan` for that Owned TRASH File, and run that TRASH removal before the TRASH append. The incoming File keeps its name. The TRASH append's old span is the child list after that removal. When several MoveToTrash Files in one plan share that taken name, the first File keeps the name and plans that hard-delete. Each later File takes its name from `buildTrashRenameOps`. A MoveToTrash node outside this File case still uses `buildTrashRenameOps`.
-3. [ ] Change `DocumentPersistChange` so a File the pre Graph owned under TRASH, and that the post `ownerParentByChild` omits, loses its disk file as part of placing the incoming File at that path. Ownership is the signal. `NodeDesktopPath.expandedPathForNodeId` still returns that TRASH path after the child removal. `validatePathMoves` accepts that destination. `executePathMove` puts the incoming File at that path. A File the post Graph still owns keeps its disk file.
-4. [ ] Add the tests named in Outputs.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Change the MoveToTrash plan in `ViewModelDeleteOps` for a File whose lowercase name `ownedNameTaken` reports as taken under `Graph.trashId`. Plan `hardDeleteSubtreePlan` for that Owned TRASH File, and run that TRASH removal before the TRASH append. The incoming File keeps its name. The TRASH append's old span is the child list after that removal. When several MoveToTrash Files in one plan share that taken name, the first File keeps the name and plans that hard-delete. Each later File takes its name from `buildTrashRenameOps`. A MoveToTrash node outside this File case still uses `buildTrashRenameOps`.
+3. [x] Change `DocumentPersistChange` so a File the pre Graph owned under TRASH, and that the post `ownerParentByChild` omits, loses its disk file as part of placing the incoming File at that path. Ownership is the signal. `NodeDesktopPath.expandedPathForNodeId` still returns that TRASH path after the child removal. `validatePathMoves` accepts that destination. `executePathMove` puts the incoming File at that path. A File the post Graph still owns keeps its disk file.
+4. [x] Add the tests named in Outputs.
 
 ## Outputs
 
-[ ] `src/Shared/ViewModelDeleteOps.fs` — permanent delete of the previous TRASH File, incoming File name unchanged.
-[ ] `src/Server/DocumentPersistChange.fs` — that previous File's disk path holds the incoming File after a successful Delete.
-[ ] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of an Unparsed File succeeds when TRASH has that File name``. The apply result is Changed. The previous File is absent. The incoming File is Owned under TRASH and keeps its name.
-[ ] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of a File keeps its name when TRASH has that File name``. Same outcome for a Current File.
-[ ] `tests/Server.Tests/DocumentPersistChangeTests.fs` — ``Delete replaces the previous TRASH file on disk``. `validatePathMoves` accepts the move. After execute, the disk path has the incoming File and the previous File is absent from the Graph.
+[x] `src/Shared/ViewModelDeleteOps.fs` — permanent delete of the previous TRASH File, incoming File name unchanged.
+[x] `src/Server/DocumentPersistChange.fs` — that previous File's disk path holds the incoming File after a successful Delete.
+[x] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of an Unparsed File succeeds when TRASH has that File name``. The apply result is Changed. The previous File is absent. The incoming File is Owned under TRASH and keeps its name.
+[x] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of a File keeps its name when TRASH has that File name``. Same outcome for a Current File.
+[x] `tests/Server.Tests/DocumentPersistChangeTests.fs` — ``Delete replaces the previous TRASH file on disk``. `validatePathMoves` accepts the move. After execute, the disk path has the incoming File and the previous File is absent from the Graph.
+[x] ``Delete of an Unparsed File succeeds when TRASH has that File name`` calls `ViewModelDeleteOps.planDeleteOps` with `ViewModelDeleteOps.classifyDeleteForSelection` and applies through `SpecialNodeTestHelpers.applyChange`. It asserts `ApplyResult.Changed`, the previous File is omitted from `ownerParentByChild` and from TRASH Children, and the incoming File stays Unparsed and Owned under `Graph.trashId` with the same name.
+[x] ``Delete of a File keeps its name when TRASH has that File name`` uses that same seam for a Current File and asserts the incoming File keeps its name under `Graph.trashId`.
+[x] ``Delete replaces the previous TRASH file on disk`` builds the graphs through `ViewModelDeleteOps.planDeleteChildSpan` and `SpecialNodeTestHelpers.applyChange`, then calls `DocumentPersistChange.validatePathMoves` and `DocumentPersistChange.persistGraphChange`. It asserts `Ok ()`, the TRASH path contains the incoming body, and the previous File is omitted from `ownerParentByChild` and from TRASH Children.
 
 ## Stop when
 
@@ -66,12 +69,12 @@ Blockers: none
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Shared.Tests`: ``Delete of an Unparsed File succeeds when TRASH has that File name``
   - `tests/Shared.Tests`: ``Delete of a File keeps its name when TRASH has that File name``
   - `tests/Server.Tests`: ``Delete replaces the previous TRASH file on disk``
   - `tests/Shared.Tests`: ``planDeleteOps second Directory with same name as one already in TRASH applies``
-[ ] All executed tests pass.
-[ ] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.
