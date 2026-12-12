@@ -1,0 +1,75 @@
+# 03 — Delete succeeds when trash has a same-named file
+**Status**: Investigate
+One job: A person Deletes a File, and that Delete succeeds when TRASH already has a File of the same name: the previously trashed File is permanently deleted, and the incoming File keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
+
+Type: bug-fixing
+Blockers: none
+
+## Inputs
+
+### Working
+
+[x] `deleteChildSpan` in `src/Client/UpdateOps.fs` (lines 455–477) is the Delete command. It calls `ViewModelDeleteOps.classifyDeleteForChildSpan`, then `ViewModelDeleteOps.planDeleteChildSpan`, then `applyAndPost`.
+[x] `classifyDeleteAtIndices` in `src/Shared/ViewModelDeleteOps.fs` (lines 310–311) sets `DeleteAction.MoveToTrash` when the selected child is the Owned appearance, the owner is outside TRASH, and there is no other occurrence. `classifyDeleteForSelection` (lines 82–84) has the same arm. `planDeleteOps` uses that classifier.
+[x] `buildTrashOp` in `src/Shared/ViewModelDeleteOps.fs` (lines 191–206) appends `ChildNode.owner` under `Graph.trashId` through `ChildListWire.append`. `planFromClassified` (lines 349–364) orders the ops as promote, then remove, then trash renames, then the TRASH append, then hard-delete. `planDeleteChildSpan` calls `planFromClassified`.
+[x] `buildTrashRenameOps` in `src/Shared/ViewModelDeleteOps.fs` (lines 159–188) calls `GraphQuery.unusedOwnedName` for `Graph.trashId`. When the returned name differs from the node name, the plan emits `Op.SetName` on the incoming node.
+[x] `GraphQuery.unusedOwnedName` in `src/Shared/GraphQuery.fs` (lines 196–221) has type `Graph -> NodeId -> string -> Set<string> -> string`. It skips a lowercase name that `ownedNameTaken` or a direct Owned sibling already has. `ownedNameTaken` (lines 168–179) has type `Graph -> NodeId -> NodeId option -> string -> bool`.
+[x] `Op.applyAllowing` in `src/Shared/History.fs` (lines 405–409) returns Invalid with `operation cannot modify an unparsed document; parse it first` (lines 210–211) when `isBlockedByInaccessibleDocument` is true. For `Op.SetName` that predicate (lines 304–308) is true when the node belongs to an Unparsed or PullingFile document. `DocumentPartition.isDocumentRootNode` is true for a File, so the File is its own document root.
+[x] `GraphMutate.replace` in `src/Shared/GraphMutate.fs` (lines 372–382) returns Error `name conflict: '<name>'` when an introduced Owned child repeats a sibling name or an artifact-directory name. The checks are `GraphQuery.siblingOwnedNameConflict` and `GraphQuery.artifactNameConflict`. `ChangeValidation.validateOwnershipForOps` in `src/Shared/ChangeValidation.fs` (lines 253–266) returns `invalid ownership semantics: duplicate name '<name>' in artifact directory` for that artifact clash.
+[x] `DocumentPathMove.planPathMovesBetweenGraphs` in `src/Shared/DocumentPathMove.fs` (lines 59–70) emits a move only when the node has a path in the pre Graph and a different path in the post Graph. A node the post Graph drops emits no disk delete.
+[x] `DocumentPersistChange.validateDestinationAvailable` in `src/Server/DocumentPersistChange.fs` (lines 95–104) returns Error `disk path already exists: {newFullPath}` when the destination path exists and differs from the source. `validatePathMoves` (lines 112–128) calls it. `FileAgent.validatePostChange` in `src/Server/Core/FileAgent.fs` (lines 93–105) calls `validatePathMoves` for a persisted change. `DbAgentPost.validatePostChange` in `src/Server/Core/DbAgentPost.fs` (lines 97–107) calls it when `liveSaveDataDir` is `Some`.
+[x] `hardDeleteSubtreePlan` in `src/Shared/ViewModelDeleteOps.fs` (lines 97–131) is the permanent-delete plan. `DeleteAction.HardDeleteSubtreeInTrash` is the action when the Owned appearance is already under TRASH and has no other occurrence (`classifyDeleteAtIndices`, lines 306–307).
+[x] ``planDeleteOps second Directory with same name as one already in TRASH applies`` in `tests/Shared.Tests/DeleteOpsTests.fs` (lines 510–558) moves a second Directory named `docs` to TRASH. The first Directory stays, with name `docs`. The incoming Directory is renamed to `docs1`. The apply result is Changed.
+[x] `readAllDocuments` in `src/Server/DocumentPersistChange.fs` (lines 412–414) stores a discovered File body as an Unparsed stub until Parse. `Op.NewSpecialNode` apply in `src/Shared/History.fs` (line 367) stores `documentState = Current`.
+
+### Reference
+
+[x] [Bug-fix sequence](plan/context/bug-fix-sequence.md) is this ticket's sequence. Investigate is the first step.
+[x] [Size limit](plan/context/size-limit.md) caps the build at 8 source files and 4 tests. This ticket names 2 source files and 3 tests.
+[x] [Glossary](GLOSSARY.md) gives TRASH, File, Owned, and Children.
+[x] Alan's supposition: the previously trashed File of that name is permanently deleted, and the incoming File keeps its name.
+
+## Do not load
+
+[x] Closed: Directory rename. ``planDeleteOps second Directory with same name as one already in TRASH applies`` stays on `docs` and `docs1`.
+[x] Closed: [01 — Delete of any Ref succeeds](plan/delete-ref/issues/01-delete-any-ref-succeeds.md) and [02 — Delete of an Owned Node that has a self-Ref hangs](plan/delete-ref/issues/02-delete-owned-self-ref-hangs.md).
+[x] Closed: [08 — Amend a change conflict before the graph is stored](plan/node-move-disk/issues/08-amend-a-change-conflict-before-the-graph-is-stored/08-amend-a-change-conflict-before-the-graph-is-stored-ticket.md). That ticket renames the incoming node and leaves the file already at the destination.
+[x] Closed: the Unparsed-document gate in `Op.applyAllowing`. This plan emits no `Op.SetName` on the incoming File when a TRASH File already has that name.
+[x] Closed: two Files of one name in the same Delete span. The reserved rename in `buildTrashRenameOps` stays for that second File.
+
+## Process
+
+1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [ ] Change the MoveToTrash plan in `ViewModelDeleteOps` for a File whose lowercase name `ownedNameTaken` reports as taken under `Graph.trashId`. Plan `hardDeleteSubtreePlan` for that Owned TRASH File. The incoming File keeps its name. The TRASH append's old span is the child list after that removal. A MoveToTrash node outside this File case still uses `buildTrashRenameOps`.
+3. [ ] Change `DocumentPersistChange` so a File that this Change drops, and that the pre Graph owned under TRASH, loses its disk file as part of placing the incoming File at that path. `validatePathMoves` accepts that destination. `executePathMove` puts the incoming File at that path. A File the post Graph still has keeps its disk file.
+4. [ ] Add the tests named in Outputs.
+
+## Outputs
+
+[ ] `src/Shared/ViewModelDeleteOps.fs` — permanent delete of the previous TRASH File, incoming File name unchanged.
+[ ] `src/Server/DocumentPersistChange.fs` — that previous File's disk path holds the incoming File after a successful Delete.
+[ ] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of an Unparsed File succeeds when TRASH has that File name``. The apply result is Changed. The previous File is absent. The incoming File is Owned under TRASH and keeps its name.
+[ ] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of a File keeps its name when TRASH has that File name``. Same outcome for a Current File.
+[ ] `tests/Server.Tests/DocumentPersistChangeTests.fs` — ``Delete replaces the previous TRASH file on disk``. `validatePathMoves` accepts the move. After execute, the disk path has the incoming File and the previous File is absent from the Graph.
+
+## Stop when
+
+[ ] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[ ] Stop when the fix needs a file outside Inputs.
+[ ] Stop when the Directory test would expect a name other than `docs` and `docs1`.
+[ ] Stop when the previous TRASH occupant is not a File.
+[ ] Stop when hard-delete emits a Replace whose parent is an Unparsed document.
+[ ] Stop when a successful Delete would remove a disk file that the post Graph still has.
+[ ] Stop when the incoming File's name changes.
+
+## Check
+
+[ ] Run `scripts/agent-test.sh` with no arguments.
+[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+  - `tests/Shared.Tests`: ``Delete of an Unparsed File succeeds when TRASH has that File name``
+  - `tests/Shared.Tests`: ``Delete of a File keeps its name when TRASH has that File name``
+  - `tests/Server.Tests`: ``Delete replaces the previous TRASH file on disk``
+  - `tests/Shared.Tests`: ``planDeleteOps second Directory with same name as one already in TRASH applies``
+[ ] All executed tests pass.
+[ ] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[ ] A reader who reads only the One job line can say what the ticket builds.
