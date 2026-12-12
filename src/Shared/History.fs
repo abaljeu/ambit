@@ -400,6 +400,23 @@ module Op =
     let internal guardsUnparsedDocument (commandName: string) =
         commandName <> "Parse"
 
+    /// Undo and Redo stay open in an Unparsed or PullingFile document.
+    /// Other bodies keep baseGate.
+    let internal guardsUnparsedForBody
+        (baseGate: bool)
+        (body: EventBody)
+        : bool =
+        match body with
+        | EventBody.Undo _
+        | EventBody.Redo _ -> false
+        | _ -> baseGate
+
+    /// Command-name gate, with Undo and Redo left open.
+    let internal guardsUnparsedForEvent (event: Ev) : bool =
+        guardsUnparsedForBody
+            (guardsUnparsedDocument event.commandName)
+            event.body
+
     /// Graph-only post passes guardUnparsed false. Outline ops may edit an
     /// Unparsed document. Every other apply keeps the strict gate.
     let private blockedForApply guardUnparsed op graph =
@@ -546,11 +563,9 @@ module Op =
                                 { state.graph with
                                     nodes = Map.add nodeId restored state.graph.nodes } }
 
+    /// Restore the prior value in any document state.
     let undo (op: Op) (state: GraphAtEvent) : ApplyResult =
-        if isBlockedByInaccessibleDocument op state.graph then
-            ApplyResult.Invalid(state, unparsedDocumentError)
-        else
-            undoAllowed op state
+        undoAllowed op state
 
 [<RequireQualifiedAccess>]
 module Ev =
@@ -647,7 +662,7 @@ module Ev =
             | None -> ApplyResult.Unchanged state
             | Some opList ->
                 Op.applyAllAllowing
-                    (Op.guardsUnparsedDocument event.commandName)
+                    (Op.guardsUnparsedForEvent event)
                     (Op.persistMarkVersion event.commandName event.id)
                     opList
                     state

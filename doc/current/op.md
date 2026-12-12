@@ -37,7 +37,9 @@ A single Graph modification, to a Node Header or to its Children.
 [ ] The Unpersisted mark is `Notice.NodeUnpersisted` of `nodeId: NodeId`. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 12 NodeUnpersisted.
 [x] A content Op on a member of an Unparsed document is refused. SetUpdateTime and NewSpecialNode stay allowed. Replace exceptions: `isBlockedByInaccessibleDocument`.
 [x] `Op.unparsedBlockMessage` names an inaccessible Directory Node or Workspace Node. Inaccessible is Unparsed or PullingFile. Directory Node `docs` uses `the owning directory docs is unparsed; parse it first`. A Workspace Node uses that sentence with `workspace` and that node's name. A Replace uses that parent when the parent yields this sentence. The next choice is the first such root among the containing document roots. A blocked File Node uses `operation cannot modify an unparsed document; parse it first`.
-[x] `Op.undo` of a blocked Op uses `operation cannot modify an unparsed document; parse it first`.
+[x] `Op.undo` calls `undoAllowed` for Unparsed and for PullingFile.
+[x] An Undo body and a Redo body pass `guardUnparsed` false. `Op.guardsUnparsedForBody`.
+[x] Undo of each `Op` kind leaves `parseState`, `pullingFile`, and the document-state enum of every remaining Node unchanged.
 [o] invert swaps old and new on SetText, SetClasses, Replace, SetName, SetDocumentState, and SetUpdateTime.
 [ ] invert swaps old and new on SetText, SetClasses, Replace, SetName, and SetUpdateTime. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 12 NodeUnpersisted.
 [x] invertAll reverses the list and drops NewNode and NewSpecialNode.

@@ -181,7 +181,7 @@ module SyncLogic =
                 let ops = Ev.ops event |> Option.defaultValue []
                 let mark =
                     Op.persistMarkVersion event.commandName event.id
-                let guard = Op.guardsUnparsedDocument event.commandName
+                let guard = Op.guardsUnparsedForEvent event
                 match
                     ResidentProjection.applyOpsForSyncAllowing
                         guard
@@ -224,7 +224,9 @@ module SyncLogic =
             (fun graph event ->
                 let inverseOps = Ev.inverseOps event |> Option.defaultValue []
                 match
-                    ResidentProjection.applyOps
+                    ResidentProjection.applyOpsAllowing
+                        false
+                        (Some EventId.zero)
                         inverseOps
                         (asProjectionState { state with graph = graph })
                 with
@@ -362,7 +364,7 @@ module SyncLogic =
                 Op.persistMarkVersion inverse.commandName inverse.id
             match
                 ResidentProjection.applyOpsAllowing
-                    true
+                    false
                     version
                     ops
                     (asProjectionState state)
