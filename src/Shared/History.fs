@@ -224,6 +224,14 @@ module Op =
         | Ok graph -> ApplyResult.Changed { state with graph = graph }
         | Error msg -> ApplyResult.Invalid(state, msg)
 
+    let private ownedChildIds (graph: Graph) (parentId: NodeId) children =
+        children
+        |> List.choose (fun child ->
+            if Node.childOwnership graph parentId child = Ownership.Owner then
+                Some child.id
+            else
+                None)
+
     /// Node ids whose ownership facts this op can flip (Owner edges added/removed,
     /// or a newly introduced node). Replace parent is excluded: being the edit site
     /// does not change the parent's own owner-occurrence / chain; placement and
@@ -238,12 +246,7 @@ module Op =
         | Op.SetName(nodeId, _, _)
         | Op.SetUpdateTime(nodeId, _, _) -> [ nodeId ]
         | Op.Replace(parentId, oldChildren, newChildren) ->
-            (oldChildren @ newChildren)
-            |> List.choose (fun child ->
-                if Node.childOwnership graph parentId child = Ownership.Owner then
-                    Some child.id
-                else
-                    None)
+            ownedChildIds graph parentId (oldChildren @ newChildren)
 
     let private isCurrentDocumentRoot (graph: Graph) (nodeId: NodeId) : bool =
         match Map.tryFind nodeId graph.nodes with
@@ -422,18 +425,13 @@ module Op =
             | _ -> None
         | _ -> None
 
-    let private blockedDocumentRootIds (graph: Graph) (op: Op) =
+    /// Every containing document root for the op sites. Distinct from
+    /// DocumentPartition.containingDocumentRootIds, which takes one Node id.
+    let private containingDocumentRootIdsForOp (graph: Graph) (op: Op) =
         let siteIds =
             match op with
             | Op.Replace(parentId, oldChildren, newChildren) ->
-                let ownedIds =
-                    oldChildren @ newChildren
-                    |> List.choose (fun child ->
-                        if Node.childOwnership graph parentId child = Ownership.Owner then
-                            Some child.id
-                        else
-                            None)
-                parentId :: ownedIds
+                parentId :: ownedChildIds graph parentId (oldChildren @ newChildren)
             | _ -> involvedNodeIds graph op
         siteIds
         |> List.collect (DocumentPartition.containingDocumentRootIds graph)
@@ -448,7 +446,7 @@ module Op =
         match preferred with
         | Some message -> message
         | None ->
-            blockedDocumentRootIds graph op
+            containingDocumentRootIdsForOp graph op
             |> List.tryPick (owningDocumentMessage graph)
             |> Option.defaultValue unparsedDocumentError
 

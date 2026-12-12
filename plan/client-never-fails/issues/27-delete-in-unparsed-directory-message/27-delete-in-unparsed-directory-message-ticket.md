@@ -1,5 +1,5 @@
 # 27 — Name the unparsed owning Directory Node when a delete is refused
-**Status**: refactor
+**Status**: doc
 One job: When a user tries to delete a File Node whose owning Directory Node is unparsed, and the delete is refused, the error message names that unparsed owning Directory Node as the reason.
 
 Type: bug-fixing
