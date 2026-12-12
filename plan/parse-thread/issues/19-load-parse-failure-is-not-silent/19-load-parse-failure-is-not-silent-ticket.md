@@ -41,6 +41,7 @@ Blockers: none
 [ ] **Absent directory** — `discoverImmediateMembers` in `src/Server/DocumentPersistPath.fs` returns `Ok []` when the directory is absent.
 [ ] **Poll command result** — `persistFailedMessage` returns None for `Notice.ParseFailed`. `pollDone` in `src/Client/Update.fs` leaves `lastCmdResult` unchanged when that reader returns None.
 [ ] **Load payload apply** — `loadDone` in `src/Client/Update.fs` calls `applyLoadPayload`. `attachPersistFailure` runs from `pollDone`.
+[ ] **Second table parse** — A second parse of the three-line pipe table posts `Notice.NodeParsing`, then `Notice.ParseFailed` with `invalid ownership semantics: expected exactly one owner occurrence`. The File Node stays Unparsed. `planParseFile` returns Ok. The graph post returns the Error.
 
 ### Reference
 

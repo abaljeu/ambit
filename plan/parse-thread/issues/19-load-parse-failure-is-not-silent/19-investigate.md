@@ -19,15 +19,19 @@ Ticket: [19 — Load parse failure is not silent](19-load-parse-failure-is-not-s
 
 ## Field report
 
-[ ] A plan result of Ok reaches `postOps`. Those ops replace children.
-[ ] [04 — Markdown parse handles tables](plan/document-formats/issues/04-markdown-parse-handles-tables/04-markdown-parse-handles-tables-ticket.md) records Ok for the traced table texts. Table parse stays on that ticket.
-[ ] A plan result of Error leaves the existing children. The `.png` probe left its child.
+[ ] The first parse of the three-line pipe table reaches Current.
+[ ] The second parse, after the File Node is set Unparsed, posts `Notice.NodeParsing`, then `Notice.ParseFailed`. The message is `invalid ownership semantics: expected exactly one owner occurrence`. The File Node stays Unparsed.
+[ ] That call returns Ok from `planParseFile`. The graph post returns the Error. `postParseOps` posts the Notice.
+[ ] The command result stays `Load: OK`. `persistFailedMessage` returns None for that Notice.
+[ ] [04 — Markdown parse handles tables](plan/document-formats/issues/04-markdown-parse-handles-tables/04-markdown-parse-handles-tables-ticket.md) owns the ownership reject. This ticket shows the posted Notice to the user.
+[ ] A plan result of Error is a second silence. The `.png` probe left its child and posted no Notice.
 
 ## Smallest fix
 
 [ ] `ParseThreadDeps` stays unchanged. `markUnparsed` is absent from `InnerDeps`. A type change on that field edits every test record that builds `ParseThreadDeps`.
 [ ] `start` and `startPacedParse` take an optional failure reporter. The default reporter returns unit.
 [ ] `bootCore` passes a reporter that posts `Notice.ParseFailed` with the error text.
+[ ] The field table posts `Notice.ParseFailed` today. The client reader is the step that shows that message.
 [ ] The `Error` arm of `parseFile` calls that reporter and returns unit. The File Node stays Unparsed.
 [ ] The `Error` arm of `parseDirectory` calls the same reporter and returns unit. The Directory Node or Workspace Node stays Unparsed.
 [ ] Add a reader beside `persistFailedMessage`. The reader returns the `Notice.ParseFailed` message. `persistFailedMessage` stays the `Notice.PersistFailed` reader.
@@ -44,6 +48,7 @@ The probe tests ran and were removed. Source files stayed unchanged.
 [ ] An unreadable directory returns Error `Access to the path '<directory>' is denied.` After the parse thread: parse state Unparsed, `NodeParsing` absent, `ParseFailed` absent, `NodeParsed` absent.
 [ ] `persistFailedMessage` on `Notice.ParseFailed` returns None. `PollDone` leaves the display `Load: OK`.
 [ ] ``A file parse whose Change fails posts NodeParsing, then ParseFailed, and no NodeParsed`` passed. A graph-post Error already posts `Notice.ParseFailed`.
+[ ] Second parse of the three-line pipe table: first state Current. Second state Unparsed. Notices: `NodeParsing`, then `ParseFailed` with `invalid ownership semantics: expected exactly one owner occurrence`.
 
 ## Check
 
