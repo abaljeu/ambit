@@ -8,4 +8,4 @@ This folder is ticket 11 — Type while others change.
 
 ## Stage
 
-review
+refactor
