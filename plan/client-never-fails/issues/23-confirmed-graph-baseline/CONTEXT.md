@@ -8,4 +8,4 @@ This folder is ticket 23 — Confirmed-graph baseline.
 
 ## Stage
 
-refactor
+doc

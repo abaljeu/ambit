@@ -8,3 +8,7 @@ The server has a merge protocol so no edits get lost, although some conflicts wi
 [x] A poll or a sync update fills a header the browser does not hold.
 [x] A header the browser already holds keeps its text and its children through a poll or a sync update, including a header with no children.
 [x] A poll or a sync update during typing leaves the caret in place.
+[x] A failed undo of one unsent edit during catch-up stops sync.
+[x] The error names that edit.
+[x] The error tells you to reload the page.
+[x] The error says your unsaved changes will be lost.
