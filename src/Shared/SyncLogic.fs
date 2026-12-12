@@ -59,15 +59,36 @@ module SyncLogic =
         | EventBody.Notice _ -> true
         | _ -> false
 
-    /// Latest write error on this poll. Other events are left alone.
-    let persistFailedMessage (events: Ev list) : string option =
+    /// Latest accepted Notice message on this poll. A later match replaces an earlier one.
+    let private latestNoticeMessage
+        (messageOf: Notice -> string option)
+        (events: Ev list)
+        : string option =
         events
         |> List.fold (fun latest event ->
             match event.body with
-            | EventBody.Notice (Notice.PersistFailed (_, message)) ->
-                Some message
+            | EventBody.Notice notice ->
+                match messageOf notice with
+                | Some message -> Some message
+                | None -> latest
             | _ -> latest)
             None
+
+    /// Latest write error on this poll. Other events are left alone.
+    let persistFailedMessage (events: Ev list) : string option =
+        latestNoticeMessage
+            (function
+            | Notice.PersistFailed (_, message) -> Some message
+            | _ -> None)
+            events
+
+    /// Latest parse error on this poll. Other events are left alone.
+    let parseFailedMessage (events: Ev list) : string option =
+        latestNoticeMessage
+            (function
+            | Notice.ParseFailed (_, message) -> Some message
+            | _ -> None)
+            events
 
     /// Change, undo, and redo ops. A notice contributes none.
     let opsForDownload (event: Ev) : Op list =

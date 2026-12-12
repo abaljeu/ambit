@@ -1,6 +1,7 @@
 namespace Gambol.Server
 
 open System.Threading
+open System.Threading.Tasks
 open Gambol.Shared
 
 /// Dependencies for the long-lived Parse consumer thread (outside Core).
@@ -24,7 +25,8 @@ module ParseThread =
           push: NodeId -> unit
           getGraph: unit -> Async<Result<Graph, string>>
           postOps: NodeId -> Op list -> Async<Result<unit, string>>
-          finishParse: NodeId -> unit }
+          finishParse: NodeId -> unit
+          reportPlanFailure: NodeId -> string -> unit }
 
     let private reportPost (err: string) =
         eprintfn "ParseThread: content post failed: %s" err
@@ -88,7 +90,9 @@ module ParseThread =
                     fileId
                     None
             with
-            | Error _ -> return ()
+            | Error err ->
+                deps.reportPlanFailure fileId err
+                return ()
             | Ok ops ->
                 let! posted = deps.postOps fileId ops
                 return afterPost deps fileId [] posted
@@ -114,7 +118,9 @@ module ParseThread =
         =
         async {
             match reconcileDirectory deps graph directoryId with
-            | Error _ -> return ()
+            | Error err ->
+                deps.reportPlanFailure directoryId err
+                return ()
             | Ok planned ->
                 let! posted = deps.postOps directoryId planned.ops
                 return afterPost deps directoryId planned.push posted
@@ -135,19 +141,55 @@ module ParseThread =
                 | _ -> return ()
         }
 
-    let private loop (deps: InnerDeps) (pace: unit -> unit) =
+    /// A fault on an abandoned parse stays observed after stop wins the wait.
+    let private observeFault (work: Task) =
+        work.ContinueWith(
+            (fun (doneTask: Task) -> doneTask.Exception |> ignore),
+            TaskContinuationOptions.OnlyOnFaulted)
+        |> ignore
+
+    /// True when this node finished. False when parse stop won the wait.
+    /// A mailbox ask does not observe parse stop, so the wait has a second signal.
+    let private runUntilStop
+        (work: Async<unit>)
+        (stop: TaskCompletionSource<unit>)
+        : bool =
+        let finished = TaskCompletionSource<unit>()
+        Async.StartWithContinuations(
+            work,
+            (fun () -> finished.TrySetResult() |> ignore),
+            (fun ex -> finished.TrySetException ex |> ignore),
+            (fun _ -> finished.TrySetCanceled() |> ignore))
+        if Task.WaitAny(finished.Task, stop.Task) = 0 then
+            finished.Task.GetAwaiter().GetResult()
+            true
+        else
+            observeFault finished.Task
+            false
+
+    let private loop
+        (deps: InnerDeps)
+        (pace: unit -> unit)
+        (stop: TaskCompletionSource<unit>)
+        =
         let rec run () =
             match deps.consumer () with
             | None -> ()
+            | Some _ when stop.Task.IsCompleted -> ()
             | Some fileId ->
-                parseOne deps fileId |> Async.RunSynchronously
-                pace ()
-                run ()
+                if runUntilStop (parseOne deps fileId) stop then
+                    pace ()
+                    if not stop.Task.IsCompleted then
+                        run ()
         run ()
 
     /// Hosts the consumer. Reset joins this thread after the stack stops.
     let private startInner (deps: InnerDeps) (pace: unit -> unit) =
-        let thread = Thread(ThreadStart(fun () -> loop deps pace))
+        let stop = TaskCompletionSource<unit>()
+        ServerRunRegistry.registerParseUnblock (fun () ->
+            stop.TrySetResult() |> ignore)
+        let thread =
+            Thread(ThreadStart(fun () -> loop deps pace stop))
         thread.IsBackground <- true
         thread.Name <- "gambol-parse"
         thread.Start()
@@ -160,18 +202,39 @@ module ParseThread =
                     thread.Join())
         ServerRunRegistry.registerParseJoin join
 
+    // Optional arguments are members. The let forms pass the silent reporter.
+    type internal ParseThreadStart =
+        static member startPacedParse
+            (deps: ParseThreadDeps,
+             pace: unit -> unit,
+             ?reportPlanFailure: NodeId -> string -> unit)
+            : unit =
+            let report =
+                defaultArg reportPlanFailure (fun _ _ -> ())
+            startInner
+                { dataDir = deps.dataDir
+                  consumer = deps.consumer
+                  push = deps.push
+                  getGraph = deps.getGraph
+                  postOps = deps.postOps
+                  finishParse = deps.finishParse
+                  reportPlanFailure = report }
+                pace
+
+        static member start
+            (deps: ParseThreadDeps,
+             ?reportPlanFailure: NodeId -> string -> unit)
+            : unit =
+            ParseThreadStart.startPacedParse(
+                deps,
+                ignore,
+                ?reportPlanFailure = reportPlanFailure)
+
     let startPacedParse (deps: ParseThreadDeps) (pace: unit -> unit) =
-        startInner
-            { dataDir = deps.dataDir
-              consumer = deps.consumer
-              push = deps.push
-              getGraph = deps.getGraph
-              postOps = deps.postOps
-              finishParse = deps.finishParse }
-            pace
+        ParseThreadStart.startPacedParse(deps, pace)
 
     let start (deps: ParseThreadDeps) =
-        startPacedParse deps ignore
+        ParseThreadStart.start(deps)
 
     /// Posts NodeParsing for this node, then the graph Change.
     /// Notices go through postNotice, which boot hands in.
@@ -211,14 +274,17 @@ module ParseThread =
         let parseHandle =
             CoreDoor.create true core.host core.parseCaller
         let postNotice = CoreMailboxApi.postNotice core.host
-        startInner
+        ParseThreadStart.startPacedParse(
             { dataDir = coreBoot.DataDir
               consumer = consumer
               push = push
               getGraph = graphFromHost core.host
               postOps = postParseOps postNotice parseHandle
+              markUnparsed = ignore
               finishParse =
                 fun nodeId ->
-                    postNotice (Notice.NodeParsed nodeId) }
-            ServerRunRegistry.afterSlice
+                    postNotice (Notice.NodeParsed nodeId) },
+            ServerRunRegistry.afterSlice,
+            fun nodeId err ->
+                postNotice (Notice.ParseFailed(nodeId, err)))
         core

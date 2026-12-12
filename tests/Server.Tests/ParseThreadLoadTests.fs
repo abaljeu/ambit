@@ -1261,5 +1261,36 @@ let ``parse loop paces between two ids`` () =
         steps |> Seq.toList)
 
 [<Fact>]
+let ``parse stop joins a thread blocked in getGraph`` () =
+    let entered = new System.Threading.ManualResetEventSlim(false)
+    let release = TaskCompletionSource<unit>()
+    let pending = ref (Some(NodeId.New()))
+    let consumer () =
+        match pending.Value with
+        | Some id ->
+            pending.Value <- None
+            Some id
+        | None -> None
+    let getGraph () =
+        entered.Set()
+        async {
+            do! Async.AwaitTask release.Task
+            return Error "released"
+        }
+    ParseThread.start
+        { dataDir = ""
+          consumer = consumer
+          push = ignore
+          getGraph = getGraph
+          postOps = fun _ _ -> async.Return (Ok ())
+          markUnparsed = ignore
+          finishParse = ignore }
+    entered.Wait() |> ignore
+    try
+        failOnResetBound (ServerRunRegistry.drainBackground ())
+    finally
+        release.TrySetResult() |> ignore
+
+[<Fact>]
 let ``requeueOnUnparsed stays false`` () =
     Assert.False ParseThread.requeueOnUnparsed

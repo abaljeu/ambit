@@ -15,7 +15,9 @@
     <Compile Include="PlainTextDocument.fs" />
     <Compile Include="CStyleBrace.fs" />
     <Compile Include="CStyleDocument.fs" />
-    <Compile Include="MdDocument.fs" />
+    <Compile Include="MdOutline.fs" />
+    <Compile Include="MdWrite.fs" />
+    <Compile Include="MdRead.fs" />
     <Compile Include="DocumentBinary.fs" />
     <Compile Include="DocumentFormat.fs" />
     <Compile Include="DocumentColdParse.fs" />

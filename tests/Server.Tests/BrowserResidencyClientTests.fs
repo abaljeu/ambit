@@ -450,3 +450,24 @@ let ``failed undo during catch-up stops sync and names the edit`` () =
         Assert.Contains(commandName, alert)
         Assert.Contains("Reload the page", alert)
     | other -> failwith $"expected the undo error, got {other}"
+
+[<Fact>]
+let ``a poll ParseFailed sets the command result to that error`` () =
+    let nodeId, polling = pollingRootModel ()
+    let message = "cannot parse binary file"
+    let failed =
+        loggedNotice EventId.zero (Notice.ParseFailed(nodeId, message))
+    let response =
+        { events = [ failed ]
+          nodes = []
+          childMap = Map.empty }
+    let next, _ =
+        Update.update
+            (SysMsg (PollDone (None, response, None, Some EventId.zero)))
+            polling
+    Assert.Equal(
+        Some (CmdLastResult.Error (None, message)),
+        next.lastCmdResult)
+    Assert.Equal(
+        polling.graph.nodes.[nodeId].documentState,
+        next.graph.nodes.[nodeId].documentState)

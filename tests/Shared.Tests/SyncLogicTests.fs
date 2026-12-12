@@ -1409,6 +1409,34 @@ let ``PersistFailed leaves the graph`` () =
         Assert.Equal(Some "disk full", SyncLogic.persistFailedMessage [ failed ])
 
 [<Fact>]
+let ``ParseFailed leaves the graph`` () =
+    let st, nodeId = stateWithNode "before"
+    let before = st.graph.nodes.[nodeId]
+    let failed =
+        { id = EventIdFixtures.storedId 4
+          submissionId = System.Guid.NewGuid()
+          authority = Authority ""
+          commandName = ""
+          body =
+            EventBody.Notice(
+                Notice.ParseFailed(nodeId, "cannot parse binary file")) }
+    match SyncLogic.applyServerTail [ failed ] st with
+    | Error msg -> failwith msg
+    | Ok afterFail ->
+        let node = afterFail.graph.nodes.[nodeId]
+        Assert.Equal(before.updateTime, node.updateTime)
+        Assert.Equal(
+            before.documentState.parseState,
+            node.documentState.parseState)
+        Assert.Equal(
+            before.documentState.persistState,
+            node.documentState.persistState)
+        Assert.Equal(
+            Some "cannot parse binary file",
+            SyncLogic.parseFailedMessage [ failed ])
+        Assert.Equal(None, SyncLogic.persistFailedMessage [ failed ])
+
+[<Fact>]
 let ``writeGraph Error of a string leaves the graph and stores the event id`` () =
     let st, nodeId = stateWithNode "before"
     let beforeNode = st.graph.nodes.[nodeId]

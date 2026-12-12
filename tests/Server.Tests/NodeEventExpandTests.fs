@@ -134,7 +134,7 @@ let private startParseOn writable dataDir host =
     let push, consumer = ParseStack.create ()
     let parseHandle = CoreDoor.create writable host testCaller
     let postNotice = CoreMailboxApi.postNotice host
-    ParseThread.start
+    ParseThread.ParseThreadStart.start(
         { dataDir = dataDir
           consumer = consumer
           push = push
@@ -143,7 +143,9 @@ let private startParseOn writable dataDir host =
           markUnparsed = ignore
           finishParse =
             fun nodeId ->
-                postNotice (Notice.NodeParsed nodeId) }
+                postNotice (Notice.NodeParsed nodeId) },
+        fun nodeId err ->
+            postNotice (Notice.ParseFailed(nodeId, err)))
     push
 
 let private startParse dataDir host =
@@ -713,6 +715,32 @@ let ``A file parse whose Change fails posts NodeParsing, then ParseFailed, and n
         do! waitParseFailed host fileId
         assertParsingThenFailed host fileId readOnlyPostMessage
         Assert.Empty(Graph.children (stateOf host).graph fileId)
+    })
+
+[<Fact>]
+let ``A file plan error posts ParseFailed with the error text and leaves the File Unparsed`` () =
+    withHome (fun dataDir host _ wsId -> task {
+        let push = startParse dataDir host
+        let fileId = addFile host wsId "photo.png"
+        setState host fileId Current Unparsed
+        placeFile dataDir "photo.png" "not an image"
+        push fileId
+        let! posted =
+            waitUntil
+                (fun () ->
+                    hasCase host (function
+                        | Notice.ParseFailed (found, message) ->
+                            found = fileId
+                            && message = "cannot parse binary file"
+                        | _ -> false))
+                2000
+        Assert.True(posted)
+        Assert.Equal(Unparsed, documentState host fileId)
+        Assert.False(parsedMsg host fileId)
+        Assert.False(
+            hasCase host (function
+                | Notice.NodeParsing found -> found = fileId
+                | _ -> false))
     })
 
 [<Fact>]
