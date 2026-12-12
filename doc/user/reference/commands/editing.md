@@ -14,6 +14,13 @@ Keys: Enter. Selection Mode.
 
 What it does: Starts Edit Mode on the focused node's text, with the caret at the end.
 
+## Typing pause
+
+[x] While you edit a row, a one-second pause in typing saves the edit.
+[x] Edit Mode stays on.
+[x] The caret stays where you were typing.
+[x] Selecting another row during an edit keeps Edit Mode.
+
 ## Split at cursor
 
 Keys: Enter. Edit Mode.
