@@ -2,21 +2,30 @@
 
 Check: pass
 
-The reconcile is unchanged: undo pending edits, replay the Server events, reapply the remaining pending edits. No second Graph was added. `Op.invertAll` is unchanged.
+The reconcile order is unchanged: undo pending edits, replay the Server events, reapply the remaining pending edits. No second Graph was added. `Op.invertAll` is unchanged.
 
-A `Op.NewNode` or `Op.NewSpecialNode` for an id the Graph already holds leaves that Node in place. After the inverse ops, `ResidentProjection.undoAllPending` and `SyncLogic.undoPendingGraph` remove each Node that the undone pending ops created. A later reapply of that creation stamps a new `updateTime`. The other Header fields match the Header the client made.
+Alan, 2026-12-12, replaces the review's suggested patch:
+
+- Undo of a pending edit during catch-up returns the failure. `Op.withoutCreatedNodes` is removed. `ResidentProjection.undoAllPending` and `SyncLogic.undoPendingGraph` share `ResidentProjection.undoOnePendingEvent`.
+- A successful undo still removes a created Node with `Op.undo`, after the inverse ops. Inverse apply keeps `guardUnparsed` false, from [28 — Undo succeeds inside an unparsed document](../28-undo-succeeds-in-unparsed-document/28-undo-succeeds-in-unparsed-document-ticket.md).
+- A failed undo names the edit. `Update.applyFailure` calls `rejectPending`. The sync state becomes `ServerRejected`. `SyncRiskAlert.serverRejectedAlertText` tells the user to reload.
+- A reapplied creation keeps the `updateTime` that `Node.Create` stamps. ``creation undo in the Poll reconcile`` still compares `{ made with updateTime = header.updateTime }`.
+- The length of `Op.applyAllowed` stays for the refactor step.
+
+``creation undo in the Poll reconcile`` reads the parent's child list. The created id is in that list once.
 
 ## Files
 
 - `src/Shared/History.fs`
 - `src/Shared/ResidentProjection.fs`
 - `src/Shared/SyncLogic.fs`
+- `src/Client/Update.fs`
 - `tests/Shared.Tests/SyncLogicTests.fs`
-- `tests/Shared.Tests/AckReconcileTests.fs`
+- `tests/Server.Tests/BrowserResidencyClientTests.fs`
 
 ## Tests
 
-Passed 9, Failed 0, via `scripts/agent-test.sh --filter`.
+Passed, via `scripts/agent-test.sh --filter`.
 
 - ``creation echo keeps later edits``
 - ``creation undo in the Poll reconcile``
@@ -27,7 +36,13 @@ Passed 9, Failed 0, via `scripts/agent-test.sh --filter`.
 - ``externalChanges ACK notes catch-up without rejecting or changing graph``
 - ``create inverse retains detached nodes and Redo reconnects their identities``
 - ``Ev.inverseOps inverts EventBody ops and drops NewNode``
+- ``failed undo during catch-up stops sync and names the edit``
+- ``undo of SetText inside an Unparsed File restores the text``
+- ``applyLocalUndo inside an Unparsed File restores the text``
+- ``Op.undo of each Op kind on a Current graph leaves parse state``
+
+The same filter on `SyncLogicTests`, `AckReconcileTests`, `ResidentProjectionApplyTests`, and `HistoryTests` passed 159. `BrowserResidencyClientTests` passed 9.
 
 ## Ask
 
-Review is the next step. The reapplied creation's `updateTime` is a new stamp. Should that stamp stay new?
+Review is the next step.

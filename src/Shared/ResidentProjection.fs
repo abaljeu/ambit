@@ -106,43 +106,84 @@ module ResidentProjection =
         { pending = []
           submissionId = System.Guid.Empty }
 
-    let private pendingOps (sync: SyncPending) : Op list =
-        sync.pending
-        |> List.collect (fun ev ->
-            if ev.submissionId = sync.submissionId then
-                []
-            else
-                Ev.ops ev |> Option.defaultValue [])
+    /// Shown when catch-up cannot undo one pending edit. The client stops sync.
+    let pendingUndoFailure (commandName: string) (reason: string) =
+        $"Undo of pending edit '{commandName}' failed: {reason}"
+
+    let isPendingUndoFailure (detail: string) =
+        detail.StartsWith(
+            "Undo of pending edit '",
+            System.StringComparison.Ordinal)
+
+    let private failedUndo (event: Ev) (state: GraphAtEvent) (reason: string) =
+        ApplyResult.Invalid(state, pendingUndoFailure event.commandName reason)
+
+    /// Inverse ops stay open in an Unparsed document. A creation is not in
+    /// `Op.invertAll`, so `Op.undo` removes that Node after the inverses.
+    let private undoInverses (event: Ev) (state: GraphAtEvent) =
+        let inverses = Ev.inverseOps event |> Option.defaultValue []
+        if List.isEmpty inverses then
+            ApplyResult.Unchanged state
+        else
+            applyOpsAllowing false (Some EventId.zero) inverses state
+
+    let private undoOneCreation (state: GraphAtEvent) (op: Op) =
+        match op with
+        | Op.NewNode _
+        | Op.NewSpecialNode _ -> Op.undo op state
+        | _ -> ApplyResult.Unchanged state
+
+    let private undoCreations (ops: Op list) (state: GraphAtEvent) =
+        let step acc op =
+            match acc with
+            | ApplyResult.Invalid _ -> acc
+            | ApplyResult.Changed current
+            | ApplyResult.Unchanged current ->
+                match undoOneCreation current op with
+                | ApplyResult.Unchanged _ -> acc
+                | next -> next
+        List.fold step (ApplyResult.Unchanged state) ops
+
+    let private combineUndo (inverted: ApplyResult) (creations: ApplyResult) =
+        match inverted, creations with
+        | _, ApplyResult.Changed next -> ApplyResult.Changed next
+        | ApplyResult.Changed next, _ -> ApplyResult.Changed next
+        | _ -> creations
+
+    /// Undo one pending edit. An Invalid inverse is the result.
+    let internal undoOnePendingEvent (event: Ev) (state: GraphAtEvent) =
+        match undoInverses event state with
+        | ApplyResult.Invalid (_, reason) -> failedUndo event state reason
+        | inverted ->
+            let baseState =
+                match inverted with
+                | ApplyResult.Changed next
+                | ApplyResult.Unchanged next -> next
+                | ApplyResult.Invalid _ -> state
+            let ops = Ev.ops event |> Option.defaultValue []
+            match undoCreations ops baseState with
+            | ApplyResult.Invalid (_, reason) -> failedUndo event state reason
+            | creations -> combineUndo inverted creations
 
     let private undoAllPending
         (sync: SyncPending)
         (state: GraphAtEvent)
         : ApplyResult =
-        let ops = pendingOps sync
-        let inverses = Op.invertAll ops
-        let afterInverse =
-            if List.isEmpty inverses then
-                ApplyResult.Unchanged state
-            else
-                match applyOpsAllowing false (Some EventId.zero) inverses state with
-                | ApplyResult.Invalid _ -> ApplyResult.Unchanged state
-                | other -> other
-        let kept =
-            match afterInverse with
-            | ApplyResult.Changed next
-            | ApplyResult.Unchanged next -> next
-            | ApplyResult.Invalid _ -> state
-        let graph = Op.withoutCreatedNodes ops kept.graph
-        if System.Object.ReferenceEquals(graph, kept.graph) then
-            afterInverse
-        else
-            ApplyResult.Changed { kept with graph = graph }
-
-    let private stateAfterUndo (result: ApplyResult) (fallback: GraphAtEvent) =
-        match result with
-        | ApplyResult.Changed s
-        | ApplyResult.Unchanged s -> s
-        | ApplyResult.Invalid _ -> fallback
+        let events =
+            sync.pending
+            |> List.filter (fun ev -> ev.submissionId <> sync.submissionId)
+            |> List.rev
+        let step acc event =
+            match acc with
+            | ApplyResult.Invalid _ -> acc
+            | ApplyResult.Changed current
+            | ApplyResult.Unchanged current ->
+                match undoOnePendingEvent event current with
+                | ApplyResult.Invalid (_, reason) ->
+                    ApplyResult.Invalid(state, reason)
+                | ApplyResult.Unchanged _ -> acc
+                | ApplyResult.Changed next -> ApplyResult.Changed next
+        List.fold step (ApplyResult.Unchanged state) events
 
     /// Poll/sync apply: when the old-value precondition fails, undo every
     /// pending Graph op, then apply the Server payload.
@@ -157,13 +198,17 @@ module ResidentProjection =
         | ApplyResult.Invalid (s, msg) ->
             match casUserMessage msg with
             | Some userMsg ->
-                let undone = stateAfterUndo (undoAllPending sync s) s
-                match applyOpAllowing guardUnparsed changedVersion op undone with
-                | ApplyResult.Invalid (s', msg') ->
-                    match casUserMessage msg' with
-                    | Some still -> ApplyResult.Unchanged s', Some still
-                    | None -> ApplyResult.Invalid (s', msg'), None
-                | other -> other, Some userMsg
+                match undoAllPending sync s with
+                | ApplyResult.Invalid (_, undoMsg) ->
+                    ApplyResult.Invalid(s, undoMsg), None
+                | ApplyResult.Changed next
+                | ApplyResult.Unchanged next ->
+                    match applyOpAllowing guardUnparsed changedVersion op next with
+                    | ApplyResult.Invalid (s', msg') ->
+                        match casUserMessage msg' with
+                        | Some still -> ApplyResult.Unchanged s', Some still
+                        | None -> ApplyResult.Invalid (s', msg'), None
+                    | other -> other, Some userMsg
             | None -> ApplyResult.Invalid (s, msg), None
         | other -> other, None
 

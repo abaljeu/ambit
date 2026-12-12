@@ -410,3 +410,43 @@ let ``PollDone keeps the Enter row selected when a Want answer is stale`` () =
     match next.mode with
     | Editing (text, _) -> Assert.Equal("lo!", text)
     | _ -> failwith "expected Editing"
+
+[<Fact>]
+let ``failed undo during catch-up stops sync and names the edit`` () =
+    let nodeId, polling = pollingRootModel ()
+    let commandName = "Rename line"
+    let pending =
+        ClientHistory.mintChange
+            commandName
+            [ Op.SetText(nodeId, "before", "after") ]
+    let model =
+        { polling with
+            syncInfo = { polling.syncInfo with pending = [ pending ] } }
+    let serverId = EventIdFixtures.storedId 1
+    let serverEdit =
+        { pending with
+            id = serverId
+            submissionId = System.Guid.NewGuid()
+            commandName = "Edit"
+            body =
+                EventBody.Change [ Op.SetText(nodeId, "orig", "server") ] }
+    let response =
+        { events = [ serverEdit ]
+          nodes = []
+          childMap = Map.empty }
+    let next, effects =
+        Update.update
+            (SysMsg (PollDone (None, response, None, Some serverId)))
+            model
+    Assert.Equal(ServerRejected, next.syncInfo.syncState)
+    Assert.Empty(next.syncInfo.pending)
+    Assert.False(submitsBatch effects)
+    let _, pollEffects = SyncPlanner.tryStartPoll next.eventId next.syncInfo
+    Assert.Empty(pollEffects)
+    match next.lastCmdResult with
+    | Some (CmdLastResult.Error (_, detail)) ->
+        Assert.Contains(commandName, detail)
+        let alert = SyncRiskAlert.serverRejectedAlertText next.lastCmdResult
+        Assert.Contains(commandName, alert)
+        Assert.Contains("Reload the page", alert)
+    | other -> failwith $"expected the undo error, got {other}"

@@ -1706,6 +1706,10 @@ let ``creation undo in the Poll reconcile`` () =
             state
     let header = result.graph.nodes.[createdId]
     Assert.Equal({ made with updateTime = header.updateTime }, header)
+    let children = Graph.children result.graph parentId
     Assert.Equal<ChildNode list>(
         [ ChildNode.owner createdId; ChildNode.owner otherId ],
-        Graph.children result.graph parentId)
+        children)
+    Assert.Equal(
+        1,
+        children |> List.filter (fun child -> child.id = createdId) |> List.length)

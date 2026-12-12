@@ -527,26 +527,6 @@ module Op =
 
         ops |> List.rev |> List.choose retainReversible
 
-    /// `invertAll` drops a creation on purpose. Reconcile then removes that Node.
-    let internal withoutCreatedNodes (ops: Op list) (graph: Graph) : Graph =
-        let ids =
-            ops
-            |> List.choose (function
-                | Op.NewNode(id, _)
-                | Op.NewSpecialNode(id, _, _) -> Some id
-                | _ -> None)
-            |> List.filter (fun id -> Map.containsKey id graph.nodes)
-        match ids with
-        | [] -> graph
-        | _ ->
-            let dropIds idList map =
-                List.fold (fun map id -> Map.remove id map) map idList
-            { graph with
-                nodes = dropIds ids graph.nodes
-                childMap = dropIds ids graph.childMap
-                parentByChild = dropIds ids graph.parentByChild
-                ownerParentByChild = dropIds ids graph.ownerParentByChild }
-
     let private undoAllowed (op: Op) (state: GraphAtEvent) : ApplyResult =
         match op with
         | Op.NewNode(nodeId, _) ->
