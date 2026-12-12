@@ -75,4 +75,4 @@ These tests in the same file passed.
 
 On parent `6087b08b`, `scripts/agent-test.sh --filter "FullyQualifiedName~applyOpsForSync Replace mismatch" shared` passed. Passed: 1. Failed: 0.
 
-[Projects overview](plan/index.md) stays on [11 — Type while others change](plan/client-never-fails/issues/11-type-while-others-change/11-type-while-others-change-ticket.md). Ticket 31 is later in the list, and 11 — Type while others change is still the next ticket.
+[Projects overview](plan/index.md) stays on [11 — Type while others change](plan/client-never-fails/issues/11-type-while-others-change/11-type-while-others-change-ticket.md). 31 — Split test crashes on the new line is later in the list, and 11 — Type while others change is still the next ticket.
