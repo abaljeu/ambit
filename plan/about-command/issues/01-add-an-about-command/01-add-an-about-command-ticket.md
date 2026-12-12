@@ -97,8 +97,11 @@ Blockers: none
 [ ] `doc/user/reference/commands/about.md`
 [ ] `doc/user/reference/commands.md`
 [ ] `tests/Shared.Tests/CommandEntryTests.fs` — ``productAboutLine names Ambit, the version, the build date, and the start``
+[ ] ``productAboutLine names Ambit, the version, the build date, and the start`` calls `CommandEntry.productAboutLine` with sample `version`, `built`, and `started` strings and asserts the return value is the About sentence named in Inputs.
 [ ] `tests/Shared.Tests/CommandEntryTests.fs` — ``allCommands has unique ids for every CommandId case``
+[ ] ``allCommands has unique ids for every CommandId case`` reflects `CommandId` union cases and asserts `allCommands` has the same count, distinct `id` values, and the same case set as the union.
 [ ] `tests/Server.Tests/RouteRegistrationLogTests.fs` — ``registerPersistenceAndRoutes logs file-agent load failure``
+[ ] ``registerPersistenceAndRoutes logs file-agent load failure`` calls `AmbitApp.create` and `RouteRegistration.registerPersistenceAndRoutes` with a temp data dir and an invalid `.amb` ref line, then asserts the data-dir error log contains one `ROUTE-REGISTRATION-FAILURE` line with `invalid ref line`.
 
 ## Stop when
 
