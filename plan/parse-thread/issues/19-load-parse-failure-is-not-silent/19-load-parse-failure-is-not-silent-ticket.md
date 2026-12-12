@@ -1,5 +1,5 @@
 # 19 — Load parse failure is not silent
-**Status**: investigate
+**Status**: build
 One job: The user sees that Load's Parse failed and reads the reason.
 
 Alan's field report on 2026-12-12 is the reason: the File Node was Unparsed and held table elements, and Load completed after those tables were replaced.
@@ -35,6 +35,13 @@ Blockers: none
 [ ] **PersistFailed SyncLogic test** — ``PersistFailed leaves the graph`` in `tests/Shared.Tests/SyncLogicTests.fs` checks `Notice.PersistFailed` leaves the Graph unchanged.
 [ ] **Plan failure test gap** — `tests/Server.Tests/ParseThreadLoadTests.fs` and `tests/Server.Tests/NodeEventExpandTests.fs` have no test that `planParseFile` or `planDirectoryReconcile` returning `Error` posts `Notice.ParseFailed`.
 [ ] **Existing ParseFailed poster** — `postParseOps` in `src/Server/ParseThread.fs` posts `Notice.ParseFailed` on a graph post failure. `postReconcileReport` in `src/Server/LazyLoadReconciliationServer.fs` posts `Notice.ParseFailed` on a reconcile Change post failure.
+[ ] **Start arguments** — `start` in `src/Server/ParseThread.fs` takes `ParseThreadDeps`. `startPacedParse` takes `ParseThreadDeps` and a pace function.
+[ ] **Unused mark** — `markUnparsed` on `ParseThreadDeps` is absent from `InnerDeps`. `startPacedParse` builds `InnerDeps` without that field.
+[ ] **Binary plan error** — `refuseParse` in `src/Shared/documents/DocumentBinary.fs` returns Error `cannot parse binary file` for a `.png` path. `planParseFile` in `src/Server/DocumentPersistWrite.fs` returns that Error.
+[ ] **Absent directory** — `discoverImmediateMembers` in `src/Server/DocumentPersistPath.fs` returns `Ok []` when the directory is absent.
+[ ] **Poll command result** — `persistFailedMessage` returns None for `Notice.ParseFailed`. `pollDone` in `src/Client/Update.fs` leaves `lastCmdResult` unchanged when that reader returns None.
+[ ] **Load payload apply** — `loadDone` in `src/Client/Update.fs` calls `applyLoadPayload`. `attachPersistFailure` runs from `pollDone`.
+[ ] **Second table parse** — A second parse of the three-line pipe table posts `Notice.NodeParsing`, then `Notice.ParseFailed` with `invalid ownership semantics: expected exactly one owner occurrence`. The File Node stays Unparsed. `planParseFile` returns Ok. The graph post returns the Error.
 
 ### Reference
 
@@ -52,10 +59,10 @@ Blockers: none
 ## Process
 
 1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Change the `Error` arm of `parseFile` in `src/Server/ParseThread.fs`. A `planParseFile` Error posts `Notice.ParseFailed` with that error text. The File Node stays Unparsed.
-3. [ ] Change the `Error` arm of `parseDirectory` in `src/Server/ParseThread.fs`. A `reconcileDirectory` Error posts `Notice.ParseFailed` with that error text. The Directory Node or Workspace Node stays Unparsed.
+2. [ ] Change the `Error` arm of `parseFile` in `src/Server/ParseThread.fs`. A `planParseFile` Error calls the failure reporter with that error text and returns unit. The reporter posts `Notice.ParseFailed`. The File Node stays Unparsed. `start` and `startPacedParse` take the reporter as an optional argument. The default reporter returns unit. `bootCore` passes the poster. `ParseThreadDeps` stays unchanged.
+3. [ ] Change the `Error` arm of `parseDirectory` in `src/Server/ParseThread.fs`. A `reconcileDirectory` Error calls the same reporter with that error text and returns unit. The Directory Node or Workspace Node stays Unparsed.
 4. [ ] Change `src/Shared/SyncLogic.fs`. Add a reader beside `persistFailedMessage` that returns the `Notice.ParseFailed` message from a poll event list. `persistFailedMessage` stays the `Notice.PersistFailed` reader.
-5. [ ] Change `attachPersistFailure` in `src/Client/Update.fs`. A `Notice.ParseFailed` message sets `lastCmdResult` to `CmdLastResult.Error` with that message. A `Notice.PersistFailed` message keeps its current result.
+5. [ ] Change `attachPersistFailure` in `src/Client/Update.fs`. A `Notice.ParseFailed` message sets `lastCmdResult` to `CmdLastResult.Error` with that message. A `Notice.PersistFailed` message keeps its current result. `loadDone` uses the same reader after `applyLoadPayload`.
 6. [ ] Add the three tests named in Outputs.
 
 ## Outputs
@@ -63,7 +70,7 @@ Blockers: none
 [ ] `src/Server/ParseThread.fs`
 [ ] `src/Shared/SyncLogic.fs`
 [ ] `src/Client/Update.fs`
-[ ] `tests/Server.Tests/NodeEventExpandTests.fs` — ``A file plan error posts ParseFailed with the error text and leaves the File Unparsed``
+[ ] `tests/Server.Tests/NodeEventExpandTests.fs` — ``A file plan error posts ParseFailed with the error text and leaves the File Unparsed``. The error text is `cannot parse binary file` from a `.png` File Node.
 [ ] `tests/Shared.Tests/SyncLogicTests.fs` — ``ParseFailed leaves the graph``
 [ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — ``a poll ParseFailed sets the command result to that error``
 
