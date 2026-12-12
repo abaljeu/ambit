@@ -3,6 +3,7 @@ module SplitOriginTraceTests
 open Gambol.Shared
 open Gambol.Shared.ViewModel
 open GraphChildMapHelpers
+open SplitOriginFixtures
 open Xunit
 
 let private owned = ChildNode.owners
@@ -18,27 +19,6 @@ let private requireOk label r =
     match r with
     | Ok v -> v
     | Error e -> failwith $"{label}: {e}"
-
-let private zoomHelloSib () : Graph * SiteMap * NodeId * NodeId * NodeId =
-    let g0 = Graph.create ()
-    let g1, zoomIds = ModelBuilder.createNodes [ "zoom" ] g0
-    let zoomId = zoomIds.[0]
-    let g2, childIds = ModelBuilder.createNodes [ "hello"; "sib" ] g1
-    let helloId, sibId = childIds.[0], childIds.[1]
-    let g3 =
-        Graph.replace g2.root 0 [] (owned [ zoomId ]) g2
-        |> requireOk "root"
-    let graph =
-        Graph.replace zoomId 0 [] (owned [ helloId; sibId ]) g3
-        |> requireOk "zoom"
-    let siteMap, _ = buildSiteMapFrom graph zoomId (Sid 0)
-    graph, siteMap, zoomId, helloId, sibId
-
-let private middleSplitOps helloId sibId parentId (graph: Graph) suffixId =
-    let before = Graph.children graph parentId
-    [ Op.NewNode(suffixId, "lo")
-      ChildListWire.insertAt parentId before 1 [ ChildNode.owner suffixId ]
-      Op.SetText(helloId, "hello", "hel") ]
 
 let private applyMiddleSplit helloId sibId parentId graph =
     let suffixId = NodeId.New()
@@ -115,24 +95,35 @@ let private applySplitLoad (events: Ev list) (fix: SplitLoadFixture) =
         fix.state
 
 [<Fact>]
-let ``stale installWantAnswer after split drops suffix and restores hello text`` () =
+let ``stale installWantAnswer keeps the held split and fills an Absent Node`` () =
     let graph, _, zoomId, helloId, sibId = zoomHelloSib ()
     let split, suffixId = applyMiddleSplit helloId sibId zoomId graph
     let staleHello =
         { split.graph.nodes.[helloId] with text = "hello" }
     let staleSib = split.graph.nodes.[sibId]
+    let absentParent = NodeId.New()
+    let absentId = NodeId.New()
+    let absentParentHeader =
+        Node.Create(absentParent, text = "gap", owner = zoomId)
+    let absentHeader =
+        Node.Create(absentId, text = "arrived", owner = absentParent)
     let installed =
         ResidentProjection.installWantAnswer
-            (Map.ofList [ zoomId, owned [ helloId; sibId ] ])
-            [ staleHello; staleSib ]
+            (Map.ofList
+                [ zoomId, owned [ helloId; sibId ]
+                  absentParent, owned [ absentId ] ])
+            [ staleHello; staleSib; absentParentHeader; absentHeader ]
             split.graph
         |> requireOk "stale-want"
     Assert.Equal<NodeId list>(
-        [ helloId; sibId ],
+        [ helloId; suffixId; sibId ],
         Graph.children installed zoomId |> List.map _.id)
-    Assert.DoesNotContain(suffixId, Graph.children installed zoomId |> List.map _.id)
-    Assert.Equal("hello", installed.nodes.[helloId].text)
-    Assert.True(Map.containsKey suffixId installed.nodes)
+    Assert.Equal("hel", installed.nodes.[helloId].text)
+    Assert.Equal("lo", installed.nodes.[suffixId].text)
+    Assert.Equal("arrived", installed.nodes.[absentId].text)
+    Assert.Equal<NodeId list>(
+        [ absentId ],
+        Graph.children installed absentParent |> List.map _.id)
 
 [<Fact>]
 let ``compose after Loaded split does not want the parent`` () =

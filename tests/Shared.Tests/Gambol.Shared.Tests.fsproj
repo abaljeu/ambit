@@ -119,6 +119,7 @@
     <Compile Include="DeleteOpsTests.fs" />
     <Compile Include="ActorLiveTests.fs" />
     <Compile Include="ResidentProjectionApplyTests.fs" />
+    <Compile Include="SplitOriginFixtures.fs" />
     <Compile Include="SplitOriginTraceTests.fs" />
     <Compile Include="SyncLogicTests.fs" />
     <Compile Include="BrowserNodeEventTests.fs" />

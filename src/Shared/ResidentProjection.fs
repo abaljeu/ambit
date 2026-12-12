@@ -200,23 +200,27 @@ module ResidentProjection =
         : ApplyResult * string option =
         applyOpsForSyncAllowing true (Some EventId.zero) ops state sync
 
-    /// Install a Want answer: each returned Header and its child-id list.
-    /// A child id with no Header stays on the edge.
-    /// Absent `childMap` keys stay Unloaded. A present key, including `[]`,
-    /// is Loaded. Idempotent for the same package.
+    /// Fill Absent Nodes from a Want answer.
+    /// A held Header stays. A held child list stays, including `[]`.
+    /// A child id with no Header stays on an installed edge.
+    /// Absent `childMap` keys stay Unloaded.
     let installWantAnswer
         (edges: Map<NodeId, ChildNode list>)
         (nodes: Node list)
         (graph: Graph)
         : Result<Graph, string> =
+        let fillAbsent key value acc =
+            if Map.containsKey key acc then acc
+            else Map.add key value acc
         let mergedNodes =
             nodes
             |> List.fold
-                (fun acc node -> Map.add node.id node acc)
+                (fun acc node -> fillAbsent node.id node acc)
                 graph.nodes
         let mergedChildMap =
             edges
-            |> Map.fold (fun acc key kids -> Map.add key kids acc)
+            |> Map.fold
+                (fun acc key kids -> fillAbsent key kids acc)
                 graph.childMap
         Ok(Graph.fromNodes graph.root mergedNodes mergedChildMap)
 
