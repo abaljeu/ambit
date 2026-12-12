@@ -122,7 +122,7 @@ module ResidentProjection =
         if inverses.IsEmpty then
             ApplyResult.Unchanged state
         else
-            match applyOps inverses state with
+            match applyOpsAllowing false (Some EventId.zero) inverses state with
             | ApplyResult.Invalid _ -> ApplyResult.Unchanged state
             | other -> other
 
