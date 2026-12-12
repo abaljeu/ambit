@@ -1,5 +1,5 @@
 # 11 — Type while others change
-**Status**: build
+**Status**: review
 One job: The outliner in edit mode sees the edit post after a one-second pause in typing, with edit mode still on. The story Type while others change in [Client never fails on server data](plan/client-never-fails/spec.md) is the reason.
 
 Type: coding
@@ -36,6 +36,8 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 2. [x] Change `onEditKeyDown` so each key calls `armOrRearm` with delay 1000.
 3. [x] Change `commitTextEdit` so a fired timer posts the text and `mode` stays `Editing`.
 4. [x] Add the fact named in Outputs.
+5. [x] Change `EditingCaretPreserve.shouldPreserveDomCaret` so a new `Editing` value with the same focus and the same `EditCaret` leaves the field caret in place.
+6. [x] Add the fact that the caret survives `commitTextEdit`.
 
 ## Outputs
 
@@ -44,6 +46,8 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 [x] `src/Client/AutoDownloadTimer.fs`
 [x] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``commitTextEdit posts text and stays Editing``
 [x] ``commitTextEdit posts text and stays Editing`` calls public `UpdateHelpers.commitTextEdit` with a VM in `Editing` and new text that yields ops, and asserts the returned VM keeps `mode` as `Editing` and `syncInfo.pending` is non-empty.
+[x] `src/Shared/ViewModel.fs` — `EditingCaretPreserve.shouldPreserveDomCaret`
+[x] ``commitTextEdit keeps the field caret through the pause post`` calls public `UpdateHelpers.commitTextEdit` on an `Editing` model and asserts `EditingCaretPreserve.shouldPreserveDomCaret` is true for the model before the call and the model after the call.
 
 ## Stop when
 
@@ -55,6 +59,7 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 [x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``commitTextEdit posts text and stays Editing``
+  - `tests/Server.Tests`: ``commitTextEdit keeps the field caret through the pause post``
 [x] All executed tests pass.
 [ ] Write the verdict to `plan/client-never-fails/reports/11-type-while-others-change-check.md`. The first line is `pass` or `fail: <why>`. A fail stops the run.
 [x] A reader who reads only the One job line can say what the ticket builds.

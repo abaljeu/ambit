@@ -485,3 +485,20 @@ let ``commitTextEdit posts text and stays Editing`` () =
     | _ -> failwith "expected Editing"
     Assert.Equal("parent next", posted.graph.nodes.[parentId].text)
     Assert.NotEmpty(posted.syncInfo.pending)
+
+[<Fact>]
+let ``commitTextEdit keeps the field caret through the pause post`` () =
+    let parentId, browser, siteMap, nextId = parsedEmptyParent ()
+    let caret = EditCaret.Utf16Index 2
+    let model =
+        { modelFor browser siteMap nextId parentId with
+            mode = Editing ("parent", caret) }
+    let posted, _ =
+        UpdateHelpers.commitTextEdit parentId "parent" "parent next" model
+    match posted.mode with
+    | Editing (text, postedCaret) ->
+        Assert.Equal("parent next", text)
+        Assert.Equal(caret, postedCaret)
+    | _ -> failwith "expected Editing"
+    Assert.True(
+        EditingCaretPreserve.shouldPreserveDomCaret (Some model) posted)

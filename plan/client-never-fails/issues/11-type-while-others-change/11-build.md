@@ -31,3 +31,32 @@ The verdict is this file. [Ticket rules](plan/context/ticket-rules.md) keep the 
 The bullet double-click in `RowView.Behavior.wireFoldToggle` sets `Selecting` before `zoomInOp`, so that caller still leaves edit mode.
 
 Set `mode` to `Selecting` on the committed model in `selectRow` and in `selectInstance`.
+
+## Caret through the pause post
+
+Check: pass
+
+`EditingCaretPreserve.shouldPreserveDomCaret` in `src/Shared/ViewModel.fs` returns true when the previous mode and the next mode are both `Editing`, the focus is the same, and the `EditCaret` value is the same. `FocusView.placeEditingCaret` then leaves the field caret. `UpdateHelpers.withPostedEditing` still stores the posted text on `Editing`.
+
+A paste or a join that stores a new caret returns false. The field uses that caret.
+
+Alan, 2026-12-12, closes the select-during-edit note above. Selecting another row during an edit stays in edit mode. That behavior is correct. `selectRow` and `selectInstance` keep `Editing`.
+
+The refactor step takes these findings:
+
+- the mutable timer cell `editPauseTimerId` in `RowView.Behavior`
+- the length of `Layout.applyRowPatches`
+
+`python3 scripts/standards-scan.py --diff origin/staging` names that timer cell. `sameCaretSameFocus` is 6 lines.
+
+The build added one test. The ticket names it:
+
+- ``commitTextEdit keeps the field caret through the pause post``
+
+`scripts/agent-test.sh --filter` for `FullyQualifiedName~commitTextEdit` in `tests/Server.Tests` passed: 2 tests.
+
+`scripts/agent-test.sh --filter` for `EditingCaretPreserve` and `one-line paste` in `tests/Shared.Tests` passed: 10 tests.
+
+The branch contains staging. Status is `review`.
+
+[Projects overview](plan/index.md) names [11 — Type while others change](11-type-while-others-change-ticket.md) as the next ticket. That row stays at the top.
