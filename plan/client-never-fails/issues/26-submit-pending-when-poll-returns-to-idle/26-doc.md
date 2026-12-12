@@ -14,9 +14,7 @@ Check: pass
 
 ## 2. User
 
-[[../../../../doc/user/guide/multi-client-sync.md]]
-
-[x] An edit made while the status bar shows Checking… is sent when that check ends.
+[x] No user doc change. Alan said on 2026-12-12 that the Checking… detail is not relevant to users, so the line added to the multi-client sync guide was removed.
 
 ## 3. Found elsewhere
 
