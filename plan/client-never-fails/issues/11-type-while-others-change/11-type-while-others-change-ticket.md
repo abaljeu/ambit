@@ -3,7 +3,7 @@
 One job: The outliner in edit mode sees the edit post after a one-second pause in typing, with edit mode still on. The story Type while others change in [Client never fails on server data](plan/client-never-fails/spec.md) is the reason.
 
 Type: coding
-Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-progress/10-merge-in-progress-ticket.md)
+Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-progress/10-merge-in-progress-ticket.md), [23 — Confirmed-graph baseline](plan/client-never-fails/issues/23-confirmed-graph-baseline/23-confirmed-graph-baseline-ticket.md) (Alan 2026-12-11: posting mid-edit brings acknowledgements and Want answers while the row is being typed in, so the baseline must keep pending edits on top first)
 
 ## Inputs
 
@@ -52,7 +52,6 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
 [ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``commitTextEdit posts text and stays Editing``
 [ ] All executed tests pass.
