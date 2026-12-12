@@ -4,20 +4,27 @@ Ticket: [[19-load-parse-failure-is-not-silent-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is pull request [19 and 04: Parse failure on Load is not silent; Markdown parse handles tables](https://github.com/abaljeu/ambit/pull/722) against `origin/staging`. This review covers 19 — Load parse failure is not silent. 04 — Markdown parse handles tables keeps its own files.
+The range is pull request [19 and 04: Parse failure on Load is not silent; Markdown parse handles tables](https://github.com/abaljeu/ambit/pull/722) against `origin/staging`. This review covers 19 — Load parse failure is not silent after `persistFailedMessage` and `parseFailedMessage` share `latestNoticeMessage`. 04 — Markdown parse handles tables keeps its own files.
 
 [Parse thread](src/Server/ParseThread.fs) `parseFile` calls `reportPlanFailure` with the error text when [Document persist write](src/Server/DocumentPersistWrite.fs) `planParseFile` returns Error. `parseDirectory` calls that reporter when directory reconcile returns Error. The File Node, Directory Node, or Workspace Node stays Unparsed.
 
 `ParseThreadStart.start` and `ParseThreadStart.startPacedParse` take `reportPlanFailure`. The default reporter returns unit. `start` and `startPacedParse` call those members with that default. `ParseThreadDeps` stays as it is. `bootCore` posts `Notice.ParseFailed` with the error text.
 
-[Sync logic](src/Shared/SyncLogic.fs) `parseFailedMessage` returns the message from `Notice.ParseFailed`. `persistFailedMessage` reads `Notice.PersistFailed`.
+[Sync logic](src/Shared/SyncLogic.fs) `latestNoticeMessage` keeps the latest Notice message that `messageOf` accepts. A later match replaces an earlier match. A Notice that `messageOf` rejects leaves the kept message. `persistFailedMessage` passes `Notice.PersistFailed` to `latestNoticeMessage` and returns that message. `parseFailedMessage` passes `Notice.ParseFailed` to `latestNoticeMessage` and returns that message.
 
 [Client update](src/Client/Update.fs) `attachPersistFailure` sets `lastCmdResult` to `CmdLastResult.Error` from `parseFailedMessage`. A `Notice.PersistFailed` message keeps its current result. `loadDone` calls `attachParseFailure` after `applyLoadPayload`.
 
 ## 1. Standards
 
-- **Judgement** — Duplicated Code in [Smell baseline](plan/context/SMELLS.md). `parseFailedMessage` in `src/Shared/SyncLogic.fs` repeats the fold in `persistFailedMessage`. The ticket Process asks for a reader beside `persistFailedMessage`. The fold is `events |> List.fold` matching `EventBody.Notice (Notice.ParseFailed (_, message))`.
-- `python3 scripts/standards-scan.py --diff origin/staging` exits 1. The FILE line is `src/Shared/documents/MdDocument.fs`. That file belongs to 04 — Markdown parse handles tables. [04 — Review](plan/document-formats/issues/04-markdown-parse-handles-tables/04-review.md) records that Hard finding. The measure lines for this ticket stay under 40 lines. `parseFailedMessage` is lines 73–81. `parseFile` is lines 79–98. `parseDirectory` is lines 113–126. `ParseThreadStart.startPacedParse` is lines 170–185. `ParseThreadStart.start` is lines 187–194. `bootCore` is lines 234–253. `commandError` is lines 429–432. `attachFailureMessage` is lines 433–440. `attachParseFailure` is lines 441–446. `attachPersistFailure` is lines 447–454.
+- No findings.
+- `python3 scripts/standards-scan.py --diff origin/staging` exits 0.
+- `commandError` is lines 429–432 (4 lines).
+- `attachFailureMessage` is lines 433–440 (8 lines).
+- `attachParseFailure` is lines 441–446 (6 lines).
+- `attachPersistFailure` is lines 447–454 (8 lines).
+- `latestNoticeMessage` is lines 63–76 (14 lines).
+- `persistFailedMessage` is lines 78–84 (7 lines).
+- `parseFailedMessage` is lines 86–92 (7 lines).
 
 ## 2. Spec
 
@@ -45,7 +52,8 @@ The range is pull request [19 and 04: Parse failure on Load is not silent; Markd
 - `Graph.replace` lives in `src/Shared/GraphOps.fs`.
 - `Node.documentStateEnum`, `Node.Create`, and `NodeId.New` live in `src/Shared/Model.fs`.
 - `ViewModel.buildSiteMapFrom` lives in `src/Shared/ViewModelSiteMap.fs`.
-- `scripts/check-test.sh 2741` printed `DONE` and `/tmp/ambit-full-suite-20261212-162803.log`. The log ends `full suite finished`. `tests/Server.Tests` passed 835, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``. `tests/Shared.Tests` passed 1956, skipped 4, failed 0. The skips are ``recover silently drops a stale Replace and freezes the parent's children empty``, ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, and ``listForPush without git still returns walk``.
+- `dotnet build src/Server/Gambol.Server.fsproj -c Debug` succeeded. 0 warnings. 0 errors. `dotnet build src/Client/Gambol.Client.fsproj -c Debug` succeeded. 0 warnings. 0 errors.
+- `scripts/check-test.sh 2806` printed `DONE` and `/tmp/ambit-full-suite-20261212-165543.log`. The log ends `full suite finished`. `tests/Server.Tests` passed 835, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``. `tests/Shared.Tests` passed 1956, skipped 4, failed 0. The skips are ``recover silently drops a stale Replace and freezes the parent's children empty``, ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, and ``listForPush without git still returns walk``.
 
 ## 5. Miss
 
