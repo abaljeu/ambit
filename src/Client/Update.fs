@@ -155,6 +155,14 @@ let private keepDataOutdated (readyModel: VM) (si: SyncInfo) : VM * Effect list 
         syncInfo = SyncInfo.withSyncState DataOutdated si },
     []
 
+/// Apply a submit that tryStartSubmit starts. An empty list leaves the model.
+let private appendStartedSubmit (model: VM) (effects: Effect list) : VM * Effect list =
+    let syncInfo, more =
+        SyncPlanner.tryStartSubmit model.eventId model.syncInfo
+    match more with
+    | [] -> model, effects
+    | _ -> { model with syncInfo = syncInfo }, effects @ more
+
 /// Apply a Notice tail, keep the pending queue, and submit that queue.
 let private submitPendingAfterNotices
     (syncResponse: SyncResponse)
@@ -173,9 +181,7 @@ let private submitPendingAfterNotices
                 graph = newState.graph
                 eventId = newState.eventId
                 syncInfo = si }
-        let syncInfo, effects =
-            SyncPlanner.tryStartSubmit newState.eventId si
-        { applied with syncInfo = syncInfo }, effects
+        appendStartedSubmit applied []
 
 /// Empty pending and an empty event list leave the Idle sync state in si.
 /// A Notice tail with a pending queue applies, keeps that queue, and submits.
@@ -592,12 +598,7 @@ let private pollDone
             pollWhileSettled stateOpt syncResponse responseEventId readyModel
     let settled, prior =
         attachPersistFailure syncResponse.events outcome
-    match settled.syncInfo.syncState, settled.syncInfo.pending with
-    | Idle, _ :: _ ->
-        let syncInfo, more =
-            SyncPlanner.tryStartSubmit settled.eventId settled.syncInfo
-        { settled with syncInfo = syncInfo }, prior @ more
-    | _ -> settled, prior
+    appendStartedSubmit settled prior
 
 let private bootGraphApplied
     (applied: AppliedBrowserGraph)

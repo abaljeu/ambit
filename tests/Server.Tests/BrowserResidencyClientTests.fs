@@ -169,22 +169,23 @@ type private PendingPoll =
       second: Ev
       nodeId: NodeId }
 
-let private twoChangePoll () =
+let private pollingRootModel () =
     let fixture = residencyFixture ()
-    let nodeId = fixture.parentId
     let graph = fixture.server
     let siteMap, nextId =
         ViewModel.buildSiteMapFrom graph graph.root (Sid 0)
+    let model = modelFor graph siteMap nextId graph.root
+    fixture.parentId, model
+
+let private twoChangePoll () =
+    let nodeId, polling = pollingRootModel ()
     let first =
         ClientHistory.mintChange
             "Split"
             [ Op.SetText(nodeId, "parent", "parent line") ]
     let model =
-        { modelFor graph siteMap nextId graph.root with
-            syncInfo =
-                { SyncInfo.initial with
-                    syncState = Polling
-                    pending = [ first ] } }
+        { polling with
+            syncInfo = { polling.syncInfo with pending = [ first ] } }
     let second = ClientHistory.mintChange "Indent" []
     let queued, effects =
         SyncPlanner.enqueuePending second model.eventId model.syncInfo
@@ -235,17 +236,11 @@ let private applyPoll (poll: ChangeSuccessResponse) (model: VM) =
 
 [<Fact>]
 let ``an edit queued while Polling is submitted when PollDone returns to Idle`` () =
-    let fixture = residencyFixture ()
-    let graph = fixture.server
-    let siteMap, nextId =
-        ViewModel.buildSiteMapFrom graph graph.root (Sid 0)
+    let nodeId, polling = pollingRootModel ()
     let edit =
         ClientHistory.mintChange
             "Edit"
-            [ Op.SetText(fixture.parentId, "parent", "parent line") ]
-    let polling =
-        { modelFor graph siteMap nextId graph.root with
-            syncInfo = { SyncInfo.initial with syncState = Polling } }
+            [ Op.SetText(nodeId, "parent", "parent line") ]
     let queued, enqueueEffects =
         SyncPlanner.enqueuePending edit polling.eventId polling.syncInfo
     Assert.Equal(Polling, queued.syncState)
