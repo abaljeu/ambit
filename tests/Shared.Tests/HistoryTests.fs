@@ -923,3 +923,86 @@ let ``split-shaped Change Undo and Redo preserve sibling semantics`` () =
         |> List.map _.id)
     Assert.Equal("left", changed.graph.nodes.[original.id].text)
     Assert.Equal("right", changed.graph.nodes.[splitId].text)
+
+let private homeDocsNote () =
+    let graph0 = Graph.create ()
+    let workspaceId, workspaceOps = FileNodeOps.planCreateWorkspace graph0 "home"
+    let state0 =
+        workspaceOps
+        |> List.fold (fun state op -> Op.apply op state |> expectChanged)
+            { graph = graph0; eventId = EventId.zero }
+    let directoryId, directoryOps =
+        FileNodeOps.planCreateOwnedDirectory state0.graph workspaceId "docs"
+    let state1 =
+        directoryOps
+        |> List.fold (fun state op -> Op.apply op state |> expectChanged) state0
+    let fileId, fileOps =
+        FileNodeOps.planCreateOwnedFile state1.graph directoryId "note.txt"
+    let state2 =
+        fileOps
+        |> List.fold (fun state op -> Op.apply op state |> expectChanged) state1
+    state2, directoryId, fileId
+
+let private addOwnedNormal (parentId: NodeId) (text: string) (state: GraphAtEvent) =
+    let childId = NodeId.New()
+    let created = Op.apply (Op.NewNode(childId, text)) state |> expectChanged
+    let kids = Graph.children created.graph parentId
+    let attached =
+        Op.apply
+            (Op.Replace(parentId, kids, kids @ [ ChildNode.owner childId ]))
+            created
+        |> expectChanged
+    attached, childId
+
+let private deleteFileOps (state: GraphAtEvent) (parentId: NodeId) (targetId: NodeId) =
+    let index =
+        Graph.children state.graph parentId
+        |> List.findIndex (fun child -> child.id = targetId)
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan
+            state.graph
+            parentId
+            index
+            (index + 1)
+    Assert.Equal(
+        ViewModelDeleteOps.DeleteAction.MoveToTrash,
+        classified.Head.action)
+    ViewModelDeleteOps.planDeleteChildSpan state.graph classified
+
+[<Fact>]
+let ``delete of a File Node under an unparsed Directory Node is allowed when every owned child is an Artifact Node`` () =
+    let baseState, directoryId, fileId = homeDocsNote ()
+    let state = withDocumentState directoryId Unparsed baseState
+    let ops = deleteFileOps state directoryId fileId
+    match ResidentProjection.applyOps ops state with
+    | ApplyResult.Changed next ->
+        let underDirectory =
+            Graph.children next.graph directoryId
+            |> List.exists (fun child -> child.id = fileId)
+        let underTrash =
+            Graph.children next.graph Graph.trashId
+            |> List.exists (fun child -> child.id = fileId)
+        Assert.False(underDirectory)
+        Assert.True(underTrash)
+    | other -> failwith $"expected Changed, got {other}"
+
+[<Fact>]
+let ``delete of a File Node is refused when its unparsed Directory Node also owns a Normal Node`` () =
+    // The refusing op is the child-list Replace on the Directory Node.
+    // replaceIsBlocked: stub is false, and parentBlocked and touched are both true.
+    let baseState, directoryId, fileId = homeDocsNote ()
+    let withLine, _ = addOwnedNormal directoryId "line" baseState
+    let state = withDocumentState directoryId Unparsed withLine
+    let ops = deleteFileOps state directoryId fileId
+    match ops with
+    | Op.Replace(parentId, _, _) :: _ -> Assert.Equal(directoryId, parentId)
+    | _ -> failwith "the first Delete op is a Replace on the Directory Node"
+    let commandName = CommandEntry.displayName CommandEntry.Delete
+    match ResidentProjection.applyOps ops state with
+    | ApplyResult.Invalid(unchanged, msg) ->
+        Assert.Equal(state.graph, unchanged.graph)
+        Assert.Equal(unparsedError, msg)
+        Assert.Equal(
+            "Delete: operation cannot modify an unparsed document; parse it first",
+            CmdLastResult.toDisplay (CmdLastResult.Error(Some commandName, msg)))
+    | other -> failwith $"expected Invalid, got {other}"
