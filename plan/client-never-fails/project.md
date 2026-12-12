@@ -30,6 +30,7 @@ Started: 2026-10-29
 - [24 — Absent Nodes always fill](issues/24-absent-nodes-always-fill/24-absent-nodes-always-fill-ticket.md) — Status empty. Blocked by 21 — Fill-only Want installs. Needs a short scope pass to confirm incident B.
 - [25 — One parse-state representation](issues/25-one-parse-state-representation/25-one-parse-state-representation-ticket.md) — Status empty. Blocked by 23 — Confirmed-graph baseline. The cause of incident C is an inference that needs scope confirmation.
 - [26 — Submit a pending edit when a Poll returns to Idle](issues/26-submit-pending-when-poll-returns-to-idle/26-submit-pending-when-poll-returns-to-idle-ticket.md) — Status `doc`. Blockers: none. Written after the fix landed in [Submit a pending edit when a Poll returns to Idle (#716)](https://github.com/abaljeu/ambit/pull/716). Alan passed the review on 2026-12-12. Refactor ran on 2026-12-12. Doc ran on 2026-12-12. Status stays `doc` until Alan tries the program.
+- [28 — Undo succeeds inside an unparsed document](issues/28-undo-succeeds-in-unparsed-document/28-undo-succeeds-in-unparsed-document-ticket.md) — Status `investigate`. Blockers: none. Bug-fixing, opened 2026-12-12 from Alan's rule that the prohibition on modifying unparsed Nodes does not extend to undo, with his safety valve that undo never modifies parse state.
 
 ## Open questions
 
