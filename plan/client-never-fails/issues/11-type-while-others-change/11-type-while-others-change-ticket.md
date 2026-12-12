@@ -1,5 +1,5 @@
 # 11 — Type while others change
-**Status**: review
+**Status**: refactor
 One job: The outliner in edit mode sees the edit post after a one-second pause in typing, with edit mode still on. The story Type while others change in [Client never fails on server data](plan/client-never-fails/spec.md) is the reason.
 
 Type: coding
