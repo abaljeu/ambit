@@ -61,7 +61,7 @@ The former MdDocument functions sit in three files. Behavior stays the same. `Md
   - `Gambol.Shared.dll`
   - `Gambol.Shared.DotNet.dll`
   - `Gambol.CloudAgents.dll`
-- `scripts/check-test.sh 2740` printed `DONE` and `/tmp/ambit-full-suite-20261212-164841.log`. The log ends `full suite finished`.
+- `scripts/check-test.sh 12826` printed `DONE` and `/tmp/ambit-full-suite-20261212-170406.log`. The log ends `full suite finished`.
 - `tests/Server.Tests` passed 835, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``.
 - `tests/Shared.Tests` passed 1956, skipped 4, failed 0. The skips are
   - ``recover silently drops a stale Replace and freezes the parent's children empty``
