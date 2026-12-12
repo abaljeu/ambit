@@ -24,6 +24,9 @@ Parse and persist move text between disk and the graph.
 
 [x] The parse thread takes a File Node from the stack. [Document persist write](../../src/Server/DocumentPersistWrite.fs) `planParseFile` turns that file's disk text into graph ops.
 [x] [Import document](../../src/Shared/dotnet/ImportDocument.fs) `planParseFile` marks an Unparsed File Node Current.
+[x] A plan Error in `parseFile` or `parseDirectory` posts `Notice.ParseFailed` with that error text. The File Node, Directory Node, or Workspace Node stays Unparsed.
+[x] `latestNoticeMessage` in [Sync logic](../../src/Shared/SyncLogic.fs) keeps the latest Notice message a reader accepts. `persistFailedMessage` passes `Notice.PersistFailed`. `parseFailedMessage` passes `Notice.ParseFailed`.
+[x] `pollDone` in [Client update](../../src/Client/Update.fs) sets `lastCmdResult` from `persistFailedMessage`, then from `parseFailedMessage`. A poll that holds both notices shows the parse message. `loadDone` sets the Load result from `parseFailedMessage` after the Load payload applies.
 [o] File parse posts ops through [Parse thread](../../src/Server/ParseThread.fs) `postParseOps`. That post is the existing graph-only Change door.
 [ ] `ParseThread.postParseOps` posts ops as a placed `Order.Change` of origin `Parse` through `Mailbox.PlaceOrder`. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 18 ChangeOrigin.
 [o] Mailbox Load of a Workspace Node, a Directory Node, or a File Node pushes that node onto the Parse stack. A node inside a File Node uses that File Node. The door is [Core mailbox load](../../src/Server/Core/CoreMailboxLoad.fs) `dispatchLoad`.
