@@ -23,6 +23,11 @@ This library selects a codec for one persisted artifact and reads and writes thr
 [x] Cold handlers do not use Diff.
 [x] Warm reconcile needs Diff from outside this project.
 
+## Parts
+
+[x] A re-parse of a table under its empty carrier line keeps the header's id.
+[x] `mapPreviousLines` in `src/Shared/documents/MdWrite.fs` matches only substantive lines.
+
 ## Depends on
 
 [x] References [Gambol.Shared](gambol-shared.md).

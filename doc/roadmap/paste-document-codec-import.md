@@ -30,7 +30,7 @@ Today [[src/Shared/dotnet/DocumentParseOps.fs]] lives in DotNet because it calls
 
 | Layer | Owns | DiffPlex? |
 |-------|------|-----------|
-| [[src/Shared/documents/]] (Fable-safe) | Cold codecs (`AmbDocument` / `PlainTextDocument` / `MdDocument`), `DocumentFormat.classifyCodec` / `mergeReadResult` / **`readArtifactCold`**, new **`DocumentColdParse`** | **No** — drop DiffPlex PackageReference from Documents |
+| [[src/Shared/documents/]] (Fable-safe) | Cold codecs (`AmbDocument` / `PlainTextDocument` / `MdOutline`, `MdRead`, `MdWrite`), `DocumentFormat.classifyCodec` / `mergeReadResult` / **`readArtifactCold`**, new **`DocumentColdParse`** | **No** — drop DiffPlex PackageReference from Documents |
 | [[src/Shared/dotnet/]] | `OutlineLcs` + warm outline LCS / `readWarm` wiring, full `DocumentFormat.readArtifact` (or DotNet wrapper) with `previousText = Some _`, `DocumentParseOps.planApplyArtifact`, `ImportDocument.buildFilePackage` | **Yes** — DiffPlex stays DotNet-only |
 | [[src/Client/]] | `UpdatePaste` calls `DocumentColdParse.planApplyCold` after link-paste check | No |
 
