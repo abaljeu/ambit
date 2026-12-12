@@ -319,10 +319,13 @@ let private unparsedFileState () =
 
 let private unparsedError = "operation cannot modify an unparsed document; parse it first"
 
-let private assertUnparsedInvalid state op =
+let private assertInvalidMessage state op expected =
     let unchanged, error = Op.apply op state |> expectInvalid
-    Assert.Equal(unparsedError, error)
+    Assert.Equal(expected, error)
     Assert.Equal(state.graph, unchanged.graph)
+
+let private assertUnparsedInvalid state op =
+    assertInvalidMessage state op unparsedError
 
 let private withDocumentState nodeId newState state =
     match GraphMutate.setDocumentState nodeId newState state.graph with
@@ -480,14 +483,16 @@ let ``unparsed invariant also applies to directory and workspace documents`` () 
         created
         |> withDocumentState workspaceId Unparsed
         |> withDocumentState directoryId Unparsed
-    assertUnparsedInvalid
+    assertInvalidMessage
         state1
         (Op.SetName(directoryId, "docs", "renamed"))
+        "the owning directory docs is unparsed; parse it first"
     let directoryCurrent =
         withDocumentState directoryId Current state1
-    assertUnparsedInvalid
+    assertInvalidMessage
         directoryCurrent
         (Op.SetName(directoryId, "docs", "renamed"))
+        "the owning workspace home is unparsed; parse it first"
 
 let private graphWithDistantFileUnderFileViolation () =
     let graph0 = Graph.create ()
@@ -1001,8 +1006,10 @@ let ``delete of a File Node is refused when its unparsed Directory Node also own
     match ResidentProjection.applyOps ops state with
     | ApplyResult.Invalid(unchanged, msg) ->
         Assert.Equal(state.graph, unchanged.graph)
-        Assert.Equal(unparsedError, msg)
+        let expected =
+            "the owning directory docs is unparsed; parse it first"
+        Assert.Equal(expected, msg)
         Assert.Equal(
-            "Delete: operation cannot modify an unparsed document; parse it first",
+            $"Delete: {expected}",
             CmdLastResult.toDisplay (CmdLastResult.Error(Some commandName, msg)))
     | other -> failwith $"expected Invalid, got {other}"
