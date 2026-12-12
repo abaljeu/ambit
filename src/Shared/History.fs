@@ -224,6 +224,14 @@ module Op =
         | Ok graph -> ApplyResult.Changed { state with graph = graph }
         | Error msg -> ApplyResult.Invalid(state, msg)
 
+    let private ownedChildIds (graph: Graph) (parentId: NodeId) children =
+        children
+        |> List.choose (fun child ->
+            if Node.childOwnership graph parentId child = Ownership.Owner then
+                Some child.id
+            else
+                None)
+
     /// Node ids whose ownership facts this op can flip (Owner edges added/removed,
     /// or a newly introduced node). Replace parent is excluded: being the edit site
     /// does not change the parent's own owner-occurrence / chain; placement and
@@ -238,12 +246,7 @@ module Op =
         | Op.SetName(nodeId, _, _)
         | Op.SetUpdateTime(nodeId, _, _) -> [ nodeId ]
         | Op.Replace(parentId, oldChildren, newChildren) ->
-            (oldChildren @ newChildren)
-            |> List.choose (fun child ->
-                if Node.childOwnership graph parentId child = Ownership.Owner then
-                    Some child.id
-                else
-                    None)
+            ownedChildIds graph parentId (oldChildren @ newChildren)
 
     let private isCurrentDocumentRoot (graph: Graph) (nodeId: NodeId) : bool =
         match Map.tryFind nodeId graph.nodes with
@@ -402,14 +405,76 @@ module Op =
     let internal guardsUnparsedDocument (commandName: string) =
         commandName <> "Parse"
 
+    /// Undo and Redo stay open in an Unparsed or PullingFile document.
+    /// Other bodies keep baseGate.
+    let internal guardsUnparsedForBody
+        (baseGate: bool)
+        (body: EventBody)
+        : bool =
+        match body with
+        | EventBody.Undo _
+        | EventBody.Redo _ -> false
+        | _ -> baseGate
+
+    /// Command-name gate, with Undo and Redo left open.
+    let internal guardsUnparsedForEvent (event: Ev) : bool =
+        guardsUnparsedForBody
+            (guardsUnparsedDocument event.commandName)
+            event.body
+
     /// Graph-only post passes guardUnparsed false. Outline ops may edit an
     /// Unparsed document. Every other apply keeps the strict gate.
     let private blockedForApply guardUnparsed op graph =
         guardUnparsed && isBlockedByInaccessibleDocument op graph
 
+    let private inaccessibleOwnerWord (node: Node) =
+        match node.kind with
+        | Special Directory -> Some "directory"
+        | Special Workspace -> Some "workspace"
+        | _ -> None
+
+    let private isInaccessibleDocument (node: Node) =
+        match Node.documentStateEnum node with
+        | Unparsed | PullingFile -> true
+        | _ -> false
+
+    let private owningDocumentMessage (graph: Graph) (rootId: NodeId) =
+        match Map.tryFind rootId graph.nodes with
+        | Some node when isInaccessibleDocument node ->
+            match inaccessibleOwnerWord node, Filename.tryValue node.name with
+            | Some word, Some name ->
+                Some $"the owning {word} {name} is unparsed; parse it first"
+            | _ -> None
+        | _ -> None
+
+    /// Every containing document root for the op sites. Distinct from
+    /// DocumentPartition.containingDocumentRootIds, which takes one Node id.
+    let private containingDocumentRootIdsForOp (graph: Graph) (op: Op) =
+        let siteIds =
+            match op with
+            | Op.Replace(parentId, oldChildren, newChildren) ->
+                parentId :: ownedChildIds graph parentId (oldChildren @ newChildren)
+            | _ -> involvedNodeIds graph op
+        siteIds
+        |> List.collect (DocumentPartition.containingDocumentRootIds graph)
+        |> List.distinct
+
+    let private unparsedBlockMessage (graph: Graph) (op: Op) =
+        let preferred =
+            match op with
+            | Op.Replace(parentId, _, _) ->
+                owningDocumentMessage graph parentId
+            | _ -> None
+        match preferred with
+        | Some message -> message
+        | None ->
+            containingDocumentRootIdsForOp graph op
+            |> List.tryPick (owningDocumentMessage graph)
+            |> Option.defaultValue unparsedDocumentError
+
     let internal applyAllowing guardUnparsed changedVersion op state =
         if blockedForApply guardUnparsed op state.graph then
-            ApplyResult.Invalid(state, unparsedDocumentError)
+            ApplyResult.Invalid(state, unparsedBlockMessage state.graph op)
         else
             applyAllowed changedVersion op state
 
@@ -523,11 +588,9 @@ module Op =
                                 { state.graph with
                                     nodes = Map.add nodeId restored state.graph.nodes } }
 
+    /// Restore the prior value in any document state.
     let undo (op: Op) (state: GraphAtEvent) : ApplyResult =
-        if isBlockedByInaccessibleDocument op state.graph then
-            ApplyResult.Invalid(state, unparsedDocumentError)
-        else
-            undoAllowed op state
+        undoAllowed op state
 
 [<RequireQualifiedAccess>]
 module Ev =
@@ -624,7 +687,7 @@ module Ev =
             | None -> ApplyResult.Unchanged state
             | Some opList ->
                 Op.applyAllAllowing
-                    (Op.guardsUnparsedDocument event.commandName)
+                    (Op.guardsUnparsedForEvent event)
                     (Op.persistMarkVersion event.commandName event.id)
                     opList
                     state

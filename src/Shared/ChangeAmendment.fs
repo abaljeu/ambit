@@ -278,9 +278,11 @@ module ChangeAmendment =
         (ops: Op list)
         (state: GraphAtEvent)
         : ApplyResult * bool * Op list =
+        let guard =
+            Op.guardsUnparsedForBody (not graphOnly) event.body
         let result, amended, applied =
             applyMarked
-                (not graphOnly)
+                guard
                 (Op.persistMarkVersion event.commandName eventId)
                 ops
                 state

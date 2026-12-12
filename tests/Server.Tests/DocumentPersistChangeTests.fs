@@ -348,6 +348,82 @@ let ``persist of an existing member file leaves the Directory parse status`` () 
     run ParseState.Unparsed
 
 [<Fact>]
+let ``Delete replaces the previous TRASH file on disk`` () =
+    let dataDir = newTempDir ()
+    let wsId = NodeId.New()
+    let incomingId = NodeId.New()
+    let previousId = NodeId.New()
+    let incomingBodyId = NodeId.New()
+    let previousBodyId = NodeId.New()
+    let fileNode id owner =
+        Node.Create(
+            id,
+            text = "notes.txt",
+            name = Filename.create "notes.txt",
+            owner = owner,
+            kind = Special File)
+    let pre =
+        Graph.create ()
+        |> Graph.addDetachedNode (
+            Node.Create(
+                wsId,
+                text = "home",
+                name = Filename.create "home",
+                owner = Graph.workspacesId,
+                kind = Special Workspace))
+        |> Graph.addDetachedNode (fileNode incomingId wsId)
+        |> Graph.addDetachedNode (fileNode previousId Graph.trashId)
+        |> Graph.addDetachedNode (
+            Node.Create(incomingBodyId, text = "INCOMING", owner = incomingId))
+        |> Graph.addDetachedNode (
+            Node.Create(previousBodyId, text = "PREVIOUS", owner = previousId))
+        |> fun g ->
+            Graph.replace Graph.workspacesId 0 [] (ChildNode.owners [ wsId ]) g
+            |> requireOk "workspaces->ws"
+        |> fun g ->
+            Graph.replace wsId 0 [] (ChildNode.owners [ incomingId ]) g
+            |> requireOk "ws->file"
+        |> fun g ->
+            Graph.replace incomingId 0 [] (ChildNode.owners [ incomingBodyId ]) g
+            |> requireOk "file->incoming"
+        |> fun g ->
+            let trashLen = (Graph.children g Graph.trashId).Length
+            Graph.replace Graph.trashId trashLen [] (ChildNode.owners [ previousId ]) g
+            |> requireOk "trash->file"
+        |> fun g ->
+            Graph.replace previousId 0 [] (ChildNode.owners [ previousBodyId ]) g
+            |> requireOk "file->previous"
+    DocumentPersistWrite.writeAllDocuments dataDir pre
+    |> requireOk "write"
+    |> ignore
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan pre wsId 0 1
+    let ops = ViewModelDeleteOps.planDeleteChildSpan pre classified
+    let post =
+        match
+            SpecialNodeTestHelpers.applyChange
+                (SpecialNodeTestHelpers.changeEventZero "" ops)
+                { graph = pre; eventId = EventId.zero }
+        with
+        | ApplyResult.Changed s -> s.graph
+        | ApplyResult.Invalid(_, msg) -> failwith msg
+        | ApplyResult.Unchanged _ -> failwith "Expected Changed"
+    match DocumentPersistChange.validatePathMoves dataDir pre post with
+    | Ok () -> ()
+    | Error msg -> Assert.True(false, msg)
+    let persisted =
+        DocumentPersistChange.persistGraphChange dataDir pre post
+        |> requireOk "persistGraphChange"
+    let path = artifactFullPath dataDir persisted.graph incomingId
+    let text = File.ReadAllText path
+    Assert.Contains("INCOMING", text)
+    Assert.DoesNotContain("PREVIOUS", text)
+    Assert.False(Map.containsKey previousId persisted.graph.ownerParentByChild)
+    Assert.False(
+        Graph.children persisted.graph Graph.trashId
+        |> List.exists (fun c -> c.id = previousId))
+
+[<Fact>]
 let ``persist of a new member file leaves the Directory parse status`` () =
     let run (state: ParseState) =
         let dataDir = newTempDir ()

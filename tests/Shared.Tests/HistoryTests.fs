@@ -3,6 +3,7 @@ module HistoryTests
 open System
 open Gambol.Shared
 open GraphChildMapHelpers
+open Microsoft.FSharp.Reflection
 open Xunit
 
 let private expectChanged (result: ApplyResult) : GraphAtEvent =
@@ -319,10 +320,13 @@ let private unparsedFileState () =
 
 let private unparsedError = "operation cannot modify an unparsed document; parse it first"
 
-let private assertUnparsedInvalid state op =
+let private assertInvalidMessage state op expected =
     let unchanged, error = Op.apply op state |> expectInvalid
-    Assert.Equal(unparsedError, error)
+    Assert.Equal(expected, error)
     Assert.Equal(state.graph, unchanged.graph)
+
+let private assertUnparsedInvalid state op =
+    assertInvalidMessage state op unparsedError
 
 let private withDocumentState nodeId newState state =
     match GraphMutate.setDocumentState nodeId newState state.graph with
@@ -340,6 +344,126 @@ let ``SetUpdateTime on unparsed file root succeeds`` () =
         |> expectChanged
     Assert.Equal(NodeUpdateTime.toDbPrecision newStamp, changed.graph.nodes.[fileId].updateTime)
     Assert.Equal(Unparsed, changed.graph.nodes.[fileId].documentState.AsEnum)
+
+[<Fact>]
+let ``undo of SetText inside an Unparsed File restores the text`` () =
+    let state, fileId, _, _, _ = unparsedFileState ()
+    let current = withDocumentState fileId Current state
+    let op = Op.SetText(fileId, "file.txt", "changed")
+    let edited = Op.apply op current |> expectChanged
+    let blocked = withDocumentState fileId Unparsed edited
+    let undone = Op.undo op blocked |> expectChanged
+    Assert.Equal("file.txt", undone.graph.nodes.[fileId].text)
+    Assert.Equal(Unparsed, undone.graph.nodes.[fileId].documentState.AsEnum)
+    let pulling = withDocumentState fileId PullingFile edited
+    let undonePulling = Op.undo op pulling |> expectChanged
+    Assert.Equal("file.txt", undonePulling.graph.nodes.[fileId].text)
+    Assert.Equal(
+        PullingFile,
+        undonePulling.graph.nodes.[fileId].documentState.AsEnum)
+
+[<Fact>]
+let ``applyLocalUndo inside an Unparsed File restores the text`` () =
+    let state, fileId, _, _, _ = unparsedFileState ()
+    let history =
+        ClientHistory.clear ()
+        |> ClientHistory.record (
+            ClientHistory.mintChange
+                "Edit"
+                [ Op.SetText(fileId, "before", "file.txt") ])
+    let client = ClientSyncState.create state.graph EventId.zero history
+    match SyncLogic.applyLocalUndo (Guid.NewGuid()) client with
+    | Some (Ok (next, _)) ->
+        let node = next.graph.nodes.[fileId]
+        Assert.Equal("before", node.text)
+        Assert.Equal(Unparsed, node.documentState.AsEnum)
+        Assert.Equal(ParseState.Unparsed, node.documentState.parseState)
+        Assert.False(node.documentState.pullingFile)
+    | other -> failwith $"expected Undo, got {other}"
+
+let private parseAxes (node: Node) =
+    let document = node.documentState
+    document.parseState, document.pullingFile, Node.documentStateEnum node
+
+let private snapshotAxes (graph: Graph) =
+    graph.nodes |> Map.map (fun _ node -> parseAxes node)
+
+let private assertAxesHeld
+    (before: Map<NodeId, ParseState * bool * DocumentStateEnum>)
+    (after: Graph) =
+    after.nodes
+    |> Map.iter (fun id node ->
+        match Map.tryFind id before with
+        | None -> failwith "undo added a node"
+        | Some expected -> Assert.Equal(expected, parseAxes node))
+
+let private opCaseName (op: Op) =
+    let case, _ = FSharpValue.GetUnionFields(op, typeof<Op>)
+    case.Name
+
+type private UndoCase =
+    { op: Op
+      state: GraphAtEvent
+      fileId: NodeId
+      otherId: NodeId }
+
+let private currentFilePair () =
+    let state, fileId, childId, otherId, _ = unparsedFileState ()
+    withDocumentState fileId Current state, fileId, childId, otherId
+
+let private undoCases () =
+    let state, fileId, childId, otherId = currentFilePair ()
+    let child = state.graph.nodes.[childId]
+    let file = state.graph.nodes.[fileId]
+    let created = NodeId.New()
+    let specialId = NodeId.New()
+    let attached = NodeId.New()
+    let withAttached =
+        Op.apply (Op.NewNode(attached, "attached")) state |> expectChanged
+    let oldChildren = Graph.children withAttached.graph fileId
+    let added = ChildNode.owner attached
+    let stamp = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
+    let fileName =
+        match Filename.tryValue file.name with
+        | Some name -> name
+        | None -> failwith "file has no name"
+    let case op caseState =
+        { op = op
+          state = caseState
+          fileId = fileId
+          otherId = otherId }
+    [ case (Op.NewNode(created, "created")) state
+      case (Op.SetText(childId, child.text, child.text + "!")) state
+      case
+          (Op.SetClasses(childId, child.cssClasses, CssClass.ofList [ "note" ]))
+          state
+      case (Op.Replace(fileId, oldChildren, added :: oldChildren)) withAttached
+      case (Op.NewSpecialNode(specialId, File, "extra.txt")) state
+      case (Op.SetName(fileId, fileName, "renamed.txt")) state
+      case (Op.SetUpdateTime(fileId, file.updateTime, stamp)) state ]
+
+let private runUndoCase (case: UndoCase) =
+    try
+        let applied = Op.apply case.op case.state |> expectChanged
+        let unparsed = withDocumentState case.fileId Unparsed applied
+        let marked = withDocumentState case.otherId PullingFile unparsed
+        let before = snapshotAxes marked.graph
+        let undone = Op.undo case.op marked |> expectChanged
+        assertAxesHeld before undone.graph
+    with ex ->
+        failwith $"{opCaseName case.op}: {ex.Message}"
+
+[<Fact>]
+let ``Op.undo of each Op kind on a Current graph leaves parse state`` () =
+    let cases = undoCases ()
+    let actual = cases |> List.map (fun case -> opCaseName case.op) |> List.sort
+    let declared =
+        FSharpType.GetUnionCases(typeof<Op>)
+        |> Array.map (fun case -> case.Name)
+        |> Array.toList
+        |> List.sort
+    Assert.Equal<string list>(declared, actual)
+    cases |> List.iter runUndoCase
 
 [<Fact>]
 let ``edit or rename of unparsed file root is rejected`` () =
@@ -480,14 +604,16 @@ let ``unparsed invariant also applies to directory and workspace documents`` () 
         created
         |> withDocumentState workspaceId Unparsed
         |> withDocumentState directoryId Unparsed
-    assertUnparsedInvalid
+    assertInvalidMessage
         state1
         (Op.SetName(directoryId, "docs", "renamed"))
+        "the owning directory docs is unparsed; parse it first"
     let directoryCurrent =
         withDocumentState directoryId Current state1
-    assertUnparsedInvalid
+    assertInvalidMessage
         directoryCurrent
         (Op.SetName(directoryId, "docs", "renamed"))
+        "the owning workspace home is unparsed; parse it first"
 
 let private graphWithDistantFileUnderFileViolation () =
     let graph0 = Graph.create ()
@@ -923,3 +1049,88 @@ let ``split-shaped Change Undo and Redo preserve sibling semantics`` () =
         |> List.map _.id)
     Assert.Equal("left", changed.graph.nodes.[original.id].text)
     Assert.Equal("right", changed.graph.nodes.[splitId].text)
+
+let private homeDocsNote () =
+    let graph0 = Graph.create ()
+    let workspaceId, workspaceOps = FileNodeOps.planCreateWorkspace graph0 "home"
+    let state0 =
+        workspaceOps
+        |> List.fold (fun state op -> Op.apply op state |> expectChanged)
+            { graph = graph0; eventId = EventId.zero }
+    let directoryId, directoryOps =
+        FileNodeOps.planCreateOwnedDirectory state0.graph workspaceId "docs"
+    let state1 =
+        directoryOps
+        |> List.fold (fun state op -> Op.apply op state |> expectChanged) state0
+    let fileId, fileOps =
+        FileNodeOps.planCreateOwnedFile state1.graph directoryId "note.txt"
+    let state2 =
+        fileOps
+        |> List.fold (fun state op -> Op.apply op state |> expectChanged) state1
+    state2, directoryId, fileId
+
+let private addOwnedNormal (parentId: NodeId) (text: string) (state: GraphAtEvent) =
+    let childId = NodeId.New()
+    let created = Op.apply (Op.NewNode(childId, text)) state |> expectChanged
+    let kids = Graph.children created.graph parentId
+    let attached =
+        Op.apply
+            (Op.Replace(parentId, kids, kids @ [ ChildNode.owner childId ]))
+            created
+        |> expectChanged
+    attached, childId
+
+let private deleteFileOps (state: GraphAtEvent) (parentId: NodeId) (targetId: NodeId) =
+    let index =
+        Graph.children state.graph parentId
+        |> List.findIndex (fun child -> child.id = targetId)
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan
+            state.graph
+            parentId
+            index
+            (index + 1)
+    Assert.Equal(
+        ViewModelDeleteOps.DeleteAction.MoveToTrash,
+        classified.Head.action)
+    ViewModelDeleteOps.planDeleteChildSpan state.graph classified
+
+[<Fact>]
+let ``delete of a File Node under an unparsed Directory Node is allowed when every owned child is an Artifact Node`` () =
+    let baseState, directoryId, fileId = homeDocsNote ()
+    let state = withDocumentState directoryId Unparsed baseState
+    let ops = deleteFileOps state directoryId fileId
+    match ResidentProjection.applyOps ops state with
+    | ApplyResult.Changed next ->
+        let underDirectory =
+            Graph.children next.graph directoryId
+            |> List.exists (fun child -> child.id = fileId)
+        let underTrash =
+            Graph.children next.graph Graph.trashId
+            |> List.exists (fun child -> child.id = fileId)
+        Assert.False(underDirectory)
+        Assert.True(underTrash)
+    | other -> failwith $"expected Changed, got {other}"
+
+[<Fact>]
+let ``delete of a File Node is refused when its unparsed Directory Node also owns a Normal Node`` () =
+    // The refusing op is the child-list Replace on the Directory Node.
+    // replaceIsBlocked: stub is false, and parentBlocked and touched are both true.
+    let baseState, directoryId, fileId = homeDocsNote ()
+    let withLine, _ = addOwnedNormal directoryId "line" baseState
+    let state = withDocumentState directoryId Unparsed withLine
+    let ops = deleteFileOps state directoryId fileId
+    match ops with
+    | Op.Replace(parentId, _, _) :: _ -> Assert.Equal(directoryId, parentId)
+    | _ -> failwith "the first Delete op is a Replace on the Directory Node"
+    let commandName = CommandEntry.displayName CommandEntry.Delete
+    match ResidentProjection.applyOps ops state with
+    | ApplyResult.Invalid(unchanged, msg) ->
+        Assert.Equal(state.graph, unchanged.graph)
+        let expected =
+            "the owning directory docs is unparsed; parse it first"
+        Assert.Equal(expected, msg)
+        Assert.Equal(
+            $"Delete: {expected}",
+            CmdLastResult.toDisplay (CmdLastResult.Error(Some commandName, msg)))
+    | other -> failwith $"expected Invalid, got {other}"
