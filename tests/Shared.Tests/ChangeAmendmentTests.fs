@@ -3,6 +3,7 @@ module Gambol.Shared.Tests.ChangeAmendmentTests
 open System
 open Xunit
 open Gambol.Shared
+open GraphChildMapHelpers
 
 let private applyFirst ops state =
     match ChangeAmendment.applyOps ops state with
@@ -273,6 +274,166 @@ let ``applyPosted without amendment stores the posted ops`` () =
     match result with
     | ApplyResult.Changed _ -> ()
     | other -> failwith $"result: {other}"
+
+let private namedNode id kind name owner state text =
+    Node.Create(
+        id,
+        text = text,
+        name = Filename.create name,
+        owner = owner,
+        kind = Special kind,
+        documentState = state)
+
+let private placeOwned parentId childId graph =
+    let len = (Graph.children graph parentId).Length
+    Graph.replace parentId len [] [ ChildNode.owner childId ] graph
+    |> ModelBuilder.requireOk "place"
+
+/// Workspace `home` owns `name`. TRASH already owns another Node of that name.
+let private workspaceWithTrashTwin kind name state text =
+    let wsId = NodeId.New()
+    let incomingId = NodeId.New()
+    let previousId = NodeId.New()
+    let graph =
+        Graph.create ()
+        |> addDetachedMany
+            [ namedNode wsId Workspace "home" Graph.workspacesId Current "home"
+              namedNode incomingId kind name wsId state text
+              namedNode previousId kind name Graph.trashId state text ]
+        |> placeOwned Graph.workspacesId wsId
+        |> placeOwned wsId incomingId
+        |> placeOwned Graph.trashId previousId
+    graph, wsId, incomingId, previousId
+
+let private assertPurgedTwin
+    (kindName: string)
+    (name: string)
+    (state: DocumentStateEnum)
+    (text: string)
+    (graph: Graph)
+    (wsId: NodeId)
+    (incomingId: NodeId)
+    (previousId: NodeId)
+    : Graph
+    =
+    let client =
+        ResidentProjection.visibleClosureGraph (Some incomingId) graph
+    Assert.False(
+        Map.containsKey previousId client.nodes,
+        $"{kindName} occupant Header is absent from the client closure")
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan client wsId 0 1
+    Assert.Equal(1, classified.Length)
+    Assert.Equal(ViewModelDeleteOps.MoveToTrash, classified.[0].action)
+    let ops = ViewModelDeleteOps.planDeleteChildSpan client classified
+    match
+        ResidentProjection.applyOps
+            ops
+            { graph = client; eventId = EventId.zero }
+    with
+    | ApplyResult.Changed _ -> ()
+    | other -> failwith $"client apply: {other}"
+    let serverState = { graph = graph; eventId = EventId.zero }
+    match ChangeValidation.applyOps ops serverState with
+    | ApplyResult.Invalid (_, msg) ->
+        Assert.Contains("name conflict", msg)
+        Assert.Contains(name, msg)
+    | other -> failwith $"expected name conflict, got {other}"
+    let result, amended, applied, _ =
+        applyPosted false "Delete" ops serverState
+    Assert.True(amended)
+    Assert.False(
+        applied
+        |> List.exists (function
+            | Op.SetName(id, _, _) when id = incomingId -> true
+            | _ -> false),
+        "incoming Node keeps its name")
+    match result with
+    | ApplyResult.Changed st ->
+        Assert.False(
+            Map.containsKey previousId st.graph.ownerParentByChild,
+            "older TRASH Node is omitted from ownership")
+        Assert.False(
+            Graph.children st.graph Graph.trashId
+            |> List.exists (fun c -> c.id = previousId),
+            "older TRASH Node is absent from TRASH")
+        Assert.Equal(state, Node.documentStateEnum st.graph.nodes.[incomingId])
+        Assert.Equal(text, st.graph.nodes.[incomingId].text)
+        Assert.Equal(Filename.Ok name, st.graph.nodes.[incomingId].name)
+        Assert.Equal(
+            Some Graph.trashId,
+            Map.tryFind incomingId st.graph.ownerParentByChild)
+        Assert.True(
+            Graph.children st.graph Graph.trashId
+            |> List.exists (fun c ->
+                c.id = incomingId && c.ref = Ownership.Owner),
+            "incoming Node is Owned under TRASH")
+        st.graph
+    | other -> failwith $"applyPosted: {other}"
+
+[<Fact>]
+let ``applyPosted deletes the older TRASH File and keeps the incoming name`` () =
+    let graph, wsId, incomingId, previousId =
+        workspaceWithTrashTwin File "notes.txt" Unparsed ""
+    assertPurgedTwin
+        "File"
+        "notes.txt"
+        Unparsed
+        ""
+        graph
+        wsId
+        incomingId
+        previousId
+    |> ignore
+
+[<Fact>]
+let ``applyPosted deletes the older TRASH Directory and keeps the incoming name`` () =
+    let graph0, wsId, incomingId, previousId =
+        workspaceWithTrashTwin Directory "docs" Current "docs"
+    let pageId = NodeId.New()
+    let graph =
+        graph0
+        |> addDetachedMany
+            [ Node.Create(pageId, text = "page", owner = previousId) ]
+        |> placeOwned previousId pageId
+    let stored =
+        assertPurgedTwin
+            "Directory"
+            "docs"
+            Current
+            "docs"
+            graph
+            wsId
+            incomingId
+            previousId
+    Assert.False(
+        Map.containsKey pageId stored.ownerParentByChild,
+        "older Directory subtree leaves ownership")
+
+[<Fact>]
+let ``applyPosted rejects a name conflict outside TRASH`` () =
+    let wsId = NodeId.New()
+    let existingId = NodeId.New()
+    let graph =
+        Graph.create ()
+        |> addDetachedMany
+            [ namedNode wsId Workspace "home" Graph.workspacesId Current "home"
+              namedNode existingId File "notes.txt" wsId Current "body" ]
+        |> placeOwned Graph.workspacesId wsId
+        |> placeOwned wsId existingId
+    let incomingId = NodeId.New()
+    let ops =
+        [ Op.NewSpecialNode(incomingId, File, "notes.txt")
+          ChildListWire.append
+              wsId
+              (Graph.children graph wsId)
+              [ ChildNode.owner incomingId ] ]
+    let result, amended, _, _ =
+        applyPosted false "Delete" ops { graph = graph; eventId = EventId.zero }
+    Assert.False(amended)
+    match result with
+    | ApplyResult.Invalid (_, msg) -> Assert.Contains("name conflict", msg)
+    | other -> failwith $"expected Invalid, got {other}"
 
 [<Fact>]
 let ``applyPosted no-op SetText collision amends to empty ops`` () =

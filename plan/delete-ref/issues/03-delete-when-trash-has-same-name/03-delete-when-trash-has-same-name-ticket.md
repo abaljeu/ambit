@@ -1,5 +1,5 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: build
+**Status**: review
 One job: A person Deletes a named Node, and that Delete succeeds when TRASH already owns that name: the older TRASH Node is permanently deleted, and the incoming Node keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
@@ -27,22 +27,22 @@ Blockers: none
 [x] `NodeDesktopPath.expandedPathForNodeId` then returns `//TRASH/notes.txt` for a File named `notes.txt`. `DocumentPathMove.planPathMovesBetweenGraphs` emits an empty move list for that removal.
 [x] `DocumentPersistChange.validateDestinationAvailable` in `src/Server/DocumentPersistChange.fs` (lines 161–173) returns Error `disk path already exists: {newFullPath}` when the destination path exists and differs from the source. `validatePathMoves` calls it. `FileAgent.validatePostChange` in `src/Server/Core/FileAgent.fs` calls `validatePathMoves` for a persisted change. `DbAgentPost.validatePostChange` in `src/Server/Core/DbAgentPost.fs` calls it when `liveSaveDataDir` is `Some`.
 [x] `hardDeleteSubtreePlan` in `src/Shared/ViewModelDeleteOps.fs` (lines 97–131) is the permanent-delete plan. `DeleteAction.HardDeleteSubtreeInTrash` is the action when the Owned appearance is already under TRASH and has no other occurrence (`classifyDeleteAtIndices`, lines 412–413).
-[x] ``planDeleteOps second Directory with same name as one already in TRASH applies`` in `tests/Shared.Tests/DeleteOpsTests.fs` (lines 510–558) moves a second Directory named `docs` to TRASH. The first Directory stays, with name `docs`. The incoming Directory is renamed to `docs1`. The apply result is Changed.
+[x] ``planDeleteOps second Directory with same name as one already in TRASH applies`` in `tests/Shared.Tests/DeleteOpsTests.fs` moves a second Directory named `docs` to TRASH. The older Directory leaves TRASH. The incoming Directory keeps `docs`. The apply result is Changed.
 [x] `readAllDocuments` in `src/Server/DocumentPersistChange.fs` stores a discovered File body as an Unparsed stub until Parse. `Op.NewSpecialNode` apply in `src/Shared/History.fs` stores `documentState = Current`.
-[ ] `Api.getState` in `src/Server/Api.fs` serves `BootstrapScope.RootClosure` as `ResidentProjection.visibleClosureGraph` in `src/Shared/ResidentProjection.fs`. `loadedParentIds` includes `Graph.trashId`. `wantAnswer` returns the TRASH child ids and the TRASH Header. A TRASH child's Header is included only when that child is the Zoom node or a Zoom ancestor.
-[ ] `claimTrashFileName` returns no release when the incoming Header is absent. `trashFileWithName` and `GraphQuery.ownedNameTaken` skip a TRASH child whose Header is absent. The plan then has no `Op.SetName` and no TRASH removal. `buildTrashOp` appends the incoming Node.
-[ ] `ChangeValidation.applyOps` on the server Graph returns `name conflict: '<name>' under 'TRASH'` from `GraphMutate.formatNameConflict` when that append meets a Header the client Graph omitted. The record is [03 — Investigate 2](03-investigate-2.md).
+[x] `Api.getState` in `src/Server/Api.fs` serves `BootstrapScope.RootClosure` as `ResidentProjection.visibleClosureGraph` in `src/Shared/ResidentProjection.fs`. `loadedParentIds` includes `Graph.trashId`. `wantAnswer` returns the TRASH child ids and the TRASH Header. A TRASH child's Header is included only when that child is the Zoom node or a Zoom ancestor.
+[x] `claimTrashNodeName` returns no release when the occupant Header is absent. `trashNodeWithName` skips a TRASH child whose Header is absent. The plan then has no `Op.SetName` and no TRASH removal. `buildTrashOp` appends the incoming Node.
+[x] `ChangeValidation.applyOps` on the server Graph returns `name conflict: '<name>' under 'TRASH'` from `GraphMutate.formatNameConflict` when that append meets a Header the client Graph omitted. `ChangeAmendment.applyPosted` then adds the purge and accepts the change. The record is [03 — Investigate 2](03-investigate-2.md).
 
 ### Reference
 
 [x] [Bug-fix sequence](plan/context/bug-fix-sequence.md) is this ticket's sequence. Investigate is the first step.
 [x] [Glossary](GLOSSARY.md) gives TRASH, File, Owned, and Children.
 [x] Alan's supposition: the previously trashed File of that name is permanently deleted, and the incoming File keeps its name.
-[x] [Size limit](plan/context/size-limit.md) caps the build at 8 source files and 4 tests. The open slice names `ViewModelDeleteOps.fs`, `ResidentProjection.fs`, and 2 tests in `tests/Shared.Tests/DeleteOpsTests.fs`.
+[x] [Size limit](plan/context/size-limit.md) caps the build at 8 source files and 4 tests. This build changes `ChangeAmendment.fs`, `ViewModelDeleteOps.fs`, and `Gambol.Shared.fsproj`, and adds 3 tests in `ChangeAmendmentTests.fs` plus 1 changed test in `DeleteOpsTests.fs`.
 
 ## Do not load
 
-[ ] Open: Directory rename. The Decisions section replaces `docs` and `docs1`. ``planDeleteOps second Directory with same name as one already in TRASH applies`` keeps `docs` on the incoming Directory. The older Directory leaves TRASH.
+[x] Closed: Directory rename. ``planDeleteOps second Directory with same name as one already in TRASH applies`` keeps `docs` on the incoming Directory. The older Directory leaves TRASH.
 [x] Closed: [01 — Delete of any Ref succeeds](plan/delete-ref/issues/01-delete-any-ref-succeeds.md) and [02 — Delete of an Owned Node that has a self-Ref hangs](plan/delete-ref/issues/02-delete-owned-self-ref-hangs.md).
 [x] Closed: [08 — Amend a change conflict before the graph is stored](plan/node-move-disk/issues/08-amend-a-change-conflict-before-the-graph-is-stored/08-amend-a-change-conflict-before-the-graph-is-stored-ticket.md). That ticket renames the incoming node and leaves the file already at the destination.
 [x] Closed: the Unparsed-document gate in `Op.applyAllowing`. This plan emits no `Op.SetName` on the incoming File when a TRASH File already has that name.
@@ -54,8 +54,8 @@ Blockers: none
 2. [x] Change the MoveToTrash plan in `ViewModelDeleteOps` for a File whose lowercase name `ownedNameTaken` reports as taken under `Graph.trashId`. Plan `hardDeleteSubtreePlan` for that Owned TRASH File, and run that TRASH removal before the TRASH append. The incoming File keeps its name. The TRASH append's old span is the child list after that removal. When several MoveToTrash Files in one plan share that taken name, the first File keeps the name and plans that hard-delete. Each later File takes its name from `buildTrashRenameOps`. A MoveToTrash node outside this File case still uses `buildTrashRenameOps`.
 3. [x] Change `DocumentPersistChange` so a File the pre Graph owned under TRASH, and that the post `ownerParentByChild` omits, loses its disk file as part of placing the incoming File at that path. Ownership is the signal. `NodeDesktopPath.expandedPathForNodeId` still returns that TRASH path after the child removal. `validatePathMoves` accepts that destination. `executePathMove` puts the incoming File at that path. A File the post Graph still owns keeps its disk file.
 4. [x] Add the tests named in Outputs.
-5. [ ] Give the client Graph a Header for each owned child of `Graph.trashId` before `planDeleteChildSpan`. `visibleClosureGraph` is that package. Each child's own child list stays Unloaded. A folded TRASH is outside `Want.compose`, so the boot package is the place that holds these Headers.
-6. [ ] Change `claimTrashFileName` and `trashFileWithName` so every MoveToTrash Node with `Filename.Ok` releases the owned TRASH Node of that lowercase name. The incoming Node keeps its name. A second Node in the same plan that claims the released name still uses `buildTrashRenameOps`.
+5. [x] In `ChangeAmendment.applyPosted`, when a Replace under `Graph.trashId` fails with `name conflict`, add ops that permanently delete the older owned TRASH Node of that name, then apply the append. The incoming Node keeps its name. The removal is its own op, and the append follows it.
+6. [x] `claimTrashNodeName` releases the owned TRASH Node for every MoveToTrash Node with `Filename.Ok` when that Header is loaded. The incoming Node keeps its name. A second Node in the same plan that claims the released name still uses `buildTrashRenameOps`.
 
 ## Outputs
 
@@ -67,10 +67,12 @@ Blockers: none
 [x] ``Delete of an Unparsed File succeeds when TRASH has that File name`` calls `ViewModelDeleteOps.planDeleteOps` with `ViewModelDeleteOps.classifyDeleteForSelection` and applies through `SpecialNodeTestHelpers.applyChange`. It asserts `ApplyResult.Changed`, the previous File is omitted from `ownerParentByChild` and from TRASH Children, and the incoming File stays Unparsed and Owned under `Graph.trashId` with the same name.
 [x] ``Delete of a File keeps its name when TRASH has that File name`` uses that same seam for a Current File and asserts the incoming File keeps its name under `Graph.trashId`.
 [x] ``Delete replaces the previous TRASH file on disk`` builds the graphs through `ViewModelDeleteOps.planDeleteChildSpan` and `SpecialNodeTestHelpers.applyChange`, then calls `DocumentPersistChange.validatePathMoves` and `DocumentPersistChange.persistGraphChange`. It asserts `Ok ()`, the TRASH path contains the incoming body, and the previous File is omitted from `ownerParentByChild` and from TRASH Children.
-[ ] `src/Shared/ResidentProjection.fs` — `visibleClosureGraph` includes a Header for each owned TRASH child. That child's child list stays Unloaded.
-[ ] `src/Shared/ViewModelDeleteOps.fs` — a MoveToTrash Node with `Filename.Ok` permanently deletes the older TRASH Node of that name. The incoming Node keeps its name.
-[ ] `tests/Shared.Tests/DeleteOpsTests.fs` — ``Delete of an empty File succeeds when the TRASH Header was absent from the closure``. The client Graph is `visibleClosureGraph` after the Header install. Apply on the server Graph is Changed. The previous File is absent. The incoming File stays Unparsed, keeps `notes.txt`, and is Owned under TRASH.
-[ ] `tests/Shared.Tests/DeleteOpsTests.fs` — ``planDeleteOps second Directory with same name as one already in TRASH applies`` keeps `docs` on the incoming Directory. The older Directory is absent from TRASH.
+[x] `src/Shared/ChangeAmendment.fs` — `applyPosted` adds ops that permanently delete the older TRASH Node and accepts the change. The incoming Node keeps its name.
+[x] `src/Shared/ViewModelDeleteOps.fs` — a MoveToTrash Node with `Filename.Ok` permanently deletes the older TRASH Node of that name when that Header is loaded. The incoming Node keeps its name.
+[x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted deletes the older TRASH File and keeps the incoming name``. The client closure omits the occupant Header. `ChangeValidation.applyOps` is Invalid and the message contains `name conflict`. `applyPosted` is Changed and amended. The previous File is absent. The incoming File stays Unparsed, keeps `notes.txt`, and is Owned under TRASH.
+[x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted deletes the older TRASH Directory and keeps the incoming name``. The incoming Directory keeps `docs`. The older Directory and its child leave ownership.
+[x] `tests/Shared.Tests/DeleteOpsTests.fs` — ``planDeleteOps second Directory with same name as one already in TRASH applies`` keeps `docs` on the incoming Directory. The older Directory is absent from TRASH.
+[x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted rejects a name conflict outside TRASH``. `amended` is false. The result is Invalid and the message contains `name conflict`.
 
 ## Stop when
 
