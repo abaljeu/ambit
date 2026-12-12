@@ -202,14 +202,17 @@ module SyncLogic =
         |> List.fold
             (fun graph event ->
                 let inverseOps = Ev.inverseOps event |> Option.defaultValue []
-                match
-                    ResidentProjection.applyOps
-                        inverseOps
-                        (asProjectionState { state with graph = graph })
-                with
-                | ApplyResult.Changed projected
-                | ApplyResult.Unchanged projected -> projected.graph
-                | ApplyResult.Invalid _ -> graph)
+                let ops = Ev.ops event |> Option.defaultValue []
+                let afterInverse =
+                    match
+                        ResidentProjection.applyOps
+                            inverseOps
+                            (asProjectionState { state with graph = graph })
+                    with
+                    | ApplyResult.Changed projected
+                    | ApplyResult.Unchanged projected -> projected.graph
+                    | ApplyResult.Invalid _ -> graph
+                Op.withoutCreatedNodes ops afterInverse)
             state.graph
 
     let private applyPendingEvent (state: GraphAtEvent) (event: Ev) : GraphAtEvent =

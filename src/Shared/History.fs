@@ -317,6 +317,8 @@ module Op =
         | Op.NewNode(nodeId, text) ->
             if nodeId = Graph.rootId then
                 ApplyResult.Invalid(state, "cannot NewNode with canonical root id")
+            elif Map.containsKey nodeId state.graph.nodes then
+                ApplyResult.Unchanged state
             else
                 let node: Node =
                     Node.Create(nodeId, text = text, updateTime = NodeUpdateTime.now ())
@@ -358,17 +360,20 @@ module Op =
                 | Filename.Empty | Filename.Invalid _ ->
                     ApplyResult.Invalid(state, "invalid filename for NewSpecialNode")
                 | Filename.Ok _ ->
-                    let node: Node =
-                        Node.Create(
-                            nodeId,
-                            text = name,
-                            name = Filename.Ok name,
-                            kind = Special kind,
-                            documentState = Current,
-                            updateTime = NodeUpdateTime.now ())
-                    ApplyResult.Changed
-                        { state with
-                              graph = Graph.addDetachedNode node state.graph }
+                    if Map.containsKey nodeId state.graph.nodes then
+                        ApplyResult.Unchanged state
+                    else
+                        let node: Node =
+                            Node.Create(
+                                nodeId,
+                                text = name,
+                                name = Filename.Ok name,
+                                kind = Special kind,
+                                documentState = Current,
+                                updateTime = NodeUpdateTime.now ())
+                        ApplyResult.Changed
+                            { state with
+                                  graph = Graph.addDetachedNode node state.graph }
         | Op.SetName(nodeId, oldName, newName) ->
             GraphMutate.setName changedVersion nodeId oldName newName state.graph
             |> fromGraphResult state
@@ -456,6 +461,26 @@ module Op =
             | op -> Some(invert op)
 
         ops |> List.rev |> List.choose retainReversible
+
+    /// `invertAll` drops a creation on purpose. Reconcile then removes that Node.
+    let internal withoutCreatedNodes (ops: Op list) (graph: Graph) : Graph =
+        let ids =
+            ops
+            |> List.choose (function
+                | Op.NewNode(id, _)
+                | Op.NewSpecialNode(id, _, _) -> Some id
+                | _ -> None)
+            |> List.filter (fun id -> Map.containsKey id graph.nodes)
+        match ids with
+        | [] -> graph
+        | _ ->
+            let dropIds idList map =
+                List.fold (fun map id -> Map.remove id map) map idList
+            { graph with
+                nodes = dropIds ids graph.nodes
+                childMap = dropIds ids graph.childMap
+                parentByChild = dropIds ids graph.parentByChild
+                ownerParentByChild = dropIds ids graph.ownerParentByChild }
 
     let private undoAllowed (op: Op) (state: GraphAtEvent) : ApplyResult =
         match op with
