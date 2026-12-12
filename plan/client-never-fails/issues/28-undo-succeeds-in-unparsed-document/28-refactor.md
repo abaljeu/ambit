@@ -39,10 +39,14 @@ Review: [28 — Review](28-review.md)
 
 ## 4. Scan
 
-[x] `python3 scripts/standards-scan.py` printed `src/Shared/History.fs::internal` at lines 393–394 (2 lines) and exited 0.
+[x] `python3 scripts/standards-scan.py --diff origin/staging` exits 1.
+[x] The scan prints `src/Shared/History.fs::internal` at lines 393–394 (2 lines).
 [x] That binding is `marksOwningPersist`. The scanner reads `let internal` as the name `internal`.
-[x] `Op.guardsUnparsedForEvent` is 4 lines.
+[x] `Op.guardsUnparsedForEvent` is lines 415–418 (4 lines).
 [x] `src/Shared/History.fs` is 668 lines.
+[x] The Reference line names Ticket 27 — Name the unparsed owning Directory Node when a delete is refused, and the scan prints no bare id for 720.
+[x] The scan exits 1 on `28-review.md` line 20. That line cites three arch-section numbers.
+[x] The scan exits 1 on `28-undo-succeeds-in-unparsed-document-ticket.md` line 40 at `#715`. [28 — Review](28-review.md) records that link text as 715 — Confirmed-graph baseline.
 
 ## 5. Tests
 
