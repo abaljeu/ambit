@@ -31,6 +31,61 @@ This ticket is separate from [28 — Undo succeeds inside an unparsed document](
 
 The investigate step maps these and reports back. It does not decide them for Alan.
 
+## Options
+
+These options come from [29 — Investigate](29-investigate.md). Each one keeps Undo off parse state, as long as Notices stay unrecorded and no `Op` writes parse state. The build of any chosen option rechecks that.
+
+### Option A — Leave Server Changes off the undo history
+
+The code stays as it is. Changes that arrive from the Server stay outside the tab's undo history.
+
+- Rule 1 stays unmet. Undo does not reverse the Node edits of a parse.
+- If the undo history is empty, Undo shows `Undo: nothing to undo`.
+- If the undo history already holds an earlier edit from this tab, Undo reverses that edit, and the parse's Node edits stay.
+- Edits from another tab, Actor changes and reconcile results also stay off the undo history.
+
+### Option B — Record every Parse Change the tab receives
+
+When the tab applies a Server Change whose command name is `Parse`, it records that Change in its undo history. Notices stay unrecorded.
+
+- One file parse becomes one undo action, and one Undo reverses the ops of that action that can be reversed.
+- A lazy-load reconcile arrives in chunks of 80 ops, so each chunk becomes one undo action. Undo reverses the latest chunk first.
+- The Undo path reverses `SetText`, `SetName`, `SetClasses`, `SetUpdateTime` and `Replace`, but it drops `NewNode` and `NewSpecialNode`. A `Replace` puts the earlier child list back, but a Node that the parse created stays in the node map.
+- A Parse Change that contains only `NewNode` and `NewSpecialNode` gives an empty reversal. The Server then answers `target Event not found`.
+- The reversal keeps the command name `Parse`, so the persist state does not change. The outline can move back while the file on disk keeps the parsed bytes.
+- The tab cannot tell a parse it started from a parse another tab started, or from a reconcile, because all of them use the command name `Parse`. So all of them become undoable in this tab.
+- Catch-up applies Server Changes again, so it would record the same Parse Change a second time unless the recording skips a Change that is already in the undo history.
+- At boot, a Parse Change from before this session could enter the new undo history through the same path. A full state load still clears the undo history.
+
+### Option C — Record only the Parse Change that this tab's Load caused
+
+The undo history gains the Parse Change that answers the Load this tab submitted. A Change from another tab, an Actor change and a reconcile result stay off the undo history.
+
+- Today the Load and the Parse Change share no identifier. A link between them would have to be added, either as a field on the Change or as a guess by the tab, such as the next Parse Change for that subject.
+- The limits of option B on reversing ops still apply: created Nodes stay in the node map, the persist state does not change, a creation-only Change gives an empty reversal, and catch-up needs the same guard.
+- This covers the case Alan reported: after his parse, Undo reverses that parse's Node edits, and other tabs' changes stay off his undo history.
+
+### Option D — Record every action the tab receives
+
+Every Change, Undo and Redo that the tab applies from the Server is recorded in its undo history. Notices and other orders stay off the undo history.
+
+- Another tab's edit, an Actor change, a parse and a reconcile all become undoable in this tab, with the latest one undone first.
+- When Undo reverses another tab's edit, it posts that reversal, and the other tab receives it as a new remote change.
+- Catch-up can record an action that is already in the undo history, including this tab's own acknowledged edit, unless the recording skips a known submission.
+- The undo history would then hold every action the tab has applied since the last full state load, instead of only this tab's own commands.
+- This changes what Undo means for the product. Parse state stays outside Undo under the same condition as in option B.
+
+### Option E — Record the correlated Parse Change as this tab's own Change
+
+This is option C, except that the recorded action is minted as this tab's own Change, with a command name other than `Parse`.
+
+- Because the command name is not `Parse`, the reversal marks the owning Special Node as not yet saved, and the Server can write the reversed outline back to the file.
+- The File Node keeps the parse state that the Notices set. The file on disk follows the undone outline.
+- The limits on reversing `NewNode` and `NewSpecialNode` stay, because the Undo path still drops them.
+- The link between the Load and the Parse Change from option C is still needed. Without that link, every Parse Change the tab applies would be recorded, as in option B.
+
+No option has been chosen. The build waits on Alan choosing one.
+
 ## Inputs
 
 ### Working

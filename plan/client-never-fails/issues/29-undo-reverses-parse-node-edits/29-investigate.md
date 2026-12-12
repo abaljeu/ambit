@@ -115,7 +115,7 @@ The stack gains the Parse Change that answers the Load this tab submitted. Anoth
 - The Load and the Parse Change share no id today. A correlation is new: a field on the Change, or a client guess such as the next Parse Change for that subject.
 - The inverse limits in option B stay: dropped `NewNode` and `NewSpecialNode`, persist mark skipped while the command name stays `Parse`, empty inverse on a creation-only Change, and catch-up replay if the recorder sits in the shared fold.
 - This matches the report Alan gave: Undo after his parse reverses that parse's Node edits, and other people's Changes stay off his stack.
-- The work is a correlation plus a record. That is wider than a record of `commandName` `Parse`.
+- The work is a correlation plus a record. It includes recording the Parse Change and adds the link between the Load and the Parse Change.
 
 ### 7.4. Option D — Record every received action
 
@@ -136,14 +136,16 @@ Option C, and the recorded action uses a command name other than `Parse`, minted
 - The inverse limits for `NewNode` and `NewSpecialNode` stay, because the product Undo path still uses `Op.invertAll`.
 - The correlation from option C is still required. A re-mint with no correlation is option B with a different command name, and it still records every Parse Change this tab applies.
 
-## 8. Smallest change that meets the two rules
+## 8. How each option relates to the two rules
 
-Alan decides. The smallest change that meets both rules on the reversible ops is option B.
+Alan decides. No option has been chosen.
+
+If option B is chosen, it relates to the two rules on the reversible ops as follows.
 
 - Rule 1: Undo reverses `SetText`, `SetName`, `SetClasses`, `SetUpdateTime`, and `Replace` from the latest Parse Change on the stack.
 - Rule 2: Notices stay unrecorded. No `Op` writes parse state. The inverse carries no `NewSpecialNode`, so the Server's created-unparsed mark stays idle.
 
-Option B grows past a one-site bug fix when any of these limits matter.
+Option B has these limits.
 
 - Undo removes a created Node from the child list and leaves it in the node map.
 - The undone outline stays `Persisted`, so the file on disk keeps the parsed bytes.
@@ -151,7 +153,7 @@ Option B grows past a one-site bug fix when any of these limits matter.
 - A lazy-load reconcile undoes one 80-op chunk per Undo.
 - Catch-up and boot novel need a guard so the same Change is recorded once.
 
-Option C is the narrow reading of Alan's report. Option E is option C plus a persist write of the reversed outline. Option D is the broad reading of the question about remote Changes. Option A leaves rule 1 unmet.
+Option C records only the Parse Change that answers this tab's Load. Option E is option C plus a persist write of the reversed outline. Option D records every received action, which covers remote Changes. Option A leaves rule 1 unmet.
 
 ## 9. Standing rule
 
