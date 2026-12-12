@@ -75,6 +75,24 @@ The Browser is the spoken name for Gambol.Client.
 [x] A held Header stays.
 [x] A held child list stays, including `[]`.
 
+## Edit pause
+
+[x] `RowView.Behavior.onEditKeyDown` in `src/Client/RowView.fs` calls `AutoDownloadTimer.armEditPause` on each key.
+[x] Delay `editPauseDelayMs`: 1000 in `src/Client/RowView.fs`.
+[x] `AutoDownloadTimer.armEditPause` in `src/Client/AutoDownloadTimer.fs` calls `armOrRearm`.
+[x] Timeout id: `ref` `editPauseTimerId` in `src/Client/AutoDownloadTimer.fs`.
+[x] `armOrRearm` clears the previous timeout id, stores the new id, and clears the id when the callback fires.
+[x] The callback dispatches `UpdateHelpers.postTextOnEditPause` in `src/Client/UpdateHelpers.fs`.
+[x] `postTextOnEditPause`, while `mode` is `Editing` and the edit input can be read, calls `commitTextEdit` with that text.
+[x] `commitTextEdit` posts through `applyAndPost` when `tryTextCommitOps` returns ops.
+[x] `withPostedEditing` stores the edit text on a new `Editing` value and leaves `mode` as `Editing`.
+
+## Row select during an edit
+
+[x] `UpdateOps.pointerActivateRowAtPos` in `src/Client/UpdateOps.fs`, while `mode` is `Editing`, calls `commitAndStartEditInstanceAtPos`.
+[x] `commitAndStartEditInstanceAtPos` posts through `commitIfEditing`, then `ViewModelRowState.startEditInstanceAtPos` in `src/Shared/ViewModelRowState.fs` starts `Editing` on the clicked row at the click caret.
+[x] `UpdateOps.selectRow` and `UpdateOps.selectInstance` in `src/Client/UpdateOps.fs`, while `mode` is `Editing`, call `commitTextEdit` and leave `mode` as `Editing`.
+
 ## Explanation
 
 Learning F# is a core project goal. For this reason, the Browser is authored in F#.

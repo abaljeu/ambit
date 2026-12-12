@@ -32,3 +32,6 @@ The Browser view layer is the site tree, the selection span, and line rendering.
 [x] `patchDOM` in `src/Client/View.fs` captures scroll, applies the row mutations, calls `fillMountedBlankEdit`, and calls `manageFocus` when `ManageFocus.shouldInvoke` is true.
 [x] A one-line paste stores a new Editing value at the end of the pasted text. `placeEditingCaret` in `src/Client/FocusView.fs` writes that stored index. When the paste event resets the caret, `scheduleCaretAfterPaste` writes that same index again.
 [x] A poll or sync that keeps the same Editing value leaves the live caret. `EditingCaretPreserve.shouldPreserveDomCaret` in `src/Shared/ViewModel.fs` is true, and `ManageFocus.shouldInvoke` is false.
+[x] A one-second pause post stores a new `Editing` value with the same focus and the same `EditCaret`. `EditingCaretPreserve.shouldPreserveDomCaret` in `src/Shared/ViewModel.fs` is true for that pair.
+[x] `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` leaves the field caret when `shouldPreserveDomCaret` is true and `#edit-input` already has focus.
+[x] `Layout.applyRowPatches` in `src/Client/RowView.fs` leaves `#edit-input` text in place when that text is already the live text.

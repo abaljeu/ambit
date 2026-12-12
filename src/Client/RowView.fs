@@ -84,31 +84,36 @@ module Layout =
         for cls in CssClass.toList classes do
             el.classList.add cls
 
+    /// `.amb-file-indicator` on the row, created after the name span when absent.
+    let private ensureFileIndicator (el: HTMLElement) : HTMLElement =
+        let indicator = el.querySelector ".amb-file-indicator"
+        if isNull indicator then
+            let created = document.createElement "span"
+            created.classList.add "amb-file-indicator"
+            let guid = el.querySelector ".amb-node-guid"
+            if isNull guid then
+                el.appendChild created |> ignore
+            else
+                let parent = guid.parentNode
+                if isNull parent then el.appendChild created |> ignore
+                else parent.insertBefore(created, guid.nextSibling) |> ignore
+            created
+        else
+            indicator :?> HTMLElement
+
     /// Apply in-place patches to an existing row DOM element.
     let internal applyRowPatches (el: HTMLElement) (patches: RowPatch list) : unit =
-        let ensureFileIndicator () =
-            let indicator = el.querySelector ".amb-file-indicator"
-            if isNull indicator then
-                let created = document.createElement "span"
-                created.classList.add "amb-file-indicator"
-                let guid = el.querySelector ".amb-node-guid"
-                if isNull guid then
-                    el.appendChild created |> ignore
-                else
-                    let parent = guid.parentNode
-                    if isNull parent then el.appendChild created |> ignore
-                    else parent.insertBefore(created, guid.nextSibling) |> ignore
-                created
-            else
-                indicator :?> HTMLElement
-
         for patch in patches do
             match patch with
             | SetClassName cls -> el.className <- cls
             | SetText txt ->
                 let textDiv = el.querySelector ".amb-text"
                 if not (isNull textDiv) then
-                    (textDiv :?> HTMLElement).textContent <- txt
+                    let node = textDiv :?> HTMLElement
+                    let raw = node.textContent
+                    let current = if isNull raw then "" else raw
+                    if node.id = "edit-input" && current = txt then ()
+                    else node.textContent <- txt
             | SetTextClasses classes ->
                 let textDiv = el.querySelector ".amb-text"
                 if not (isNull textDiv) then
@@ -123,7 +128,7 @@ module Layout =
                 let g = el.querySelector ".amb-node-guid"
                 if not (isNull g) then (g :?> HTMLElement).textContent <- name
             | SetFileIndicator (text, title) ->
-                let indicator = ensureFileIndicator ()
+                let indicator = ensureFileIndicator el
                 indicator.textContent <- text
                 match title with
                 | Some t -> indicator.setAttribute("title", t)
@@ -340,7 +345,8 @@ module Behavior =
             let instId = siteEntry.instanceId
             dispatch (ApplyOp (fun model ->
                 let m, effs = selectInstance instId model
-                let m2, effs2 = zoomInOp m
+                let selected = { m with mode = Selecting }
+                let m2, effs2 = zoomInOp selected
                 m2, effs @ effs2))
         )
 
@@ -369,9 +375,15 @@ module Behavior =
             0
         |> ignore
 
+    let private editPauseDelayMs = 1000
+
     let private onEditKeyDown
             (effectiveMode: Mode) (dispatch: Msg -> unit) (textDiv: HTMLElement) (ev: Event)
             : unit =
+        Gambol.Client.AutoDownloadTimer.armEditPause
+            editPauseDelayMs
+            (fun () ->
+                dispatch (ApplyOp Gambol.Client.UpdateHelpers.postTextOnEditPause))
         let key = ev :?> KeyboardEvent
         if (key.ctrlKey || key.metaKey) && key.key = "p" && not key.shiftKey then
             ev.preventDefault()

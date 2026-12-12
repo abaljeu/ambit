@@ -1,5 +1,5 @@
 # 11 — Type while others change
-**Status**: 
+**Status**: doc
 One job: The outliner in edit mode sees the edit post after a one-second pause in typing, with edit mode still on. The story Type while others change in [Client never fails on server data](plan/client-never-fails/spec.md) is the reason.
 
 Type: coding
@@ -9,20 +9,20 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ### Working
 
-[ ] `RowView.Layout.onEditKeyDown` in `src/Client/RowView.fs`.
-[ ] `AutoDownloadTimer.armOrRearm` in `src/Client/AutoDownloadTimer.fs` takes `delayMs` and `onFire`.
-[ ] `UpdateHelpers.commitTextEdit` in `src/Client/UpdateHelpers.fs` sets `mode` to `Selecting` after a post today.
-[ ] `armOrRearm` clears the previous timeout id, stores the new id, and clears it when the callback fires.
-[ ] `commitTextEdit` posts through `applyAndPost` when `tryTextCommitOps` returns ops.
-[ ] No fact calls `commitTextEdit` or `onEditKeyDown`.
-[ ] `AutoDownloadTimer.armOrRearm` is the timer helper. The auto-download caller passes its own delay. This ticket passes 1000 for the edit box.
-[ ] [[src/Client/RowView.fs]] — `onEditKeyDown` re-arms the timer on each key.
-[ ] [[src/Client/UpdateHelpers.fs]] — `commitTextEdit` posts the text and leaves `mode` as `Editing`.
-[ ] [[src/Client/AutoDownloadTimer.fs]] — `armOrRearm` holds the timer. The delay for this path is 1000.
+[x] `RowView.Layout.onEditKeyDown` in `src/Client/RowView.fs`.
+[x] `AutoDownloadTimer.armOrRearm` in `src/Client/AutoDownloadTimer.fs` takes `delayMs` and `onFire`.
+[x] `UpdateHelpers.commitTextEdit` in `src/Client/UpdateHelpers.fs` posts the text and leaves `mode` as `Editing`.
+[x] `armOrRearm` clears the previous timeout id, stores the new id, and clears it when the callback fires.
+[x] `commitTextEdit` posts through `applyAndPost` when `tryTextCommitOps` returns ops.
+[x] ``commitTextEdit posts text and stays Editing`` calls `commitTextEdit`. No fact calls `onEditKeyDown`.
+[x] `AutoDownloadTimer.armOrRearm` is the timer helper. The auto-download caller passes its own delay. `RowView.Layout.onEditKeyDown` passes 1000 for the edit box.
+[x] [[src/Client/RowView.fs]] — `onEditKeyDown` re-arms the timer on each key.
+[x] [[src/Client/UpdateHelpers.fs]] — `commitTextEdit` posts the text and leaves `mode` as `Editing`.
+[x] [[src/Client/AutoDownloadTimer.fs]] — `armOrRearm` holds the timer. The delay for this path is 1000.
 
 ### Reference
 
-[ ] Story order in [[plan/client-never-fails/arch.md]]
+[x] Story order in [[plan/client-never-fails/arch.md]]
 
 ## Do not load
 
@@ -32,17 +32,22 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Change `onEditKeyDown` so each key calls `armOrRearm` with delay 1000.
-3. [ ] Change `commitTextEdit` so a fired timer posts the text and `mode` stays `Editing`.
-4. [ ] Add the fact named in Outputs.
+1. [x] If an input is missing or does not match this ticket, stop and name that input.
+2. [x] Change `onEditKeyDown` so each key calls `armOrRearm` with delay 1000.
+3. [x] Change `commitTextEdit` so a fired timer posts the text and `mode` stays `Editing`.
+4. [x] Add the fact named in Outputs.
+5. [x] Change `EditingCaretPreserve.shouldPreserveDomCaret` so a new `Editing` value with the same focus and the same `EditCaret` leaves the field caret in place.
+6. [x] Add the fact that the caret survives `commitTextEdit`.
 
 ## Outputs
 
-[ ] `src/Client/RowView.fs`
-[ ] `src/Client/UpdateHelpers.fs`
-[ ] `src/Client/AutoDownloadTimer.fs`
-[ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``commitTextEdit posts text and stays Editing``
+[x] `src/Client/RowView.fs`
+[x] `src/Client/UpdateHelpers.fs`
+[x] `src/Client/AutoDownloadTimer.fs`
+[x] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``commitTextEdit posts text and stays Editing``
+[x] ``commitTextEdit posts text and stays Editing`` calls public `UpdateHelpers.commitTextEdit` with a VM in `Editing` and new text that yields ops, and asserts the returned VM keeps `mode` as `Editing` and `syncInfo.pending` is non-empty.
+[x] `src/Shared/ViewModel.fs` — `EditingCaretPreserve.shouldPreserveDomCaret`
+[x] ``commitTextEdit keeps the field caret through the pause post`` calls public `UpdateHelpers.commitTextEdit` on an `Editing` model and asserts `EditingCaretPreserve.shouldPreserveDomCaret` is true for the model before the call and the model after the call.
 
 ## Stop when
 
@@ -52,8 +57,9 @@ Blockers: [10 — Merge in progress](plan/client-never-fails/issues/10-merge-in-
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``commitTextEdit posts text and stays Editing``
-[ ] All executed tests pass.
+  - `tests/Server.Tests`: ``commitTextEdit keeps the field caret through the pause post``
+[x] All executed tests pass.
 [ ] Write the verdict to `plan/client-never-fails/reports/11-type-while-others-change-check.md`. The first line is `pass` or `fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] A reader who reads only the One job line can say what the ticket builds.

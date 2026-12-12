@@ -40,6 +40,7 @@
     <Compile Include="SearchDialogView.fs" />
     <Compile Include="FileSearchDialogView.fs" />
     <Compile Include="StatusView.fs" />
+    <Compile Include="AutoDownloadTimer.fs" />
     <Compile Include="RowView.fs" />
     <Compile Include="FocusView.fs" />
     <Compile Include="CommandDock.fs" />
@@ -47,7 +48,6 @@
     <Compile Include="View.fs" />
     <Compile Include="SessionState.fs" />
     <Compile Include="BootCacheStore.fs" />
-    <Compile Include="AutoDownloadTimer.fs" />
     <Compile Include="SubmitChangeCallbacks.fs" />
     <Compile Include="App.fs" />
     <Compile Include="Program.fs" />

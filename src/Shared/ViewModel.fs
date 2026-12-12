@@ -404,9 +404,11 @@ type Msg =
 /// True when the field caret stays through the paint.
 /// Same `Editing` mode ref: keystrokes live in the field, and the model
 /// caret stays stale until commit.
+/// Same `EditCaret` and the same focus on a new `Editing` value: the pause
+/// post stores the posted text and the field caret stays.
 /// Stale-empty draft on the same focus becomes that Node's text with caret index 0.
-/// A paste stores the end of the pasted text on a new `Editing` value, so this
-/// returns false and the field uses that end.
+/// A paste or a join stores a new caret on a new `Editing` value, so this
+/// returns false and the field uses that caret.
 [<RequireQualifiedAccess>]
 module EditingCaretPreserve =
     let private focusNodeText (model: VM) : string option =
@@ -437,12 +439,23 @@ module EditingCaretPreserve =
             | _ -> false
         | _ -> false
 
+    /// Pause post keeps the caret from when the edit started. The field caret
+    /// is ahead of that value, so the paint leaves the field caret in place.
+    let private sameCaretSameFocus (prev: VM) (caret: EditCaret) (model: VM) =
+        match prev.mode with
+        | Editing (_, prevCaret) ->
+            prevCaret = caret && sameFocus prev model
+        | _ -> false
+
     let shouldPreserveDomCaret (previousModel: VM option) (model: VM) : bool =
         match previousModel, model.mode with
-        | Some prev, Editing (text, _) when
+        | Some prev, Editing _ when
             LanguagePrimitives.PhysicalEquality prev.mode model.mode ->
             true
         | Some prev, Editing (text, caret) when
             staleEmptySameFocus prev model text caret ->
+            true
+        | Some prev, Editing (_, caret) when
+            sameCaretSameFocus prev caret model ->
             true
         | _ -> false
