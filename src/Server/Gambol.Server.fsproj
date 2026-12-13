@@ -98,11 +98,11 @@
     <Compile Include="BrowserRequestCreds.fs" />
     <Compile Include="RouteTypes.fs" />
     <Compile Include="RouteAuthentication.fs" />
+    <Compile Include="BuildInfo.fs" />
     <Compile Include="RouteAppShell.fs" />
     <Compile Include="WorkspaceUploadLock.fs" />
     <Compile Include="RouteRegistration.fs" />
     <Compile Include="ConfigurationOrder.fs" />
-    <Compile Include="BuildInfo.fs" />
     <Compile Include="Server.fs" />
   </ItemGroup>
 

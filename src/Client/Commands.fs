@@ -312,6 +312,18 @@ let copyOp (model: VM) : VM * Effect list =
             writeClipboardText serialized ignore
             copySelectionOp model
 
+let private aboutStartedText () =
+    let epoch = readBuildEpochSec ()
+    if epoch > 0 then epochSecToTorontoString epoch else "unknown"
+
+let private aboutOp (model: VM) : VM * Effect list =
+    let line =
+        productAboutLine
+            (readProductVersion ())
+            (readDeployStamp ())
+            (aboutStartedText ())
+    { model with lastCmdResult = Some (CmdLastResult.Detail (None, line)) }, []
+
 // ---------------------------------------------------------------------------
 // Command registry
 // ---------------------------------------------------------------------------
@@ -378,6 +390,7 @@ let commandRegistry : CommandEntry2 list =
       prePickCmd Save "git Save" (keyAlways (saveOpFor LoadSavePrePick.Git))
       prePickCmd Save "desk Save" (keyAlways (saveOpFor LoadSavePrePick.Desk))
       cmd CheckGraph (keyAlways validateGraphOp)
+      cmd About (keyAlways aboutOp)
     ]
 
 // ---------------------------------------------------------------------------

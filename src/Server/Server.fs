@@ -253,6 +253,7 @@ module Main =
             with ex -> Error ex
         // Early: capture status + body for errors / mutating / DAV / git.
         // Log file is wiped fresh on each process start; lives under dataDir/SYSTEM/.
+        let processStartUtc = DateTime.UtcNow
         let httpLogFile =
             match dataDirResult with
             | Ok dataDir ->
@@ -270,6 +271,7 @@ module Main =
                 dataDirResult
                 app
                 httpLogFile
+                processStartUtc
         RouteRegistration.registerPersistenceAndRoutes ambit
         |> ignore
 

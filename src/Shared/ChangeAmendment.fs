@@ -28,6 +28,9 @@ module ChangeAmendment =
         || message = oldClassesMismatch
         || message = oldSpanMismatch
 
+    let private isNameConflict (message: string) =
+        message.StartsWith "name conflict:"
+
     let private classSet (classes: CssClasses) =
         classes |> CssClass.toList |> Set.ofList
 
@@ -103,6 +106,92 @@ module ChangeAmendment =
                 else
                     Ok [ Op.SetClasses(nodeId, node.cssClasses, merged) ]
 
+    /// Owned names this Replace introduces. Posted Replace applies at index 0.
+    let private introducedOwnedNames
+        (graph: Graph)
+        (parentId: NodeId)
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        : (NodeId * string) list
+        =
+        let current = GraphChildren.get graph parentId
+        GraphQuery.introducedReplaceChildren 0 current oldChildren newChildren
+        |> GraphQuery.ownedLowerNamesOf graph parentId
+
+    /// Older TRASH owners of the introduced names. Duplicate introduced names stay a conflict.
+    let private trashOccupantIds
+        (graph: Graph)
+        (incoming: (NodeId * string) list)
+        : NodeId list
+        =
+        let names = incoming |> List.map snd
+        if List.isEmpty incoming || names.Length <> (names |> List.distinct).Length then
+            []
+        else
+            incoming
+            |> List.choose (fun (id, lower) ->
+                match ViewModelDeleteOps.trashNodeWithName graph lower with
+                | Some occ when occ <> id -> Some occ
+                | _ -> None)
+            |> List.distinct
+
+    /// Removal, then the posted append. The append runs after the older Node has left TRASH.
+    let private trashNameReplaceOps
+        (parentId: NodeId)
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        (incomingIds: Set<NodeId>)
+        (dropIds: Set<NodeId>)
+        : Op list
+        =
+        let remaining =
+            oldChildren
+            |> List.filter (fun child -> not (Set.contains child.id dropIds))
+        let kept =
+            newChildren
+            |> List.filter (fun child ->
+                Set.contains child.id incomingIds
+                || not (Set.contains child.id dropIds))
+        let removal =
+            if remaining = oldChildren then []
+            else [ ChildListWire.replace parentId oldChildren remaining ]
+        let append =
+            if kept = remaining then []
+            else [ ChildListWire.replace parentId remaining kept ]
+        removal @ append
+
+    /// Drop the older TRASH Node, then accept the posted TRASH append.
+    let private tryAmendTrashName
+        (graph: Graph)
+        (parentId: NodeId)
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        (message: string)
+        : Result<Op list, string>
+        =
+        if parentId <> Graph.trashId then
+            Error message
+        else
+            let incoming =
+                introducedOwnedNames graph parentId oldChildren newChildren
+            let occupants = trashOccupantIds graph incoming
+            if List.isEmpty occupants then
+                Error message
+            else
+                let prior, dropIds =
+                    ViewModelDeleteOps.trashSubtreeRelease graph occupants
+                let replaceOps =
+                    trashNameReplaceOps
+                        parentId
+                        oldChildren
+                        newChildren
+                        (incoming |> List.map fst |> Set.ofList)
+                        dropIds
+                if List.isEmpty prior && List.isEmpty replaceOps then
+                    Error message
+                else
+                    Ok (prior @ replaceOps)
+
     let private tryAmendReplace
         (graph: Graph)
         (parentId: NodeId)
@@ -110,7 +199,9 @@ module ChangeAmendment =
         (newList: ChildNode list)
         (message: string)
         =
-        if message <> oldSpanMismatch then
+        if isNameConflict message then
+            tryAmendTrashName graph parentId anchor newList message
+        elif message <> oldSpanMismatch then
             Error message
         else
             match Map.tryFind parentId graph.nodes with
@@ -150,7 +241,8 @@ module ChangeAmendment =
             | [] -> Ok acc
             | op :: rest ->
                 match Op.apply op current with
-                | ApplyResult.Invalid (_, msg) when isRecoverableCas msg ->
+                | ApplyResult.Invalid (_, msg)
+                    when isRecoverableCas msg || isNameConflict msg ->
                     match tryAmendOp current.graph op msg with
                     | Error err -> Error err
                     | Ok [] -> foldOps rest current acc
@@ -171,7 +263,7 @@ module ChangeAmendment =
     /// Parse apply marks it Unparsed so the outline parse is not skipped.
     let private writeCreatedUnparsed (ops: Op list) (state: GraphAtEvent) =
         createdSpecialIds ops
-        |> List.fold (fun current id ->
+        |> List.fold (fun (current: GraphAtEvent) id ->
             match NoticeGraph.writeGraph (Notice.NodeUnparsed id) current.graph with
             | Ok graph -> { current with graph = graph }
             | Error _ -> current)
@@ -215,7 +307,8 @@ module ChangeAmendment =
         with
         | (ApplyResult.Changed _ | ApplyResult.Unchanged _) as ok ->
             ok, false, ops
-        | ApplyResult.Invalid (_, msg) when isRecoverableCas msg ->
+        | ApplyResult.Invalid (_, msg)
+            when isRecoverableCas msg || isNameConflict msg ->
             match buildAmendedOps ops state with
             | Error err -> ApplyResult.Invalid(state, err), false, ops
             | Ok amended when amended = ops ->

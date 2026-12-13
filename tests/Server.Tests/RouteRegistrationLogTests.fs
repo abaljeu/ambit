@@ -31,6 +31,7 @@ let ``registerPersistenceAndRoutes logs file-agent load failure`` () =
             (Ok dataDir)
             app
             ""
+            System.DateTime.UtcNow
     let returned = RouteRegistration.registerPersistenceAndRoutes ambit
     let text = readErrorsLog dataDir
     let lines =

@@ -263,6 +263,45 @@ module GraphQuery =
 
                     names |> List.exists (fun n -> Set.contains n otherNames)
 
+    /// Children a Replace introduces.
+    /// A full list is index 0 and the old span is the whole current list.
+    /// That list keeps children whose id and ref are already in the old list.
+    /// A partial span treats every new child as introduced.
+    let introducedReplaceChildren
+        (index: int)
+        (current: ChildNode list)
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        : ChildNode list
+        =
+        let fullList = index = 0 && oldChildren.Length = current.Length
+        if fullList then
+            newChildren
+            |> List.filter (fun child ->
+                oldChildren
+                |> List.exists (fun old ->
+                    old.id = child.id && old.ref = child.ref)
+                |> not)
+        else
+            newChildren
+
+    /// Owned children in this list, as id and lowercase Filename.
+    let ownedLowerNamesOf
+        (graph: Graph)
+        (parentId: NodeId)
+        (children: ChildNode list)
+        : (NodeId * string) list
+        =
+        children
+        |> List.choose (fun child ->
+            if Node.childOwnership graph parentId child <> Ownership.Owner then
+                None
+            else
+                graph.nodes
+                |> Map.tryFind child.id
+                |> Option.bind nameLowerOk
+                |> Option.map (fun lower -> child.id, lower))
+
     /// Sibling owned-name uniqueness for names introduced by `introduced`.
     /// Pre-existing sibling dups among non-introduced children do not fail the op.
     let siblingOwnedNameConflict
@@ -272,16 +311,7 @@ module GraphQuery =
         (introduced: ChildNode list)
         : bool
         =
-        let introducedNamed =
-            introduced
-            |> List.choose (fun c ->
-                if Node.childOwnership graph parentId c <> Ownership.Owner then
-                    None
-                else
-                    graph.nodes
-                    |> Map.tryFind c.id
-                    |> Option.bind nameLowerOk
-                    |> Option.map (fun n -> c.id, n))
+        let introducedNamed = ownedLowerNamesOf graph parentId introduced
 
         if List.isEmpty introducedNamed then
             false
