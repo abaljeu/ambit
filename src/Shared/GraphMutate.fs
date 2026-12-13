@@ -279,16 +279,11 @@ module GraphMutate =
             elif index + oldCount > childCount then
                 Error "old span out of bounds"
             else
-                let isFullListWireReplace = index = 0 && oldCount = childCount
-
                 let introducedChildren =
-                    if isFullListWireReplace then
-                        newChildren
-                        |> List.filter (fun nc ->
-                            oldChildren
-                            |> List.exists (fun oc -> oc.id = nc.id && oc.ref = nc.ref)
-                            |> not)
-                    else
+                    GraphQuery.introducedReplaceChildren
+                        index
+                        children
+                        oldChildren
                         newChildren
 
                 let workspacePlacementError =

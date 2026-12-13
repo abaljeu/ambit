@@ -106,12 +106,7 @@ module ChangeAmendment =
                 else
                     Ok [ Op.SetClasses(nodeId, node.cssClasses, merged) ]
 
-    let private nameLowerOf (node: Node) =
-        match node.name with
-        | Filename.Ok name -> Some (name.ToLowerInvariant())
-        | _ -> None
-
-    /// Owned names this Replace introduces. A partial span treats every new child as new.
+    /// Owned names this Replace introduces. Posted Replace applies at index 0.
     let private introducedOwnedNames
         (graph: Graph)
         (parentId: NodeId)
@@ -120,25 +115,8 @@ module ChangeAmendment =
         : (NodeId * string) list
         =
         let current = GraphChildren.get graph parentId
-        let fullList = oldChildren.Length = current.Length
-        let introduced =
-            if fullList then
-                newChildren
-                |> List.filter (fun child ->
-                    oldChildren
-                    |> List.exists (fun old ->
-                        old.id = child.id && old.ref = child.ref)
-                    |> not)
-            else
-                newChildren
-        introduced
-        |> List.choose (fun child ->
-            if Node.childOwnership graph parentId child <> Ownership.Owner then
-                None
-            else
-                Map.tryFind child.id graph.nodes
-                |> Option.bind nameLowerOf
-                |> Option.map (fun lower -> child.id, lower))
+        GraphQuery.introducedReplaceChildren 0 current oldChildren newChildren
+        |> GraphQuery.ownedLowerNamesOf graph parentId
 
     /// Older TRASH owners of the introduced names. Duplicate introduced names stay a conflict.
     let private trashOccupantIds
