@@ -32,9 +32,12 @@ A small set of operations transforms a graph of nodes.
 ## High-level ops
 
 [x] Browser derives structural delete. That delete promotes children and uses trash. File: [ViewModelDeleteOps.fs](../../src/Shared/ViewModelDeleteOps.fs).
-[x] An Owned File Node under TRASH has the incoming File Node's name, ignoring case: Delete removes that TRASH File Node.
-[x] The incoming File Node stays under TRASH with its name.
-[x] Several File Nodes in one Delete share that name: the first File Node keeps the name.
-[x] Each later File Node in that Delete takes the next unused name.
+[x] Delete of a Node with `Filename.Ok`, when an Owned TRASH Node has that name ignoring case, removes that older Node and the Nodes it owns.
+[x] `claimTrashNodeName` plans that removal when the older Node's Header is loaded.
+[x] `applyPosted` adds that removal when a Replace under TRASH fails with `name conflict`, then accepts the append. File: [ChangeAmendment.fs](../../src/Shared/ChangeAmendment.fs).
+[x] The incoming Node stays under TRASH with its name.
+[x] Several named Nodes in one Delete share that name: the first Node keeps the name.
+[x] Each later Node in that Delete takes the next unused name.
+[x] A name conflict whose parent is outside TRASH stays Invalid.
 [x] Browser derives paste, move, and search-driven navigation.
 [x] Browser handles a wikilink and a `[[filepath]]`, with desktop hints and import.
