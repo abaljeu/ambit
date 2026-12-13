@@ -26,7 +26,10 @@ The database is the permanent store of graph and event info.
 
 [x] Ownership: `Owner` or `Ref`. `Owner` means the child list holds the owning edge. `Ref` means the child list holds a reference.
 
-[x] Graph: the in-memory data store, with `root` (`NodeId`) and `nodes` (`Map<NodeId, Node>`). Derived maps `parentByChild` and `ownerParentByChild` are computed from the node map and the child lists.
+[x] Graph: the in-memory data store, with `root` (`NodeId`) and `nodes` (`Map<NodeId, Node>`). Derived maps `parentByChild`, `ownerParentByChild`, and `ownerParentsByChild` are computed from the node map and the child lists.
+[x] `ownerParentsByChild`: each child id maps to every Owner parent. A repeated parent stays in the list. A missing key means that child has no Owner edge.
+[x] [Graph build](src/Shared/GraphBuild.fs) `fromNodes`, `fromExtracted`, and `appendChildren` update `ownerParentsByChild` in the same places that update `ownerParentByChild`.
+[x] A Replace that removes an Owner edge rebuilds that map through `fromNodes`.
 
 [x] Root id: fixed, `Graph.rootId` (`Guid.Empty`).
 
@@ -138,7 +141,12 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Schema follows the domain: tables and columns reflect domain records `Node`, child lists, `Ownership`, and the other records in [Model](src/Shared/Model.fs). They do not mirror outline indentation or line grammar.
 
-[x] Derived parent maps: `Graph.parentByChild` and `Graph.ownerParentByChild` are not stored as separate tables when the node and child-edge data are complete.
+[x] Derived parent maps: `Graph.parentByChild`, `Graph.ownerParentByChild`, and `Graph.ownerParentsByChild` are not stored as separate tables when the node and child-edge data are complete.
+[x] A Change that contains Replace, NewNode, or NewSpecialNode checks ownership for the children among that Change's node ids. The check reads `Graph.ownerParentsByChild`. [Change validation](src/Shared/ChangeValidation.fs) `validateOwnershipSemantics`.
+[x] An Owner parent list whose length is not 1 is an error.
+[x] A child with no Owner edge is an error when that child's claimed owner is Loaded and is not ROOT.
+[x] A call with no child scope checks every child in `parentByChild`.
+[x] The File and Directory placement scan and the duplicate-name scan run on the call with no child scope.
 
 [x] Append-only log: each row in `events` records one Event. The log is one row per Event, not one row per `Op`.
 
@@ -168,7 +176,7 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Load children: it loads `node_children`, sorts by `(parent_id, ordinal)`, and appends `{ ref = …; id = … }` to each parent's `children` list.
 
-[x] Derive maps: it calls `Graph.fromNodes root_id` in [Model](src/Shared/Model.fs) with that map so `parentByChild` and `ownerParentByChild` match the in-memory derivation.
+[x] Derive maps: it calls `Graph.fromNodes root_id` in [Model](src/Shared/Model.fs) with that map so `parentByChild`, `ownerParentByChild`, and `ownerParentsByChild` match the in-memory derivation.
 
 [x] Startup load: at `DbAgent` startup, projection maintenance loads the complete persisted projection into a frozen Graph.
 
