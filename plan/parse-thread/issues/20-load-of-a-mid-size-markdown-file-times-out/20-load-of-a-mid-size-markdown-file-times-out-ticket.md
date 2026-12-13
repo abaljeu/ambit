@@ -1,5 +1,5 @@
 # 20 — Load of a mid-size markdown File times out
-**Status**: build
+**Status**: review
 One job: A user Loads an Unparsed markdown File Node of about 200 lines, and Parse finishes with the Nodes built instead of the message "change processing timed out".
 
 Alan reported this on 2026-12-12 after [PR 722](https://github.com/abaljeu/ambit/pull/722) landed (fb01af94). In his life/moving folder, Load of the File `decluttering.md` shows "change processing timed out". Before 19 — Load parse failure is not silent, that failure was silent, so the timeout may have been there before PR 722. The message is the reason that 19 now shows.
@@ -40,7 +40,7 @@ Blockers: none
 ## Process
 
 1. [x] Investigate posted the Parse ops through `postParseOps` against Postgres, for a cold file near 100, 230, and 400 lines, and for a warm rewrite of each, then for the 242-line file and a 1,000-node parse on graphs of about 10,000, 100,000, and 1,000,000 nodes. The times are in 20 — Investigate.
-2. [ ] Build keeps an owner index on the graph. Each child id maps to every Owner parent. An edit that adds or removes an Owner edge updates that index in the same place it updates `ownerParentByChild`. `validateOwnershipSemantics` in `src/Shared/ChangeValidation.fs` reads that index for the children in `childIdsScope`. A second Owner parent stays an error. A missing Owner stays an error. A shape Change keeps its current scope, so a distant ownership error stays outside that Change. `validateOwnership` uses the same index for the owner checks. The duplicate-name scan stays on that no-scope call. Write `20-build.md`.
+2. [x] Build keeps an owner index on the graph. Each child id maps to every Owner parent. An edit that adds or removes an Owner edge updates that index in the same place it updates `ownerParentByChild`. `validateOwnershipSemantics` in `src/Shared/ChangeValidation.fs` reads that index for the children in `childIdsScope`. A second Owner parent stays an error. A missing Owner stays an error. A shape Change keeps its current scope, so a distant ownership error stays outside that Change. `validateOwnership` uses the same index for the owner checks. The duplicate-name scan stays on that no-scope call. Write `20-build.md`.
 
 Targeted tests. Run these.
 
@@ -51,6 +51,10 @@ Targeted tests. Run these.
 ## Outputs
 
 [x] `20-investigate.md` with the measured times and the cause.
+[x] `src/Shared/Model.fs` — `Graph.ownerParentsByChild` maps each child id to every Owner parent.
+[x] `src/Shared/GraphBuild.fs` — `fromNodes`, `fromExtracted`, and `appendChildren` update that map where they update `ownerParentByChild`.
+[x] `src/Shared/ChangeValidation.fs` — `validateOwnershipSemantics` reads that map for the children in scope.
+[x] `tests/Shared.Tests/HistoryTests.fs` — ``ownerParentsByChild records an added Owner edge and validateOwnership rejects a second Owner and a missing Owner`` reads `Graph.ownerParentsByChild` after `Graph.replace` appends an Owner edge, and reads `ChangeValidation.validateOwnership` for a second Owner edge and a missing Owner.
 
 ## Stop when
 

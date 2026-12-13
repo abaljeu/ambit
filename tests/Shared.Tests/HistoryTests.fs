@@ -968,6 +968,85 @@ let ``applyChange rejects Replace that introduces a second Owner edge`` () =
     let _, msg = ChangeValidation.applyOps ops state0 |> expectInvalid
     Assert.Contains("expected exactly one owner occurrence", msg)
 
+let private requireReplaced (result: Result<Graph, string>) : Graph =
+    match result with
+    | Ok graph -> graph
+    | Error msg -> failwith msg
+
+/// Append one Owner edge. An empty old span at the end is the append path.
+let private appendOwnerEdge (parentId: NodeId) (childId: NodeId) (graph: Graph) : Graph =
+    let kids = Graph.children graph parentId
+    Graph.replace parentId kids.Length [] [ ChildNode.owner childId ] graph
+    |> requireReplaced
+
+[<Fact>]
+let ``ownerParentsByChild records an added Owner edge and validateOwnership rejects a second Owner and a missing Owner`` () =
+    let parentId = NodeId.New()
+    let childId = NodeId.New()
+    let otherId = NodeId.New()
+    let graph0 =
+        Graph.create ()
+        |> Graph.addDetachedNode (Node.Create(parentId, text = "parent"))
+        |> Graph.addDetachedNode (Node.Create(childId, text = "child"))
+        |> Graph.addDetachedNode (Node.Create(otherId, text = "other"))
+    let graph1 =
+        graph0
+        |> appendOwnerEdge Graph.rootId parentId
+        |> appendOwnerEdge parentId childId
+    Assert.Equal(Some [ parentId ], Map.tryFind childId graph1.ownerParentsByChild)
+    Assert.Equal(Some parentId, Map.tryFind childId graph1.ownerParentByChild)
+    match ChangeValidation.validateOwnership graph1 with
+    | Ok () -> ()
+    | Error msg -> failwith msg
+
+    let graph2 =
+        graph1
+        |> appendOwnerEdge Graph.rootId otherId
+        |> appendOwnerEdge otherId childId
+    let owners = graph2.ownerParentsByChild.[childId]
+    Assert.Equal(2, owners.Length)
+    Assert.Contains(parentId, owners)
+    Assert.Contains(otherId, owners)
+    match ChangeValidation.validateOwnershipLocated graph2 with
+    | Ok () -> failwith "expected a second Owner edge"
+    | Error (msg, nodeId) ->
+        Assert.Contains("expected exactly one owner occurrence", msg)
+        Assert.Equal(childId, nodeId)
+
+    let dropped =
+        Graph.replace parentId 0 [ ChildNode.owner childId ] [] graph1
+        |> requireReplaced
+    Assert.Equal(None, Map.tryFind childId dropped.ownerParentsByChild)
+
+    let claimedOwnerId = NodeId.New()
+    let loadedParentId = NodeId.New()
+    let headerId = NodeId.New()
+    let claimedOwner =
+        Node.Create(claimedOwnerId, text = "claimed-owner", owner = Graph.rootId)
+    let loadedParent =
+        Node.Create(loadedParentId, text = "loaded-parent", owner = Graph.rootId)
+    let header =
+        Node.Create(headerId, text = "orphan-ref-header", owner = claimedOwnerId)
+    let nodes =
+        graph0.nodes
+        |> Map.add claimedOwnerId claimedOwner
+        |> Map.add loadedParentId loadedParent
+        |> Map.add headerId header
+    let childMap =
+        graph0.childMap
+        |> Map.add claimedOwnerId []
+        |> Map.add loadedParentId [ ChildNode.reference headerId ]
+        |> Map.add headerId []
+        |> Map.add
+            Graph.rootId
+            (Graph.children graph0 Graph.rootId
+             @ [ ChildNode.owner claimedOwnerId; ChildNode.owner loadedParentId ])
+    let missing = Graph.fromNodes graph0.root nodes childMap
+    Assert.Equal(None, Map.tryFind headerId missing.ownerParentsByChild)
+    match ChangeValidation.validateOwnership missing with
+    | Ok () -> failwith "expected a missing Owner"
+    | Error msg -> Assert.Contains("missing owner", msg)
+
 let private reachableStructure (graph: Graph) =
     let rec walk nodeId (visited, nodes) =
         if Set.contains nodeId visited then

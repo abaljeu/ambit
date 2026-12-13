@@ -75,26 +75,55 @@ module GraphBuild =
                 if Map.containsKey cid a then a else Map.add cid (parentId, i) a)
             acc
 
-    let private addOwnerEdges parentId (kids: ChildNode list) acc =
+    let private consOwnerParent
+        (parentId: NodeId)
+        (childId: NodeId)
+        (owners: Map<NodeId, NodeId list>)
+        =
+        let parents =
+            match Map.tryFind childId owners with
+            | Some existing -> parentId :: existing
+            | None -> [ parentId ]
+        Map.add childId parents owners
+
+    let private addAppendedOwnerParents
+        (parentId: NodeId)
+        (appended: ChildNode list)
+        (owners: Map<NodeId, NodeId list>)
+        =
+        appended
+        |> List.fold
+            (fun acc child ->
+                match child.ref with
+                | Ownership.Ref -> acc
+                | Ownership.Owner -> consOwnerParent parentId child.id acc)
+            owners
+
+    let private addOwnerEdges parentId (kids: ChildNode list) (one, many) =
         // Edge.ref is the write-side source until ChildNode is removed (Phase C).
         // Do not use Node.childOwnership here: fromNodes applies owner fields after
-        // these maps are built.
+        // these maps are built. Map.fold visits parents in id order, so the last
+        // write is the highest parent id, matching ownerParentByChild.
         kids
         |> List.fold
-            (fun a child ->
+            (fun (oneAcc, manyAcc) child ->
                 match child.ref with
-                | Ownership.Owner -> Map.add child.id parentId a
-                | Ownership.Ref -> a)
-            acc
+                | Ownership.Owner ->
+                    Map.add child.id parentId oneAcc,
+                    consOwnerParent parentId child.id manyAcc
+                | Ownership.Ref -> oneAcc, manyAcc)
+            (one, many)
 
     let private buildParentMaps (childMap: Map<NodeId, ChildNode list>) =
         let structural =
             childMap
             |> Map.fold (fun acc pid kids -> addStructuralEdges pid kids acc) Map.empty
-        let owners =
+        let owners, allOwners =
             childMap
-            |> Map.fold (fun acc pid kids -> addOwnerEdges pid kids acc) Map.empty
-        structural, owners
+            |> Map.fold
+                (fun acc pid kids -> addOwnerEdges pid kids acc)
+                (Map.empty, Map.empty)
+        structural, owners, allOwners
 
     let private withLoadedEmpty
         (id: NodeId)
@@ -250,13 +279,14 @@ module GraphBuild =
         let nodesW, childW = ensureWorkspacesNode nodesWithRoot childMap
         let nodesS, childS = ensureSystemNode nodesW childW
         let nodesT, childT = ensureTrashNode nodesS childS
-        let pbc, opc = buildParentMaps childT
+        let pbc, opc, allOwners = buildParentMaps childT
         let nodesWithOwner = applyOwnerField root opc nodesT
         { root = root
           nodes = nodesWithOwner
           childMap = childT
           parentByChild = pbc
           ownerParentByChild = opc
+          ownerParentsByChild = allOwners
           focus = None }
 
     /// Rebuild indexes from an existing graph's nodes and childMap.
@@ -269,13 +299,14 @@ module GraphBuild =
         (nodes: Map<NodeId, Node>)
         (childMap: Map<NodeId, ChildNode list>)
         : Graph =
-        let pbc, opc = buildParentMaps childMap
+        let pbc, opc, allOwners = buildParentMaps childMap
         let nodesWithOwner = applyOwnerField root opc nodes
         { root = root
           nodes = nodesWithOwner
           childMap = childMap
           parentByChild = pbc
           ownerParentByChild = opc
+          ownerParentsByChild = allOwners
           focus = None }
 
     /// Insert a fresh, childless, not-yet-attached node. Such a node contributes no
@@ -300,6 +331,7 @@ module GraphBuild =
     /// and rebuilding the whole graph for each one is quadratic.
     /// `parentByChild` keeps the lowest-keyed parent and `ownerParentByChild` the
     /// highest-keyed owner, matching the fold order `fromNodes` uses.
+    /// `ownerParentsByChild` records every appended Owner parent.
     let appendChildren
         (parentId: NodeId)
         (appended: ChildNode list)
@@ -328,6 +360,8 @@ module GraphBuild =
                         | Some existing when existing >= parentId -> acc
                         | _ -> Map.add child.id parentId acc)
                 graph.ownerParentByChild
+        let ownerParentsByChild =
+            addAppendedOwnerParents parentId appended graph.ownerParentsByChild
         let nodes =
             appended
             |> List.fold
@@ -345,6 +379,7 @@ module GraphBuild =
           childMap = Map.add parentId updatedChildren graph.childMap
           parentByChild = parentByChild
           ownerParentByChild = ownerParentByChild
+          ownerParentsByChild = ownerParentsByChild
           focus = graph.focus }
 
     let nodeCount (graph: Graph) =

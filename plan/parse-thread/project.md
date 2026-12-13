@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: A continuous Server parse thread turns file-shaped disk into Graph, takes priority from Browser wants, and emits Changes. A continuous persist thread turns Graph into disk. Both add Notice through the mailbox private function. The core loop sets the axes.
-Updated: 2026-12-12
+Updated: 2026-12-13
 Started: 2026-09-28
 Actual: 10h 25m
 
@@ -59,3 +59,4 @@ Actual: 10h 25m
 - 2026-12-12 — [19 — Load parse failure is not silent](issues/19-load-parse-failure-is-not-silent/19-load-parse-failure-is-not-silent-ticket.md) is `try`. [19 — Doc](issues/19-load-parse-failure-is-not-silent/19-doc.md) links the pages for the plan Error notice and the Load result. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
 - 2026-12-12 — [20 — Load of a mid-size markdown File times out](issues/20-load-of-a-mid-size-markdown-file-times-out/20-load-of-a-mid-size-markdown-file-times-out-ticket.md) is `investigate`. Alan: Load of `decluttering.md` (about 200 lines, no tables) in his life/moving folder shows "change processing timed out" after PR 722. The 8000 ms bound in `runBounded` fired on the one Change that the Parse posts. The stage and the size effect are not yet measured. Reading notes: [20 — Investigate](issues/20-load-of-a-mid-size-markdown-file-times-out/20-investigate.md). The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
 - 2026-12-12 — [20 — Load of a mid-size markdown File times out](issues/20-load-of-a-mid-size-markdown-file-times-out/20-load-of-a-mid-size-markdown-file-times-out-ticket.md) is `build`. A cold Parse post of 233, 523, and 904 ops finished in 64, 47, and 66 ms on Postgres. Apply is the largest bounded step and grows in line with the op count. The longest apply was 26 ms. The ownership index inside apply would save about 10 ms if skipped. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
+- 2026-12-13 — [20 — Load of a mid-size markdown File times out](issues/20-load-of-a-mid-size-markdown-file-times-out/20-load-of-a-mid-size-markdown-file-times-out-ticket.md) is `review`. `Graph.ownerParentsByChild` keeps every Owner parent. `validateOwnershipSemantics` reads that map for the children the Change touches. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
