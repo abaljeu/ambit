@@ -980,7 +980,7 @@ let private appendOwnerEdge (parentId: NodeId) (childId: NodeId) (graph: Graph) 
     |> requireReplaced
 
 [<Fact>]
-let ``ownerParentsByChild records an added Owner edge and validateOwnership rejects a second Owner and a missing Owner`` () =
+let ``ownerParentsByChild records an add, a second Owner, and a missing Owner`` () =
     let parentId = NodeId.New()
     let childId = NodeId.New()
     let otherId = NodeId.New()
