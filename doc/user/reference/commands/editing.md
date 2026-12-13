@@ -35,9 +35,9 @@ What it does: Delete removes that link to the node. When the link is the owner a
 
 [x] Delete of a file in an Unparsed folder, when refused, names that folder. A folder named docs shows `Delete: the owning directory docs is unparsed; parse it first`.
 [x] Load that folder, then delete the file.
-[x] Delete of a node that has a name, when Trash already holds a node of that name, ignoring case, removes that earlier node for good.
-[x] Delete removes that earlier Trash node when the node is not on screen.
-[x] The earlier folder leaves Trash with the nodes it contains.
+[x] Delete of a node that has a name, when Trash already holds a node of that name, ignoring case, deletes that earlier Trash file.
+[x] Delete deletes that earlier Trash file when the node is not on screen.
+[x] Delete deletes the files in that earlier Trash folder.
 [x] The node you delete keeps its name.
 [x] The Trash path holds the file you just deleted.
 [x] Several nodes in one Delete share that name: the first node keeps the name.

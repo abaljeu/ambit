@@ -6,9 +6,9 @@ Check: pass
 
 [[../../../../doc/current/operations.md]]
 
-[x] Delete of a Node with `Filename.Ok` removes the older TRASH Node of that name and the Nodes it owns.
-[x] `claimTrashNodeName` plans that removal when the Header is loaded.
-[x] `applyPosted` adds that removal when a Replace under TRASH fails with `name conflict`.
+[x] Delete of a Node with `Filename.Ok` deletes the older TRASH Node's file, unlinks that Node and the Nodes it owns, and startup garbage collection deletes that Node.
+[x] `claimTrashNodeName` plans that unlink when the Header is loaded.
+[x] `applyPosted` adds that unlink when a Replace under TRASH fails with `name conflict`.
 [x] The incoming Node keeps its name under TRASH.
 [x] A name conflict outside TRASH stays Invalid.
 
@@ -22,9 +22,9 @@ Check: pass
 
 [[../../../../doc/user/reference/commands/editing.md]]
 
-[x] Delete of a node that has a name removes the earlier Trash node of that name.
-[x] Delete removes that earlier Trash node when the node is not on screen.
-[x] The earlier folder leaves Trash with the nodes it contains.
+[x] Delete of a node that has a name deletes the earlier Trash file of that name.
+[x] Delete deletes that earlier Trash file when the node is not on screen.
+[x] Delete deletes the files in that earlier Trash folder.
 [x] The node you delete keeps its name.
 [x] The Trash path holds the file you just deleted.
 
@@ -37,3 +37,8 @@ Check: pass
 [x] Status is `try`.
 [x] [Delete Ref](../../project.md) Stage is `try`.
 [x] [Projects overview](../../../index.md) keeps this ticket as the next ticket.
+
+## 5. Correction
+
+[x] Alan 2026-12-12: Delete deletes the older same-named TRASH file, unlinks that Node and the Nodes it owns, and startup garbage collection deletes that Node.
+[x] The Current lines and the User lines above record that correction. The user lines say the earlier Trash file is deleted.

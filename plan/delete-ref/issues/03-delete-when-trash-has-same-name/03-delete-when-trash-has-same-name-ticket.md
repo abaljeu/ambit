@@ -1,6 +1,6 @@
 # 03 — Delete succeeds when trash has a same-named file
 **Status**: try
-One job: A person Deletes a named Node, and that Delete succeeds when TRASH already owns that name: the older TRASH Node is permanently deleted, and the incoming Node keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
+One job: A person Deletes a named Node, and that Delete succeeds when TRASH already owns that name: that older Node's file is deleted, that Node and the Nodes it owns are unlinked, startup garbage collection deletes that Node, and the incoming Node keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
 Blockers: none
