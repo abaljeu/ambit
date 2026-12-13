@@ -1,5 +1,5 @@
 # 20 — Load of a mid-size markdown File times out
-**Status**: review
+**Status**: refactor
 One job: A user Loads an Unparsed markdown File Node of about 200 lines, and Parse finishes with the Nodes built instead of the message "change processing timed out".
 
 Alan reported this on 2026-12-12 after [PR 722](https://github.com/abaljeu/ambit/pull/722) landed (fb01af94). In his life/moving folder, Load of the File `decluttering.md` shows "change processing timed out". Before 19 — Load parse failure is not silent, that failure was silent, so the timeout may have been there before PR 722. The message is the reason that 19 now shows.
