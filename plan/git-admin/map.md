@@ -18,9 +18,10 @@ A live git process is a git call in flight in Ambit's git runner for that reposi
 
 ## 3. Scope
 
-This Project is one ticket, [01 — Report and clear a stale git lock](issues/01-report-and-clear-a-stale-git-lock/01-report-and-clear-a-stale-git-lock-ticket.md).
+This Project is two tickets.
 
-The ticket names about ten source files.
+- [01 — Answer git lock status and clear a stale lock](issues/01-answer-git-lock-status-and-clear-a-stale-lock/01-answer-git-lock-status-and-clear-a-stale-lock-ticket.md)
+- [02 — Add Git status and Clear git lock](issues/02-add-git-status-and-clear-git-lock/02-add-git-status-and-clear-git-lock-ticket.md)
 
 These stay as they are:
 
@@ -29,4 +30,4 @@ These stay as they are:
 - A repository other than the Workspace Node's own directory
 - Desktop git
 
-The command names and the Workspace rule are decisions in the ticket.
+The command names are a decision in 02 — Add Git status and Clear git lock. The Workspace rule is a decision in 01 — Answer git lock status and clear a stale lock.

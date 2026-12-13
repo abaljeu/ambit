@@ -5,9 +5,10 @@ This folder is the Project [Git admin](project.md).
 ## Sequence
 
 - map: [map.md](map.md)
-- ticket: [01 — Report and clear a stale git lock](issues/01-report-and-clear-a-stale-git-lock/01-report-and-clear-a-stale-git-lock-ticket.md)
+- ticket: [01 — Answer git lock status and clear a stale lock](issues/01-answer-git-lock-status-and-clear-a-stale-lock/01-answer-git-lock-status-and-clear-a-stale-lock-ticket.md)
+- ticket: [02 — Add Git status and Clear git lock](issues/02-add-git-status-and-clear-git-lock/02-add-git-status-and-clear-git-lock-ticket.md)
 
-The ticket folder's [CONTEXT.md](issues/01-report-and-clear-a-stale-git-lock/CONTEXT.md) names build, then review.
+Each ticket folder's CONTEXT.md names build, then review.
 
 ## Handoff
 

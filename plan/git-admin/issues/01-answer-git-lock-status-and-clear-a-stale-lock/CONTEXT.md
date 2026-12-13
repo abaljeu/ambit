@@ -1,6 +1,6 @@
 # CONTEXT
 
-This folder is ticket 01 — Report and clear a stale git lock.
+This folder is ticket 01 — Answer git lock status and clear a stale lock.
 
 ## Sequence
 
