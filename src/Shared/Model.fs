@@ -248,8 +248,11 @@ type Graph =
       childMap: Map<NodeId, ChildNode list>
       /// Child id -> structural parent and index (min parent NodeId wins when shared).
       parentByChild: Map<NodeId, NodeId * int>
-      /// Child id -> graph parent along the single Ownership.Owner edge.
+      /// Child id -> one Owner parent (highest parent id when several exist).
       ownerParentByChild: Map<NodeId, NodeId>
+      /// Child id -> every Owner parent. A repeated parent stays listed.
+      /// No key means that child has no Owner edge.
+      ownerParentsByChild: Map<NodeId, NodeId list>
       /// Ephemeral extract-pack Focus. JSON and History omit this field.
       focus: NodeId option }
 

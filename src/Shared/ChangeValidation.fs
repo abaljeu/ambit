@@ -3,33 +3,22 @@ namespace Gambol.Shared
 /// Validation and apply functions for Change operations with ownership semantics.
 [<RequireQualifiedAccess>]
 module ChangeValidation =
+    /// Children the check reads. A scope stays on those ids that are children.
+    /// No scope is every child. Both use `parentByChild`, not a walk of `childMap`.
+    let private childrenInScope (graph: Graph) (childIdsScope: Set<NodeId> option) =
+        match childIdsScope with
+        | None ->
+            graph.parentByChild
+            |> Map.fold (fun acc id _ -> Set.add id acc) Set.empty
+        | Some ids ->
+            ids |> Set.filter (fun id -> Map.containsKey id graph.parentByChild)
+
     let private validateOwnershipSemantics
         (graph: Graph)
         (childIdsScope: Set<NodeId> option)
         : Result<unit, string * NodeId> =
-        let allChildren =
-            graph.childMap
-            |> Map.toList
-            |> List.collect (fun (parentId, children) ->
-                children |> List.map (fun child -> parentId, child))
-
-        let allChildIds =
-            allChildren |> List.map (fun (_, child) -> child.id) |> Set.ofList
-
-        let ownerByChildId =
-            allChildren
-            |> List.choose (fun (parentId, child) ->
-                match Node.childOwnership graph parentId child with
-                | Ownership.Owner -> Some(child.id, parentId)
-                | Ownership.Ref -> None)
-            |> List.groupBy fst
-            |> List.map (fun (childId, pairs) -> childId, (pairs |> List.map snd))
-            |> Map.ofList
-
-        let childIdsToCheck =
-            match childIdsScope with
-            | None -> allChildIds
-            | Some ids -> Set.intersect ids allChildIds
+        let childIdsToCheck = childrenInScope graph childIdsScope
+        let ownerByChildId = graph.ownerParentsByChild
 
         let locatedChildDetail (id: NodeId) : string =
             let text =
@@ -158,6 +147,11 @@ module ChangeValidation =
                     match childIdsScope with
                     | Some _ -> Ok ()
                     | None ->
+                        let allChildren =
+                            graph.childMap
+                            |> Map.toList
+                            |> List.collect (fun (parentId, children) ->
+                                children |> List.map (fun child -> parentId, child))
                         let invalidPlacementChild =
                             allChildren
                             |> Seq.tryPick (fun (parentId, child) ->
