@@ -55,3 +55,54 @@ The following issues were found beyond the ticket scope.  The fixes are suggeste
 The PR body has no Found elsewhere list.
 
 - No findings.
+
+## 7. Post-refactor
+
+Head `7aad0a3c` is `03: share the Replace introduced-children rule`. The range is that commit on `f19262dd`.
+
+Check: pass
+
+### 7.1 Standards
+
+- `python3 scripts/standards-scan.py --diff f19262dd` printed `introducedReplaceChildren` at 18 lines and `ownedLowerNamesOf` at 16 lines.
+- `python3 scripts/measure-fs-size.py` measured `introducedOwnedNames` at 11 lines and `siblingOwnedNameConflict` at 33 lines.
+- Each of those bindings is 40 lines or under. Each new source line is 100 characters or under. The scan printed no tab, no mutable, and no GLOSSARY.md PHRASE line.
+- `introducedReplaceChildren` takes four arguments. The Argument Count smell starts above four.
+- Section 1. Standards names Duplicated Code in `introducedOwnedNames`. `introducedReplaceChildren` holds that full-list versus partial-span rule. `GraphMutate.replace` calls it with the Replace index and the current child list. `introducedOwnedNames` calls it at index 0. `ownedLowerNamesOf` holds the owned id and lowercase Filename list. `siblingOwnedNameConflict` and `introducedOwnedNames` call it.
+- `GraphMutate.replace` stays 200 lines from before this commit. The hunk shortens that function. Long lines in it sit outside the hunk.
+- No findings.
+
+### 7.2 Spec
+
+- A full list has index 0, and the old list length equals the current list length. That list keeps a child whose id and ref are already in the old list.
+- A partial span treats every new child as introduced.
+- `History.applyReplace` calls `GraphMutate.replace` with index 0. `Op.Replace` carries the old list and the new list.
+- `introducedOwnedNames` passes index 0. With that index, a full list is the same length check the previous `introducedOwnedNames` used.
+- `ownedLowerNamesOf` reads `Filename.Ok` through `nameLowerOk` and applies `ToLowerInvariant`. The removed `nameLowerOf` used that match.
+- The Delete decisions stay on the same seams. A named Node that moves to TRASH keeps its name. The older TRASH Node of that name leaves ownership.
+
+### 7.3 Arch
+
+- `plan/delete-ref/arch.md` is absent.
+- `introducedReplaceChildren` and `ownedLowerNamesOf` live in `GraphQuery`, beside `siblingOwnedNameConflict`. The callers stay `GraphMutate.replace` and `ChangeAmendment.introducedOwnedNames`.
+- No findings.
+
+### 7.4 Tests
+
+- `scripts/agent-test.sh --full` at `7aad0a3c` printed pid `2732` and `/tmp/ambit-full-suite-20261213-010649.log`. `scripts/check-test.sh 2732` printed `DONE` and that log path.
+- `tests/Server.Tests` passed 840, failed 0, skipped 1, total 841. Duration 3 m 43 s.
+- `tests/Shared.Tests` passed 1970, failed 0, skipped 4, total 1974. Duration 28 s.
+- The skip set matches section 4. Tests.
+- ``applyPosted deletes the older TRASH File and keeps the incoming name``, ``applyPosted deletes the older TRASH Directory and keeps the incoming name``, and ``applyPosted rejects a name conflict outside TRASH`` cover the amendment caller. ``Replace rejects move of nested file onto root when workspace name conflicts`` covers a partial-span Replace through `GraphMutate.replace`.
+- The helpers stay the list in section 4. Tests.
+
+### 7.5 Miss
+
+- No findings.
+
+### 7.6 Found elsewhere
+
+- The PR body has no Found elsewhere list.
+- No findings.
+
+Ticket Status stays doc.
