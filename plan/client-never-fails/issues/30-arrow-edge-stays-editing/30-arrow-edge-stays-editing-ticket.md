@@ -48,6 +48,8 @@ Blockers: none
 [ ] `tests/Server.Tests/BrowserResidencyClientTests.fs` — add ``Arrow up on the first visible row moves the caret to the start`` and ``Arrow down on the last visible row moves the caret to the end``
 [ ] ``Arrow up on the first visible row moves the caret to the start`` starts from a model in `Editing` with a caret such as `EditCaret.Utf16Index 2`, focused on the first visible row, calls the arrow-up move, and asserts that `mode` is still `Editing` with the same text and the caret `EditCaret.Utf16Index 0`, that `selectedNodes` is unchanged, and that the returned effects are empty.
 [ ] ``Arrow down on the last visible row moves the caret to the end`` does the same with the arrow-down move on the last visible row, and asserts the caret `EditCaret.EndOfText`.
+[ ] ``Arrow up on the first visible row moves the caret to the start`` calls public `UpdateEdit.moveEditUpAtClientX` on a `modelFor` VM in `Editing` on the first visible row, and asserts the returned VM keeps `mode` as `Editing`, the same text, caret `EditCaret.Utf16Index 0`, unchanged `selectedNodes`, and empty effects.
+[ ] ``Arrow down on the last visible row moves the caret to the end`` calls public `UpdateEdit.moveEditDownAtClientX` on a `modelFor` VM in `Editing` on the last visible row, and asserts the returned VM keeps `mode` as `Editing`, the same text, caret `EditCaret.EndOfText`, unchanged `selectedNodes`, and empty effects.
 [ ] Each fact fails before the change and passes after it.
 
 ## Stop when
