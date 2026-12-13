@@ -27,47 +27,47 @@ Blockers: none
 
 #### Git runner
 
-[ ] `GitRun` in `src/Shared/dotnet/GitRun.fs` is the sole entry that starts a `git` process. `gitExec` takes `workDir` and `arguments` and calls `ProcessExec.runCapture`. `gitCapture` takes a `ProcessStartInfo` configure callback and an optional stdin writer.
-[ ] `GitSave.runGit` in `src/Server/GitSave.fs` calls `GitRun.gitExec`. `WorkspaceGit` and `GitCheckIgnore` reach git through that same module.
-[ ] `GitRun` keeps no in-flight count. A call is in flight only while `runCapture` has not returned.
-[ ] `ProcessExec.runCapture` in `src/Shared/dotnet/ProcessExec.fs` sets `WorkingDirectory` from the configure callback. Ambit's git calls set that directory to the repository root.
+[x] `GitRun` in `src/Shared/dotnet/GitRun.fs` is the sole entry that starts a `git` process. `gitExec` takes `workDir` and `arguments` and calls `ProcessExec.runCapture`. `gitCapture` takes a `ProcessStartInfo` configure callback and an optional stdin writer.
+[ ] `GitSave.runGit` in `src/Server/GitSave.fs` calls `GitRun.gitExec`. `WorkspaceGit` and `GitCheckIgnore` reach git through that same module. `GitCheckIgnore` in `src/Shared/dotnet/GitCheckIgnore.fs` calls `GitRun.gitExec` and `GitRun.gitCapture` and does not call `GitSave.runGit`.
+[x] `GitRun` keeps no in-flight count. A call is in flight only while `runCapture` has not returned.
+[x] `ProcessExec.runCapture` in `src/Shared/dotnet/ProcessExec.fs` sets `WorkingDirectory` from the configure callback. Ambit's git calls set that directory to the repository root.
 
 #### Workspace directory
 
-[ ] `WorkspaceGit.isRepo` in `src/Server/WorkspaceGit.fs` is `Directory.Exists` of `Path.Combine(workspaceRoot, ".git")`. A `.git` file is not a repository for this ticket.
-[ ] `DocumentPersistPath.workspaceRootFor` in `src/Server/DocumentPersistPath.fs` resolves `DocumentPartition.artifactDirectoryRelative` under the data directory. `resolveUnderDataDir` returns `Error` when a segment is `..` or `Path.GetFullPath` escapes the data directory.
-[ ] `Path.GetFullPath` leaves a directory symlink under the data directory. `Directory.ResolveLinkTarget(path, returnFinalTarget = true)` returns the final target. A symlink `life` whose target is outside the data directory stays inside the prefix from `GetFullPath` and is outside from `ResolveLinkTarget`.
-[ ] `DocumentPartition.artifactDirectoryRelative` returns `None` for `Graph.rootId`, and `Some (name + "/")` for a named Workspace. `workspaceRootFor` therefore returns `None` for ROOT.
-[ ] `DocumentPersistPath.repositoryRoot` returns `dataDirBase dataDir` when the enclosing Workspace is `Graph.rootId`. For any other node it returns `workspaceRootFor`.
-[ ] `GraphBuild` creates ROOT with `kind = Special Workspace`. A named Workspace Node also has kind `Special Workspace`. The Workspaces Node has kind `Special Workspaces`.
-[ ] `GraphQuery.enclosingWorkspace` walks the owner chain to a node of kind `Special Workspace`, including ROOT.
+[x] `WorkspaceGit.isRepo` in `src/Server/WorkspaceGit.fs` is `Directory.Exists` of `Path.Combine(workspaceRoot, ".git")`. A `.git` file is not a repository for this ticket.
+[x] `DocumentPersistPath.workspaceRootFor` in `src/Server/DocumentPersistPath.fs` resolves `DocumentPartition.artifactDirectoryRelative` under the data directory. `resolveUnderDataDir` returns `Error` when a segment is `..` or `Path.GetFullPath` escapes the data directory.
+[ ] `Path.GetFullPath` leaves a directory symlink under the data directory. `Directory.ResolveLinkTarget(path, returnFinalTarget = true)` returns the final target. A symlink `life` whose target is outside the data directory stays inside the prefix from `GetFullPath` and is outside from `ResolveLinkTarget`. The code has no `Directory.ResolveLinkTarget` call.
+[x] `DocumentPartition.artifactDirectoryRelative` returns `None` for `Graph.rootId`, and `Some (name + "/")` for a named Workspace. `workspaceRootFor` therefore returns `None` for ROOT.
+[x] `DocumentPersistPath.repositoryRoot` returns `dataDirBase dataDir` when the enclosing Workspace is `Graph.rootId`. For any other node it returns `workspaceRootFor`.
+[x] `GraphBuild` creates ROOT with `kind = Special Workspace`. A named Workspace Node also has kind `Special Workspace`. The Workspaces Node has kind `Special Workspaces`.
+[x] `GraphQuery.enclosingWorkspace` walks the owner chain to a node of kind `Special Workspace`, including ROOT.
 
 #### Lock files and the log
 
-[ ] A git lock file is a file under that repository's `.git` directory whose name ends with `.lock`. `index.lock` is the file that blocked Save. The same set includes `HEAD.lock`, `config.lock`, `packed-refs.lock`, and `refs/**/*.lock`.
-[ ] `ErrorLog.append` in `src/Server/ErrorLog.fs` has signature `(dataDir: string) -> (kind: string) -> (detail: string) -> unit`. `logPath` is `<dataDir>/SYSTEM/errors.log`. The line shape is `timestamp kind detail`.
+[ ] A git lock file is a file under that repository's `.git` directory whose name ends with `.lock`. `index.lock` is the file that blocked Save. The same set includes `HEAD.lock`, `config.lock`, `packed-refs.lock`, and `refs/**/*.lock`. The code has no `*.lock` scan under `.git` before `GitLock.fs`.
+[x] `ErrorLog.append` in `src/Server/ErrorLog.fs` has signature `(dataDir: string) -> (kind: string) -> (detail: string) -> unit`. `logPath` is `<dataDir>/SYSTEM/errors.log`. The line shape is `timestamp kind detail`.
 
 #### Commands
 
-[ ] `CommandId` and `allCommands` live in `src/Shared/CommandEntry.fs`. The last row is `About`, with `name = "About"`, `keys = []`, `keyScope = SelectionOrEditing`, and `iconId = None`.
-[ ] ``allCommands has unique ids for every CommandId case`` in `tests/Shared.Tests/CommandEntryTests.fs` requires one `allCommands` row per union case.
-[ ] `commandRegistry` in `src/Client/Commands.fs` ends with `cmd About (keyAlways aboutOp)`. `cmd` copies `displayName` from `allCommands`.
-[ ] `ViewModel.tryFocusedNodeId` in `src/Shared/ViewModelSelection.fs` returns the focused `NodeId` when the selection still points at a child. `ViewModel` re-exports it.
-[ ] `Controller.withDiagnostic` in `src/Client/Controller.fs` keeps a `lastCmdResult` the op already set, and sets `CmdLastResult.Ok` when the op leaves `lastCmdResult` unchanged. `CmdLastResult.Detail` and `CmdLastResult.Error` are the result cases the palette shows.
-[ ] `Effect` in `src/Shared/ViewModelSync.fs` is the client effect list. `runEffect` inside `createRuntime` in `src/Client/App.fs` is the match on that list. It posts with `postJson` and `jsonMutatingPostHeaders`, and applies a model change with `dispatch (ApplyOp ...)`.
+[x] `CommandId` and `allCommands` live in `src/Shared/CommandEntry.fs`. The last row is `About`, with `name = "About"`, `keys = []`, `keyScope = SelectionOrEditing`, and `iconId = None`.
+[x] ``allCommands has unique ids for every CommandId case`` in `tests/Shared.Tests/CommandEntryTests.fs` requires one `allCommands` row per union case.
+[x] `commandRegistry` in `src/Client/Commands.fs` ends with `cmd About (keyAlways aboutOp)`. `cmd` copies `displayName` from `allCommands`.
+[x] `ViewModel.tryFocusedNodeId` in `src/Shared/ViewModelSelection.fs` returns the focused `NodeId` when the selection still points at a child. `ViewModel` re-exports it.
+[x] `Controller.withDiagnostic` in `src/Client/Controller.fs` keeps a `lastCmdResult` the op already set, and sets `CmdLastResult.Ok` when the op leaves `lastCmdResult` unchanged. `CmdLastResult.Detail` and `CmdLastResult.Error` are the result cases the palette shows.
+[x] `Effect` in `src/Shared/ViewModelSync.fs` is the client effect list. `runEffect` inside `createRuntime` in `src/Client/App.fs` is the match on that list. It posts with `postJson` and `jsonMutatingPostHeaders`, and applies a model change with `dispatch (ApplyOp ...)`.
 
 #### Route
 
-[ ] `POST /ambit/file-status` and `GET /ambit/workspace-remotes` are registered in `src/Server/RouteRegistration.fs`. `withAdmittedChanges` requires a browser cookie and passes a `CoreChangesDoor`.
-[ ] `Api.getWorkspaceRemotes` in `src/Server/Api.fs` loads the graph with `CoreDoor.graphAtEvent`.
-[ ] `Serialization.encodeNodeId` and `Serialization.decodeNodeId` in `src/Shared/Serialization.fs` encode a `NodeId` as a guid.
-[ ] `ServerCapabilities` in `src/Shared/ServerCapabilities.fs` stays `{ canGitSave: bool; canFileStatus: bool }`. `GitSaveResponse` in that file is the existing command response record the client decodes.
+[ ] `POST /ambit/file-status` and `GET /ambit/workspace-remotes` are registered in `src/Server/RouteRegistration.fs`. `withAdmittedChanges` requires a browser cookie and passes a `CoreChangesDoor`. `registerSaveRoutes` in `RouteRegistration.fs` registers `POST /ambit/file-status` with `Auth.IsAuthenticated` only and does not use `withAdmittedChanges`.
+[x] `Api.getWorkspaceRemotes` in `src/Server/Api.fs` loads the graph with `CoreDoor.graphAtEvent`.
+[x] `Serialization.encodeNodeId` and `Serialization.decodeNodeId` in `src/Shared/Serialization.fs` encode a `NodeId` as a guid.
+[x] `ServerCapabilities` in `src/Shared/ServerCapabilities.fs` stays `{ canGitSave: bool; canFileStatus: bool }`. `GitSaveResponse` in that file is the existing command response record the client decodes.
 
 ### Reference
 
-[ ] [Ticket rules](plan/context/ticket-rules.md) are the rules for this file.
-[ ] [About](doc/user/reference/commands/about.md) is the palette-only command page this ticket's page follows.
-[ ] [Commands](doc/user/reference/commands.md) is the command index.
+[x] [Ticket rules](plan/context/ticket-rules.md) are the rules for this file.
+[x] [About](doc/user/reference/commands/about.md) is the palette-only command page this ticket's page follows.
+[x] [Commands](doc/user/reference/commands.md) is the command index.
 
 ## Do not load
 
@@ -111,12 +111,16 @@ Blockers: none
 [ ] `doc/user/reference/commands/git.md`
 [ ] `doc/user/reference/commands.md`
 [ ] `tests/Server.Tests/GitLockTests.fs` — ``git status names the lock file and no live git process``
+[ ] ``git status names the lock file and no live git process`` observes `GitLock.answer` with `clear = false` for `detail` and `cleared`, and observes `.git/index.lock` on disk.
 [ ] ``git status names the lock file and no live git process`` builds a named Workspace `life` with `.git/index.lock` and asserts the status detail is `Git lock: index.lock. Git process: none.` and `cleared = false`. The lock file remains.
 [ ] `tests/Server.Tests/GitLockTests.fs` — ``clear stale lock deletes the lock and logs that it was cleared as stale``
+[ ] ``clear stale lock deletes the lock and logs that it was cleared as stale`` observes `GitLock.answer` with `clear = true`, the lock file on disk, and `<dataDir>/SYSTEM/errors.log`.
 [ ] ``clear stale lock deletes the lock and logs that it was cleared as stale`` clears that lock, asserts the file is gone, asserts the detail is `Cleared stale git lock: index.lock.`, and asserts `<dataDir>/SYSTEM/errors.log` contains `GIT-LOCK` and `cleared stale lock index.lock`.
 [ ] `tests/Server.Tests/GitLockTests.fs` — ``clear lock leaves the file when a git call is in flight``
+[ ] ``clear lock leaves the file when a git call is in flight`` observes `GitLock.answer` with `clear = true`, `.git/index.lock` on disk, and `<dataDir>/SYSTEM/errors.log`.
 [ ] ``clear lock leaves the file when a git call is in flight`` calls `GitRun.noteCallStart` on the `life` directory, clears, asserts the lock file remains, asserts the detail is `Git process is live. Lock left in place.`, asserts the log has no `cleared stale lock` line, then calls `GitRun.noteCallFinish`.
 [ ] `tests/Server.Tests/GitLockTests.fs` — ``clear lock on a non-workspace node or an outside path changes nothing``
+[ ] ``clear lock on a non-workspace node or an outside path changes nothing`` observes `GitLock.answer` with `clear = true` for `detail` and unchanged lock files on disk.
 [ ] ``clear lock on a non-workspace node or an outside path changes nothing`` clears a File node and asserts the enclosing Workspace lock remains and the detail is `Clear git lock runs on a Workspace Node.` It also makes the Workspace directory a symlink to a directory outside the data directory that holds `.git/index.lock`, clears, asserts that outside lock remains, and asserts the detail is `Path is outside the Workspace tree.`
 [ ] `tests/Server.Tests/Gambol.Server.Tests.fsproj`
 [ ] `tests/Shared.Tests/CommandEntryTests.fs` — ``allCommands has unique ids for every CommandId case``
