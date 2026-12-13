@@ -155,17 +155,22 @@ module ViewModelDeleteOps =
                     ChildListWire.updateChildAt promoParentId oldChildren promoIdx newChild)
             | _ -> None)
 
-    let private isFileNode (node: Node) =
-        match node.kind with
-        | Special File -> true
-        | _ -> false
-
-    /// Owned File already stored under TRASH with this lowercase name.
-    let private trashFileWithName (graph: Graph) (nameLower: string) : NodeId option =
-        GraphQuery.ownedArtifactsInUniquenessScope graph Graph.trashId None
+    /// Owned Node under TRASH whose Filename matches this lowercase name.
+    let trashNodeWithName (graph: Graph) (nameLower: string) : NodeId option =
+        let scoped =
+            GraphQuery.ownedArtifactsInUniquenessScope graph Graph.trashId None
+        let direct =
+            GraphChildren.get graph Graph.trashId
+            |> List.choose (fun child ->
+                if Node.childOwnership graph Graph.trashId child <> Ownership.Owner then
+                    None
+                else
+                    Some child.id)
+        scoped @ direct
+        |> List.distinct
         |> List.tryFind (fun id ->
             match Map.tryFind id graph.nodes with
-            | Some node when isFileNode node ->
+            | Some node ->
                 match node.name with
                 | Filename.Ok name -> name.ToLowerInvariant() = nameLower
                 | _ -> false
@@ -186,9 +191,9 @@ module ViewModelDeleteOps =
         else
             Some (Op.SetName(nodeId, baseName, newName)), reserved'
 
-    /// A File whose name is taken by a TRASH File keeps that name and releases it.
-    /// A later File in the same plan, and every non-File, still uses the rename.
-    let private claimTrashFileName
+    /// A named Node taken under TRASH keeps that name and releases the older Node.
+    /// A later Node in the same plan that claims the released name still uses the rename.
+    let private claimTrashNodeName
         (graph: Graph)
         (item: ClassifiedDelete)
         (reserved: Set<string>)
@@ -201,10 +206,8 @@ module ViewModelDeleteOps =
             | Some baseName ->
                 let lower = baseName.ToLowerInvariant()
                 let occupant =
-                    if isFileNode node && not (Set.contains lower reserved) then
-                        trashFileWithName graph lower
-                    else
-                        None
+                    if Set.contains lower reserved then None
+                    else trashNodeWithName graph lower
                 match occupant with
                 | Some occId -> None, Set.add lower reserved, Some occId
                 | None ->
@@ -223,7 +226,7 @@ module ViewModelDeleteOps =
                     match item.action with
                     | MoveToTrash ->
                         let op, reserved', release =
-                            claimTrashFileName graph item reserved
+                            claimTrashNodeName graph item reserved
                         let ops' =
                             match op with
                             | Some rename -> rename :: ops
@@ -246,13 +249,18 @@ module ViewModelDeleteOps =
             || (Node.documentStateEnum node <> Unparsed
                 && Node.documentStateEnum node <> PullingFile)
 
-    /// Subtree removals for a released TRASH File. The TRASH child itself is separate
-    /// so the append's old span is the list after that removal.
-    let private subtreeReleaseOps (graph: Graph) (releaseIds: NodeId list) : Op list =
-        releaseIds
-        |> List.collect (fun rootId ->
-            hardDeleteSubtreePlan graph rootId
-            |> Map.toList
+    /// Child-list removals for these TRASH subtrees. The TRASH list stays for the caller.
+    let trashSubtreeRelease (graph: Graph) (rootIds: NodeId list) : Op list * Set<NodeId> =
+        let indexed =
+            rootIds
+            |> List.collect (fun id ->
+                hardDeleteSubtreePlan graph id |> Map.toList)
+            |> List.groupBy fst
+            |> List.map (fun (parentId, pairs) ->
+                parentId,
+                pairs |> List.collect snd |> List.distinct |> List.sort)
+        let ops =
+            indexed
             |> List.choose (fun (parentId, indices) ->
                 if parentId = Graph.trashId
                    || not (releaseReplaceAllowed graph parentId) then
@@ -263,7 +271,24 @@ module ViewModelDeleteOps =
                         ChildListWire.removeIndices
                             parentId
                             children
-                            (Set.ofList indices))))
+                            (Set.ofList indices)))
+        let dropIds =
+            match List.tryFind (fun (pid, _) -> pid = Graph.trashId) indexed with
+            | None -> Set.empty
+            | Some (_, indices) ->
+                let indexSet = Set.ofList indices
+                GraphChildren.get graph Graph.trashId
+                |> List.mapi (fun i child -> i, child.id)
+                |> List.choose (fun (i, id) ->
+                    if Set.contains i indexSet then Some id else None)
+                |> Set.ofList
+        ops, dropIds
+
+    /// Subtree removals for a released TRASH Node. The TRASH child itself is separate
+    /// so the append's old span is the list after that removal.
+    let private subtreeReleaseOps (graph: Graph) (releaseIds: NodeId list) : Op list =
+        let ops, _ = trashSubtreeRelease graph releaseIds
+        ops
 
     let private trashListAfterRelease
         (graph: Graph)
@@ -306,7 +331,7 @@ module ViewModelDeleteOps =
         | owners ->
             [ ChildListWire.append Graph.trashId oldChildren owners ]
 
-    /// Renames, then permanent delete of the previous TRASH File, then the append.
+    /// Renames, then permanent delete of the previous TRASH Node, then the append.
     let private trashPhaseOps (graph: Graph) (classified: ClassifiedDelete list) : Op list =
         let renames, releaseIds = buildTrashNamePlan graph classified
         let subtree = subtreeReleaseOps graph releaseIds
