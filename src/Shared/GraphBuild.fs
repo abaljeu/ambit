@@ -268,6 +268,21 @@ module GraphBuild =
                     |> Option.defaultValue node.owner
                 { node with owner = ownerParent })
 
+    let private graphWithParentMaps
+        (root: NodeId)
+        (nodes: Map<NodeId, Node>)
+        (childMap: Map<NodeId, ChildNode list>)
+        : Graph =
+        let parentByChild, ownerParentByChild, ownerParentsByChild =
+            buildParentMaps childMap
+        { root = root
+          nodes = applyOwnerField root ownerParentByChild nodes
+          childMap = childMap
+          parentByChild = parentByChild
+          ownerParentByChild = ownerParentByChild
+          ownerParentsByChild = ownerParentsByChild
+          focus = None }
+
     /// Build a graph with recomputed parent indexes (use for decode, snapshots, tests).
     /// `childMap` keys are Loaded lists; absent parent ids stay Unloaded.
     let fromNodes
@@ -279,15 +294,7 @@ module GraphBuild =
         let nodesW, childW = ensureWorkspacesNode nodesWithRoot childMap
         let nodesS, childS = ensureSystemNode nodesW childW
         let nodesT, childT = ensureTrashNode nodesS childS
-        let pbc, opc, allOwners = buildParentMaps childT
-        let nodesWithOwner = applyOwnerField root opc nodesT
-        { root = root
-          nodes = nodesWithOwner
-          childMap = childT
-          parentByChild = pbc
-          ownerParentByChild = opc
-          ownerParentsByChild = allOwners
-          focus = None }
+        graphWithParentMaps root nodesT childT
 
     /// Rebuild indexes from an existing graph's nodes and childMap.
     let reindex (graph: Graph) : Graph =
@@ -299,15 +306,7 @@ module GraphBuild =
         (nodes: Map<NodeId, Node>)
         (childMap: Map<NodeId, ChildNode list>)
         : Graph =
-        let pbc, opc, allOwners = buildParentMaps childMap
-        let nodesWithOwner = applyOwnerField root opc nodes
-        { root = root
-          nodes = nodesWithOwner
-          childMap = childMap
-          parentByChild = pbc
-          ownerParentByChild = opc
-          ownerParentsByChild = allOwners
-          focus = None }
+        graphWithParentMaps root nodes childMap
 
     /// Insert a fresh, childless, not-yet-attached node. Such a node contributes no
     /// parent edges, so the indexes are unchanged and bulk inserts (a parse tail is
@@ -325,6 +324,57 @@ module GraphBuild =
                     |> Map.add node.id { node with owner = graph.root }
                 childMap = graph.childMap |> Map.add node.id [] }
 
+    /// `parentByChild` keeps the lowest-keyed parent, matching `fromNodes`.
+    let private appendStructuralParents
+        (parentId: NodeId)
+        (firstIndex: int)
+        (appended: ChildNode list)
+        (parentByChild: Map<NodeId, NodeId * int>)
+        =
+        appended
+        |> List.indexed
+        |> List.fold
+            (fun acc (i, child) ->
+                match Map.tryFind child.id acc with
+                | Some(existing, _) when existing <= parentId -> acc
+                | _ -> Map.add child.id (parentId, firstIndex + i) acc)
+            parentByChild
+
+    /// `ownerParentByChild` keeps the highest-keyed owner, matching `fromNodes`.
+    let private appendHighestOwner
+        (parentId: NodeId)
+        (appended: ChildNode list)
+        (owners: Map<NodeId, NodeId>)
+        =
+        appended
+        |> List.fold
+            (fun acc child ->
+                match child.ref with
+                | Ownership.Ref -> acc
+                | Ownership.Owner ->
+                    match Map.tryFind child.id acc with
+                    | Some existing when existing >= parentId -> acc
+                    | _ -> Map.add child.id parentId acc)
+            owners
+
+    let private setAppendedOwners
+        (root: NodeId)
+        (ownerParentByChild: Map<NodeId, NodeId>)
+        (appended: ChildNode list)
+        (nodes: Map<NodeId, Node>)
+        =
+        appended
+        |> List.fold
+            (fun (acc: Map<NodeId, Node>) child ->
+                let owner =
+                    Map.tryFind child.id ownerParentByChild
+                    |> Option.defaultValue root
+                match Map.tryFind child.id acc with
+                | Some node when node.owner <> owner ->
+                    Map.add child.id { node with owner = owner } acc
+                | _ -> acc)
+            nodes
+
     /// Index update for children appended at the end of a parent's list. Nothing is
     /// removed and no sibling index shifts, so every existing edge stays valid and only
     /// the appended children need entries — a parse tail is a long run of such appends,
@@ -341,39 +391,16 @@ module GraphBuild =
         : Graph =
         let firstIndex = updatedChildren.Length - appended.Length
         let parentByChild =
-            appended
-            |> List.indexed
-            |> List.fold
-                (fun acc (i, child) ->
-                    match Map.tryFind child.id acc with
-                    | Some(existing, _) when existing <= parentId -> acc
-                    | _ -> Map.add child.id (parentId, firstIndex + i) acc)
-                graph.parentByChild
+            appendStructuralParents
+                parentId firstIndex appended graph.parentByChild
         let ownerParentByChild =
-            appended
-            |> List.fold
-                (fun acc child ->
-                    match child.ref with
-                    | Ownership.Ref -> acc
-                    | Ownership.Owner ->
-                        match Map.tryFind child.id acc with
-                        | Some existing when existing >= parentId -> acc
-                        | _ -> Map.add child.id parentId acc)
-                graph.ownerParentByChild
+            appendHighestOwner parentId appended graph.ownerParentByChild
         let ownerParentsByChild =
             addAppendedOwnerParents parentId appended graph.ownerParentsByChild
         let nodes =
-            appended
-            |> List.fold
-                (fun (acc: Map<NodeId, Node>) child ->
-                    let owner =
-                        Map.tryFind child.id ownerParentByChild
-                        |> Option.defaultValue graph.root
-                    match Map.tryFind child.id acc with
-                    | Some node when node.owner <> owner ->
-                        Map.add child.id { node with owner = owner } acc
-                    | _ -> acc)
-                (graph.nodes |> Map.add parentId updatedParent)
+            graph.nodes
+            |> Map.add parentId updatedParent
+            |> setAppendedOwners graph.root ownerParentByChild appended
         { root = graph.root
           nodes = nodes
           childMap = Map.add parentId updatedChildren graph.childMap
