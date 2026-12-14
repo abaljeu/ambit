@@ -1,12 +1,16 @@
 # 01 — Register admin tools and run one
 
-**Status**: build
+**Status**: review
 
 One job: The Server registers each admin tool as an Actor, places that Actor on the named Node, and the tool's report returns on the ActorStopped notice. The job is the model in [Map section 2](plan/admin-tools/map.md).
 
 Type: coding
 
 Blockers: none
+
+## Decisions
+
+1. Alan, 2026-12-13 9:36 PM ET: An admin tool stop stores the tool name on `commandName`. `ActorLive.lastCmdResult` shows that name as the chip on `ActorReport` and on `ActorFailed` when the Node has no runnable label. The AI actor, TestActor, and every other actor keep the stop `commandName` and the chip from before commit `e820da89` (Store the placed actor name on the stop notice). `AdminTool.apply` keeps its five arguments for the refactor round. ``git status names the lock file and no live git process`` checks the report chip and the File refusal chip. Both chips are `Git status`. The GitLock fact count stays four.
 
 ## Inputs
 

@@ -69,7 +69,12 @@ module internal CoreEventDispatch =
           commandName = ""
           body = body }
 
-    /// Newest stored StartActor for this node. The stop name is that actorName.
+    let private isRegisteredAdminTool (name: string) =
+        AdminRegistry.tools
+        |> List.exists (fun tool ->
+            String.Equals(tool.name, name, StringComparison.Ordinal))
+
+    /// Newest StartActor for this node. An admin tool stop keeps that tool name.
     let private placedActorName (context: Context) (focusId: NodeId) =
         context.eventLog.Value.events
         |> List.tryPick (fun (event: Ev) ->
@@ -78,6 +83,7 @@ module internal CoreEventDispatch =
                 when order.actorNodeId = focusId ->
                 Some order.actorName
             | _ -> None)
+        |> Option.filter isRegisteredAdminTool
         |> Option.defaultValue ""
 
     let actorStop (context: Context) caller focusId result =
