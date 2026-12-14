@@ -85,9 +85,11 @@ let ``git status names the lock file and no live git process`` () =
             testCaller
             (Guid.NewGuid())
             (EventBody.Order(Order.StartActor order))
+            "Git status"
     with
     | Error err -> failwith err
-    | Ok _ -> ()
+    | Ok storedStart ->
+        Assert.Equal("Git status", storedStart.commandName)
     match
         CoreEventDispatch.actorStop context testCaller workspaceId result
     with
@@ -128,9 +130,11 @@ let ``git status names the lock file and no live git process`` () =
             testCaller
             (Guid.NewGuid())
             (EventBody.Order(Order.StartActor fileOrder))
+            "Git status"
     with
     | Error err -> failwith err
-    | Ok _ -> ()
+    | Ok storedFileStart ->
+        Assert.Equal("Git status", storedFileStart.commandName)
     match
         CoreEventDispatch.actorStop context testCaller fileId refused
     with

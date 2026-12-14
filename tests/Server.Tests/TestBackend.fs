@@ -204,7 +204,7 @@ let postTestActorOrder (host: MailboxHost) (request: ActorStart) =
             "test"
             (fun start -> start.focusId)
             request
-    MailboxHost.postActorOrder host testCaller order
+    MailboxHost.postActorOrder host testCaller order None
     |> Async.StartAsTask
 
 /// Admitted Callers Session copies when the host starts.

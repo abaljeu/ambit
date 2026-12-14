@@ -305,7 +305,7 @@ let startAiRun (host: MailboxHost) (request: ActorStart) =
                     request
             async {
                 let! placed =
-                    MailboxHost.postActorOrder host testCaller order
+                    MailboxHost.postActorOrder host testCaller order None
                 return Result.map (fun _ -> ()) placed
             }
             |> Async.StartAsTask

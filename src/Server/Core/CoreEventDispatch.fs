@@ -1,6 +1,7 @@
 namespace Gambol.Server
 
 open System
+open System.Runtime.CompilerServices
 open Gambol.Shared
 
 [<RequireQualifiedAccess>]
@@ -69,22 +70,34 @@ module internal CoreEventDispatch =
           commandName = ""
           body = body }
 
-    let private isRegisteredAdminTool (name: string) =
-        AdminRegistry.tools
-        |> List.exists (fun tool ->
-            String.Equals(tool.name, name, StringComparison.Ordinal))
+    /// Newest StartActor commandName for this log. Recorded when that event is stored.
+    type private StopNameMap = Map<NodeId, string> ref
 
-    /// Newest StartActor for this node. An admin tool stop keeps that tool name.
-    let private placedActorName (context: Context) (focusId: NodeId) =
-        context.eventLog.Value.events
-        |> List.tryPick (fun (event: Ev) ->
-            match event.body with
-            | EventBody.Order (Order.StartActor order)
-                when order.actorNodeId = focusId ->
-                Some order.actorName
-            | _ -> None)
-        |> Option.filter isRegisteredAdminTool
-        |> Option.defaultValue ""
+    let private placedStopNames =
+        ConditionalWeakTable<EventLog ref, StopNameMap>()
+
+    let private placedStopTable (log: EventLog ref) : StopNameMap =
+        placedStopNames.GetValue(log, fun _ -> ref Map.empty)
+
+    let private notePlacedStopName
+        (log: EventLog ref)
+        (body: Gambol.Shared.EventBody)
+        (name: string)
+        =
+        match body with
+        | EventBody.Order (Order.StartActor order) ->
+            let table = placedStopTable log
+            table.Value <-
+                if name = "" then
+                    Map.remove order.actorNodeId table.Value
+                else
+                    Map.add order.actorNodeId name table.Value
+        | _ -> ()
+
+    let private placedActorName (log: EventLog ref) (focusId: NodeId) =
+        match Map.tryFind focusId (placedStopTable log).Value with
+        | Some name -> name
+        | None -> ""
 
     let actorStop (context: Context) caller focusId result =
         let sharedResult =
@@ -104,21 +117,30 @@ module internal CoreEventDispatch =
             (Gambol.Shared.EventBody.ActorStop(
                 focusId,
                 sharedResult)) with
-            commandName = placedActorName context focusId }
+            commandName = placedActorName context.eventLog focusId }
         |> commit context
         |> Result.map ignore
 
     /// Caller already checked submissionId. This append does not scan again.
+    /// An empty commandName records no stop name.
     let appendLifecycle
         (context: Context)
         (caller: Caller)
         (submissionId: System.Guid)
         (body: Gambol.Shared.EventBody)
+        (commandName: string)
         : Result<Ev, string> =
         catchUpNextId context
-        { lifecycleEvent caller body with
-            submissionId = submissionId }
-        |> appendNew context
+        let stored =
+            { lifecycleEvent caller body with
+                submissionId = submissionId
+                commandName = commandName }
+            |> appendNew context
+        match stored with
+        | Ok _ ->
+            notePlacedStopName context.eventLog body commandName
+        | Error _ -> ()
+        stored
 
     let private targetBeforeRestart (context: Context) (target: EventId) =
         target <> EventId.zero

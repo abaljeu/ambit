@@ -91,19 +91,17 @@ module MailboxHost =
         postMailboxAndAsyncReply host (fun channel ->
             Mailbox.placeForCaller placed caller channel)
 
+    /// stopName is the admin tool name. Other callers pass None.
     let postActorOrder
         (host: MailboxHost)
         (caller: Caller)
         (order: ActorOrder)
+        (stopName: string option)
         : Async<Result<EventId, string>> =
-        let commandName =
-            match order.actorName with
-            | "" -> None
-            | name -> Some name
         let placed =
             { orderId = OrderId(System.Guid.NewGuid())
               authority = caller.authority
-              commandName = commandName
+              commandName = stopName
               order = Order.StartActor order }
         postPlacedOrder host caller placed
 

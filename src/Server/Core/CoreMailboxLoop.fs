@@ -282,12 +282,14 @@ module internal CoreMailboxLoop =
         (secret: Credential)
         =
         let body = EventBody.Order(Order.StartActor order)
+        let stopName = Option.defaultValue "" placed.commandName
         match
             CoreEventDispatch.appendLifecycle
                 (CoreMailboxEvents.eventDispatchContext context)
                 caller
                 placed.orderId.Value
                 body
+                stopName
         with
         | Error err ->
             context.pool.drop secret

@@ -335,8 +335,9 @@ module CoreMailboxApi =
         (caller: Caller)
         (placement: ActorOrderFromStart.FunctionActorPlacement)
         : Async<Result<EventId, string>> =
-        ActorOrderFromStart.orderFromPlacement placement
-        |> MailboxHost.postActorOrder host caller
+        let order =
+            ActorOrderFromStart.orderFromPlacement placement
+        MailboxHost.postActorOrder host caller order None
 
     /// Place Find and Move as Order.StartActor. The actor is supplied at boot.
     let recordSearchStart

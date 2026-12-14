@@ -363,7 +363,7 @@ let ``ActorOrder places the actor on the thread pool`` () = task {
           actorName = "test" }
     try
         let! placed =
-            MailboxHost.postActorOrder host testCaller order
+            MailboxHost.postActorOrder host testCaller order None
             |> Async.StartAsTask
         match placed with
         | Error err -> Assert.Fail(err)

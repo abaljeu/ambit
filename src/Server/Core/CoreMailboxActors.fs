@@ -51,6 +51,7 @@ module internal CoreMailboxActors =
                 caller
                 submissionId
                 (EventBody.ActorStart request)
+                ""
         with
         | Error err ->
             context.pool.drop secret
@@ -92,6 +93,7 @@ module internal CoreMailboxActors =
                     caller
                     submissionId
                     (EventBody.ActorStop(focusId, ActorCancelled))
+                    ""
             with
             | Error err -> Error err
             | Ok stored ->
@@ -130,14 +132,10 @@ module internal CoreMailboxActors =
         | None -> reply.Reply(Error "mailbox not initialized")
         | Some make ->
             let host = (make caller).host
-            let commandName =
-                match order.actorName with
-                | "" -> None
-                | name -> Some name
             let placed =
                 { orderId = OrderId submissionId
                   authority = caller.authority
-                  commandName = commandName
+                  commandName = None
                   order = Order.StartActor order }
             Async.Start(async {
                 let! result =
