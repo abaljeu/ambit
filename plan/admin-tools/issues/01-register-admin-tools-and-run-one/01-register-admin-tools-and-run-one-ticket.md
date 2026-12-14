@@ -1,6 +1,6 @@
 # 01 — Register admin tools and run one
 
-**Status**: review
+**Status**: build
 
 One job: The Server registers each admin tool as an Actor, places that Actor on the named Node, and the tool's report returns on the ActorStopped notice. The job is the model in [Map section 2](plan/admin-tools/map.md).
 
