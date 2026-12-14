@@ -2,7 +2,7 @@
 
 **Status**: build
 
-One job: A person chooses a registered admin tool, and the Browser runs it on the focused Node and shows that tool's report. The job is the model in [Map section 2](plan/admin-tools/map.md).
+One job: A person chooses a registered admin tool, and the Browser places that tool's Actor on the focused Node. The person reads the report from the notice the poll already applies. The job is the model in [Map section 2](plan/admin-tools/map.md).
 
 Type: coding
 
@@ -33,8 +33,13 @@ Blockers: [01 — Register admin tools and run one](plan/admin-tools/issues/01-r
 
 #### Admin tool wire
 
-[ ] `AdminToolRequest`, `AdminReport`, and `AdminToolInfo` are in `src/Shared/ServerCapabilities.fs`. The blocker adds the codecs. This ticket encodes the request and decodes the report and the tool list.
-[ ] `GET /ambit/admin-tools` and `POST /ambit/admin-tool` are the routes in Map section 2. The blocker registers them.
+[x] `AdminToolRequest`, `AdminReport`, and `AdminToolInfo` are in `src/Shared/ServerCapabilities.fs` with their codecs.
+[ ] After the blocker, `AdminReport` is the place reply.
+[ ] `ok` true means the actor was placed.
+[ ] `detail` is empty when `ok` is true.
+[ ] `ok` false is the place sentence.
+[ ] The tool report is `ActorReport` or `ActorFailed` on the `ActorStopped` notice.
+[x] `GET /ambit/admin-tools` and `POST /ambit/admin-tool` are registered in `registerSaveRoutes`. `POST` uses `withAdmittedChanges`.
 
 ### Reference
 
@@ -46,7 +51,8 @@ Blockers: [01 — Register admin tools and run one](plan/admin-tools/issues/01-r
 
 [ ] Closed: `src/Server/AdminTool.fs`, `src/Server/AdminRegistry.fs`, `src/Server/GitLock.fs`, `src/Shared/dotnet/GitRun.fs`, `src/Server/Api.fs`, and `src/Server/RouteRegistration.fs`. The blocker owns those files.
 [ ] Closed: `src/Shared/CommandDockLayout.fs`. `RunAdminTool` stays off the dock.
-[ ] Closed: a Browser check of Node kind. The Server scope admits or refuses the Node.
+[ ] Closed: a Browser check of Node kind. The actor checks the scope.
+[ ] Closed: `src/Shared/ActorLive.fs`. The blocker shows the tool report from the notice.
 [ ] Closed: `GLOSSARY.md`.
 
 ## Process
@@ -59,7 +65,7 @@ Blockers: [01 — Register admin tools and run one](plan/admin-tools/issues/01-r
 6. [ ] Expand `emptyModel` and `emptyModelAt` in `tests/Shared.Tests/VmTestHelpers.fs`, and `modelFor` in `tests/Server.Tests/BrowserResidencyClientTests.fs`, with `adminTools = []`. Leave every assertion as it is.
 7. [ ] Expand `Effect` in `src/Shared/ViewModelSync.fs` with `RunAdminTool of toolName: string * nodeId: NodeId`.
 8. [ ] Expand `commandsForPalette` in `src/Client/Commands.fs`. After the key-scope filter, append one `CommandEntry2` per `model.adminTools` item, in list order. `id` is `RunAdminTool`. `name` is the tool name. `run` reads `focusedSelectionId`. No focus sets `CmdLastResult.Error (None, "Focus a Node.")` and returns no effect. A focus returns `RunAdminTool` with that tool name and that Node id, and leaves `lastCmdResult` unchanged. The palette shows the name. The description stays on `adminTools`.
-9. [ ] Expand `runEffect` inside `createRuntime` in `src/Client/App.fs`. `RunAdminTool` posts JSON to `"/" + currentFile + "/admin-tool"` with `postJson` and `jsonMutatingPostHeaders`. The body is the encoded `AdminToolRequest`. The completion dispatches `ApplyOp`. A decoded report with `ok = true` sets `CmdLastResult.Detail (Some toolName, detail)`. `ok = false` sets `CmdLastResult.Error (Some toolName, detail)`. An HTTP error, a failed post, or a failed decode sets `CmdLastResult.Error (Some toolName, "Admin tool request failed.")`.
+9. [ ] Expand `runEffect` inside `createRuntime` in `src/Client/App.fs`. `RunAdminTool` posts JSON to `"/" + currentFile + "/admin-tool"` with `postJson` and `jsonMutatingPostHeaders`. The body is the encoded `AdminToolRequest`. The completion dispatches `ApplyOp`. A decoded place reply with `ok` true leaves `lastCmdResult` unchanged. `ok` false sets `CmdLastResult.Error (Some toolName, detail)`. An HTTP error, a failed post, or a failed decode sets `CmdLastResult.Error (Some toolName, "Admin tool request failed.")`.
 
 ## Outputs
 
@@ -85,6 +91,7 @@ Blockers: [01 — Register admin tools and run one](plan/admin-tools/issues/01-r
 [ ] Rewrite `02-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the edit needs a file outside Inputs.
 [ ] Stop when the Browser admits or refuses a Node by kind.
+[ ] Stop when this ticket sets `lastCmdResult` from a tool report sentence.
 [ ] Stop when `src/Client/Update.fs` would pass 800 lines.
 [ ] Stop when a new test would be added, or a source file beyond the Outputs list would change.
 
