@@ -406,6 +406,44 @@ module Api =
             Encode.toString 0 (ServerCapabilities.encode capabilities)
         jsonResult json
 
+    let private adminRequestFailed () =
+        let report : AdminReport =
+            { ok = false
+              detail = "Admin tool request failed." }
+        jsonResult (Encode.toString 0 (AdminReport.encode report))
+
+    let getAdminTools () : IResult =
+        let json =
+            Encode.toString
+                0
+                (AdminToolInfo.encodeList (AdminRegistry.listRegisteredTools ()))
+        jsonResult json
+
+    let postAdminTool
+        (dataDir: string)
+        (handle: CoreChangesDoor)
+        (body: string)
+        : Async<IResult> =
+        async {
+            match Decode.fromString AdminToolRequest.decoder body with
+            | Error _ -> return adminRequestFailed ()
+            | Ok request ->
+                match! CoreDoor.graphAtEvent handle with
+                | Error _ -> return adminRequestFailed ()
+                | Ok state ->
+                    let context : AdminToolContext =
+                        { dataDir = dataDir
+                          graph = state.graph
+                          nodeId = request.nodeId }
+                    let report =
+                        AdminRegistry.runRegisteredTool
+                            context
+                            request.toolName
+                    return
+                        jsonResult
+                            (Encode.toString 0 (AdminReport.encode report))
+        }
+
     let postFileStatus (dataDir: string) (body: string) : IResult =
         match Decode.fromString decodeFileStatusRequest body with
         | Error err -> Results.BadRequest({| error = err |})

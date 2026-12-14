@@ -396,6 +396,20 @@ module RouteRegistration =
             else
                 Results.Unauthorized()
         )) |> ignore
+        this.MapGet("/ambit/admin-tools", Func<HttpRequest, IResult>(fun req ->
+            if this.Auth.IsAuthenticated req then
+                Api.getAdminTools ()
+            else
+                Results.Unauthorized()
+        )) |> ignore
+        this.MapPost("/ambit/admin-tool", Func<HttpRequest, Task<IResult>>(fun req -> task {
+            use reader = new StreamReader(req.Body)
+            let! body = reader.ReadToEndAsync()
+            return!
+                withAdmittedChanges persistence req (fun handle ->
+                    Api.postAdminTool persistence.DataDir handle body)
+                |> Async.StartAsTask
+        })) |> ignore
         this.MapPost("/ambit/file-status", Func<HttpRequest, Task<IResult>>(fun req -> task {
             if not (this.Auth.IsAuthenticated req) then
                 return Results.Unauthorized()

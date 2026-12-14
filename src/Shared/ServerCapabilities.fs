@@ -35,6 +35,18 @@ type DesktopPickFolderResponse =
     { cancelled: bool
       path: string option }
 
+type AdminReport =
+    { ok: bool
+      detail: string }
+
+type AdminToolInfo =
+    { name: string
+      description: string }
+
+type AdminToolRequest =
+    { toolName: string
+      nodeId: NodeId }
+
 [<RequireQualifiedAccess>]
 module ServerCapabilities =
     let encode (capabilities: ServerCapabilities) : IEncodable =
@@ -120,6 +132,54 @@ module DesktopWorkspaceDownloadJob =
                     "pathStamps"
                     (Decode.list decodePathStamp)
                 |> Option.defaultValue [] })
+
+[<RequireQualifiedAccess>]
+module AdminReport =
+    let encode (report: AdminReport) : IEncodable =
+        Encode.object
+            [ "ok", Encode.bool report.ok
+              "detail", Encode.string report.detail ]
+
+    let decoder: Decoder<AdminReport> =
+        Decode.object (fun get ->
+            { ok = get.Required.Field "ok" Decode.bool
+              detail = get.Required.Field "detail" Decode.string })
+
+[<RequireQualifiedAccess>]
+module AdminToolInfo =
+    let encode (info: AdminToolInfo) : IEncodable =
+        Encode.object
+            [ "name", Encode.string info.name
+              "description", Encode.string info.description ]
+
+    let encodeList (items: AdminToolInfo list) : IEncodable =
+        items |> List.map encode |> Encode.list
+
+    let decoder: Decoder<AdminToolInfo> =
+        Decode.object (fun get ->
+            { name = get.Required.Field "name" Decode.string
+              description = get.Required.Field "description" Decode.string })
+
+    let decodeList: Decoder<AdminToolInfo list> =
+        Decode.list decoder
+
+[<RequireQualifiedAccess>]
+module AdminToolRequest =
+    let private encodeNodeId (nodeId: NodeId) : IEncodable =
+        Encode.guid nodeId.Value
+
+    let private decodeNodeId: Decoder<NodeId> =
+        Decode.guid |> Decode.map NodeId
+
+    let encode (request: AdminToolRequest) : IEncodable =
+        Encode.object
+            [ "toolName", Encode.string request.toolName
+              "nodeId", encodeNodeId request.nodeId ]
+
+    let decoder: Decoder<AdminToolRequest> =
+        Decode.object (fun get ->
+            { toolName = get.Required.Field "toolName" Decode.string
+              nodeId = get.Required.Field "nodeId" decodeNodeId })
 
 [<RequireQualifiedAccess>]
 module DesktopPickFolderResponse =
