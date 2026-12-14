@@ -6,6 +6,7 @@ open Xunit
 open Gambol.Shared
 open Gambol.Server
 open Gambol.Server.Tests.TestBackend
+open Thoth.Json.Newtonsoft
 
 let private applyOps (graph: Graph) (ops: Op list) : Graph =
     let state =
@@ -40,11 +41,6 @@ let private writeLock (repoDir: string) =
     File.WriteAllText(lockPath, "lock")
     lockPath
 
-let private context dataDir graph nodeId =
-    { dataDir = dataDir
-      graph = graph
-      nodeId = nodeId }
-
 let private logText (dataDir: string) =
     let path = Path.Combine(dataDir, "SYSTEM", "errors.log")
     if File.Exists path then File.ReadAllText path else ""
@@ -64,26 +60,38 @@ let ``git status names the lock file and no live git process`` () =
     Assert.Equal(
         "Removes git lock files when no git process is live.",
         tools.[1].description)
-    let report =
-        AdminRegistry.runRegisteredTool
-            (context dataDir graph workspaceId)
-            "Git status"
-    Assert.True(report.ok)
-    Assert.Equal("Git lock: index.lock. Git process: none.", report.detail)
+    let sentence = "Git lock: index.lock. Git process: none."
+    let result =
+        AdminRegistry.apply dataDir graph workspaceId "Git status"
+    Assert.Equal(ActorReport sentence, result)
     Assert.True(File.Exists lockPath)
+    let stopped =
+        { id = EventId.zero
+          submissionId = Guid.NewGuid()
+          authority = Authority "Server"
+          commandName = "Git status"
+          body = EventBody.ActorStop(workspaceId, result) }
+    let json = Encode.toString 0 (EventJson.encode stopped)
+    let decoded =
+        match Decode.fromString EventJson.decode json with
+        | Ok event -> event
+        | Error err -> failwith err
+    match decoded.body with
+    | EventBody.ActorStop(_, ActorReport detail) ->
+        Assert.Equal(sentence, detail)
+    | other -> failwith $"expected ActorReport, {other}"
 
 [<Fact>]
 let ``clear stale lock deletes the lock and logs that it was cleared as stale`` () =
     let dataDir = newTempDir ()
     let workspaceId, _, graph = lifeWorkspace ()
     let lockPath = writeLock (lifeDir dataDir)
-    let report =
-        AdminRegistry.runRegisteredTool
-            (context dataDir graph workspaceId)
-            "Clear git lock"
+    let result =
+        AdminRegistry.apply dataDir graph workspaceId "Clear git lock"
     Assert.False(File.Exists lockPath)
-    Assert.True(report.ok)
-    Assert.Equal("Cleared stale git lock: index.lock.", report.detail)
+    Assert.Equal(
+        ActorReport "Cleared stale git lock: index.lock.",
+        result)
     let log = logText dataDir
     Assert.Contains("GIT-LOCK", log)
     Assert.Contains("cleared stale lock index.lock", log)
@@ -96,15 +104,12 @@ let ``clear lock leaves the file when a git call is in flight`` () =
     let lockPath = writeLock repo
     GitRun.noteCallStart repo
     try
-        let report =
-            AdminRegistry.runRegisteredTool
-                (context dataDir graph workspaceId)
-                "Clear git lock"
+        let result =
+            AdminRegistry.apply dataDir graph workspaceId "Clear git lock"
         Assert.True(File.Exists lockPath)
-        Assert.True(report.ok)
         Assert.Equal(
-            "Git process is live. Lock left in place.",
-            report.detail)
+            ActorReport "Git process is live. Lock left in place.",
+            result)
         Assert.DoesNotContain("cleared stale lock", logText dataDir)
     finally
         GitRun.noteCallFinish repo
@@ -115,17 +120,17 @@ let ``a refused admin tool run changes nothing`` () =
     let workspaceId, fileId, graph = lifeWorkspace ()
     let lockPath = writeLock (lifeDir dataDir)
     let onFile toolName =
-        AdminRegistry.runRegisteredTool
-            (context dataDir graph fileId)
-            toolName
+        AdminRegistry.apply dataDir graph fileId toolName
     let refused = onFile "Clear git lock"
     Assert.True(File.Exists lockPath)
-    Assert.False(refused.ok)
-    Assert.Equal("This tool runs on a Workspace Node.", refused.detail)
+    Assert.Equal(
+        ActorFailed "This tool runs on a Workspace Node.",
+        refused)
     let status = onFile "Git status"
     Assert.True(File.Exists lockPath)
-    Assert.False(status.ok)
-    Assert.Equal("This tool runs on a Workspace Node.", status.detail)
+    Assert.Equal(
+        ActorFailed "This tool runs on a Workspace Node.",
+        status)
 
     let outside =
         Path.Combine(Path.GetTempPath(), $"gambol-outside-{Guid.NewGuid():N}")
@@ -133,17 +138,13 @@ let ``a refused admin tool run changes nothing`` () =
     Directory.Delete(lifeDir dataDir, true)
     Directory.CreateSymbolicLink(lifeDir dataDir, outside) |> ignore
     let escaped =
-        AdminRegistry.runRegisteredTool
-            (context dataDir graph workspaceId)
-            "Clear git lock"
+        AdminRegistry.apply dataDir graph workspaceId "Clear git lock"
     Assert.True(File.Exists outsideLock)
-    Assert.False(escaped.ok)
-    Assert.Equal("Path is outside the Workspace tree.", escaped.detail)
+    Assert.Equal(
+        ActorFailed "Path is outside the Workspace tree.",
+        escaped)
 
     let missing =
-        AdminRegistry.runRegisteredTool
-            (context dataDir graph workspaceId)
-            "Missing tool"
+        AdminRegistry.actorOrder dataDir "Missing tool" workspaceId
     Assert.True(File.Exists outsideLock)
-    Assert.False(missing.ok)
-    Assert.Equal("Admin tool: none.", missing.detail)
+    Assert.Equal(Error "Admin tool: none.", missing)

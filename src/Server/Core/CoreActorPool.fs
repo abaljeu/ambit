@@ -110,6 +110,7 @@ module CoreActorPool =
         match result with
         | ActorSucceeded
         | ActorFailed _
+        | ActorReport _
         | ActorCancelled
         | ActorQuery _ ->
             runDrop takeLive secret

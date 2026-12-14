@@ -69,66 +69,66 @@ Blockers: none
 
 ### Kept
 
-[ ] `GitRun.noteCallStart`, `GitRun.noteCallFinish`, `GitRun.callInFlight`, and `GitRun.withCallGate`.
-[ ] `GitLock.workspaceTreeScope`, `GitLock.osGitProcessLive`, `GitLock.runGitStatus`, and `GitLock.runClearGitLock`.
-[ ] `AdminRegistry.tools` and `AdminRegistry.listRegisteredTools`.
-[ ] `GET /ambit/admin-tools` and the `POST /ambit/admin-tool` registration.
-[ ] `AdminToolRequest`, `AdminToolInfo`, and `AdminReport`.
-[ ] The four fact names in `GitLockTests.fs`.
+[x] `GitRun.noteCallStart`, `GitRun.noteCallFinish`, `GitRun.callInFlight`, and `GitRun.withCallGate`.
+[x] `GitLock.workspaceTreeScope`, `GitLock.osGitProcessLive`, `GitLock.runGitStatus`, and `GitLock.runClearGitLock`.
+[x] `AdminRegistry.tools` and `AdminRegistry.listRegisteredTools`.
+[x] `GET /ambit/admin-tools` and the `POST /ambit/admin-tool` registration.
+[x] `AdminToolRequest`, `AdminToolInfo`, and `AdminReport`.
+[x] The four fact names in `GitLockTests.fs`.
 
 ### Changed
 
-[ ] `AdminTool` runs the handler as an `ActorFunction`.
-[ ] `Api.postAdminTool` places `Order.StartActor`.
-[ ] `ActorResult` gains `ActorReport of string`.
-[ ] `ActorLive.resultOf` shows `ActorReport`.
+[x] `AdminTool` runs the handler as an `ActorFunction`.
+[x] `Api.postAdminTool` places `Order.StartActor`.
+[x] `ActorResult` gains `ActorReport of string`.
+[x] `ActorLive.resultOf` shows `ActorReport`.
 
 ### Removed
 
-[ ] `AdminTool.runRegisteredTool` and `AdminRegistry.runRegisteredTool`.
-[ ] The `CoreDoor.graphAtEvent` load in `Api.postAdminTool`.
+[x] `AdminTool.runRegisteredTool` and `AdminRegistry.runRegisteredTool`.
+[x] The `CoreDoor.graphAtEvent` load in `Api.postAdminTool`.
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Expand `ActorResult` in `src/Shared/History.fs`. Add `| ActorReport of string` after `| ActorFailed of string`.
-3. [ ] Expand `encodeActorResult`, `decodeActorResultTag`, `actorResultFrom`, and `encodeActorStopped` in `src/Shared/EventJson.fs`. The result tag is `report`. `encodeActorStopped` adds `message` for an `ActorReport`, the same field `ActorFailed` uses. `actorResultFrom` maps `report` to `ActorReport`. An empty message decodes as `""`.
-4. [ ] Expand `CoreEventDispatch.actorStop` in `src/Server/Core/CoreEventDispatch.fs`. `ActorReport detail` stores `ActorReport detail`.
-5. [ ] Expand the `CoreActorPool.runFinish` match in `src/Server/Core/CoreActorPool.fs`. `ActorReport _` drops the live row with the other results.
-6. [ ] Change `resultOf` in `src/Shared/ActorLive.fs`. `ActorReport detail` returns `CmdLastResult.Detail (chip, detail)`. `chip` is `displayLabel` when that label exists. Otherwise `chip` is `Some event.commandName` when `commandName` is non-empty. Otherwise `chip` is `None`.
-7. [ ] Change `src/Server/AdminTool.fs`. Add `apply` and `actorOrder`. `apply` takes the tool list, `dataDir`, the graph, the node id, and the tool name, and returns `ActorResult`. A missing name returns `ActorFailed "Admin tool: none."`. A scope `Error` returns `ActorFailed` of that sentence and does not call `runTool`. `ok` true returns `ActorReport` of `detail`. `ok` false returns `ActorFailed` of `detail`. `actorOrder` takes the tool list, `dataDir`, the tool name, and the node id. A missing name returns `Error "Admin tool: none."`. A known name returns `Ok` of an `ActorOrder`. The function closes over the tool list, `dataDir`, the node id, and the tool name, and calls `apply` with `run.getGraph ()`. `actorName` is the tool name. `actorNodeId` is the node id. Remove `runRegisteredTool`.
-8. [ ] Change `src/Server/AdminRegistry.fs`. `apply dataDir graph nodeId toolName` and `actorOrder dataDir toolName nodeId` pass `tools` into `AdminTool`. Remove `runRegisteredTool`. Keep `tools` and `listRegisteredTools`.
-9. [ ] Change `postAdminTool` in `src/Server/Api.fs`. A decode error returns `AdminReport` `{ ok = false; detail = "Admin tool request failed." }`. `AdminRegistry.actorOrder dataDir toolName nodeId` returning `Error detail` returns `{ ok = false; detail = detail }`. `Ok order` posts `MailboxHost.postActorOrder handle.host handle.caller order`. `Ok` returns `{ ok = true; detail = "" }`. `Error detail` returns `{ ok = false; detail = detail }`. `getAdminTools` stays. The actor reads the graph through `getGraph`.
-10. [ ] Change `tests/Server.Tests/GitLockTests.fs`. The four facts call `AdminRegistry.apply` on a temp data directory. The list fact still calls `AdminRegistry.listRegisteredTools`. The missing-tool fact calls `AdminRegistry.actorOrder` and asserts `Error "Admin tool: none."`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Expand `ActorResult` in `src/Shared/History.fs`. Add `| ActorReport of string` after `| ActorFailed of string`.
+3. [x] Expand `encodeActorResult`, `decodeActorResultTag`, `actorResultFrom`, and `encodeActorStopped` in `src/Shared/EventJson.fs`. The result tag is `report`. `encodeActorStopped` adds `message` for an `ActorReport`, the same field `ActorFailed` uses. `actorResultFrom` maps `report` to `ActorReport`. An empty message decodes as `""`.
+4. [x] Expand `CoreEventDispatch.actorStop` in `src/Server/Core/CoreEventDispatch.fs`. `ActorReport detail` stores `ActorReport detail`.
+5. [x] Expand the `CoreActorPool.runFinish` match in `src/Server/Core/CoreActorPool.fs`. `ActorReport _` drops the live row with the other results.
+6. [x] Change `resultOf` in `src/Shared/ActorLive.fs`. `ActorReport detail` returns `CmdLastResult.Detail (chip, detail)`. `chip` is `displayLabel` when that label exists. Otherwise `chip` is `Some event.commandName` when `commandName` is non-empty. Otherwise `chip` is `None`.
+7. [x] Change `src/Server/AdminTool.fs`. Add `apply` and `actorOrder`. `apply` takes the tool list, `dataDir`, the graph, the node id, and the tool name, and returns `ActorResult`. A missing name returns `ActorFailed "Admin tool: none."`. A scope `Error` returns `ActorFailed` of that sentence and does not call `runTool`. `ok` true returns `ActorReport` of `detail`. `ok` false returns `ActorFailed` of `detail`. `actorOrder` takes the tool list, `dataDir`, the tool name, and the node id. A missing name returns `Error "Admin tool: none."`. A known name returns `Ok` of an `ActorOrder`. The function closes over the tool list, `dataDir`, the node id, and the tool name, and calls `apply` with `run.getGraph ()`. `actorName` is the tool name. `actorNodeId` is the node id. Remove `runRegisteredTool`.
+8. [x] Change `src/Server/AdminRegistry.fs`. `apply dataDir graph nodeId toolName` and `actorOrder dataDir toolName nodeId` pass `tools` into `AdminTool`. Remove `runRegisteredTool`. Keep `tools` and `listRegisteredTools`.
+9. [x] Change `postAdminTool` in `src/Server/Api.fs`. A decode error returns `AdminReport` `{ ok = false; detail = "Admin tool request failed." }`. `AdminRegistry.actorOrder dataDir toolName nodeId` returning `Error detail` returns `{ ok = false; detail = detail }`. `Ok order` posts `MailboxHost.postActorOrder handle.host handle.caller order`. `Ok` returns `{ ok = true; detail = "" }`. `Error detail` returns `{ ok = false; detail = detail }`. `getAdminTools` stays. The actor reads the graph through `getGraph`.
+10. [x] Change `tests/Server.Tests/GitLockTests.fs`. The four facts call `AdminRegistry.apply` on a temp data directory. The list fact still calls `AdminRegistry.listRegisteredTools`. The missing-tool fact calls `AdminRegistry.actorOrder` and asserts `Error "Admin tool: none."`.
 
 ## Outputs
 
 ### Source
 
-[ ] `src/Shared/History.fs`
-[ ] `src/Shared/EventJson.fs`
-[ ] `src/Server/Core/CoreEventDispatch.fs`
-[ ] `src/Server/Core/CoreActorPool.fs`
-[ ] `src/Shared/ActorLive.fs`
-[ ] `src/Server/AdminTool.fs`
-[ ] `src/Server/AdminRegistry.fs`
-[ ] `src/Server/Api.fs`
+[x] `src/Shared/History.fs`
+[x] `src/Shared/EventJson.fs`
+[x] `src/Server/Core/CoreEventDispatch.fs`
+[x] `src/Server/Core/CoreActorPool.fs`
+[x] `src/Shared/ActorLive.fs`
+[x] `src/Server/AdminTool.fs`
+[x] `src/Server/AdminRegistry.fs`
+[x] `src/Server/Api.fs`
 
 ### Tests
 
-[ ] `tests/Server.Tests/GitLockTests.fs` — ``git status names the lock file and no live git process``
-[ ] ``git status names the lock file and no live git process`` observes `AdminRegistry.listRegisteredTools` and `AdminRegistry.apply` for `Git status`. The result is `ActorReport "Git lock: index.lock. Git process: none."`. The lock file stays on disk.
-[ ] ``git status names the lock file and no live git process`` encodes an `Ev` whose body is `EventBody.ActorStop` of that `ActorReport` with `EventJson.encode`, decodes it with `Decode.fromString EventJson.decode`, and reads the same sentence.
-[ ] ``git status names the lock file and no live git process`` builds a named Workspace `life` with `.git/index.lock`. The list names are `Git status`, then `Clear git lock`. The descriptions are `Names each git lock file and whether a git process is live.` and `Removes git lock files when no git process is live.`
-[ ] `tests/Server.Tests/GitLockTests.fs` — ``clear stale lock deletes the lock and logs that it was cleared as stale``
-[ ] ``clear stale lock deletes the lock and logs that it was cleared as stale`` observes `AdminRegistry.apply` for `Clear git lock`, the lock file on disk, and `<dataDir>/SYSTEM/errors.log`.
-[ ] ``clear stale lock deletes the lock and logs that it was cleared as stale`` asserts the file is gone, the result is `ActorReport "Cleared stale git lock: index.lock."`, and the log contains `GIT-LOCK` and `cleared stale lock index.lock`.
-[ ] `tests/Server.Tests/GitLockTests.fs` — ``clear lock leaves the file when a git call is in flight``
-[ ] ``clear lock leaves the file when a git call is in flight`` observes `AdminRegistry.apply` for `Clear git lock`, `.git/index.lock` on disk, and `<dataDir>/SYSTEM/errors.log`.
-[ ] ``clear lock leaves the file when a git call is in flight`` calls `GitRun.noteCallStart` on the `life` directory, runs Clear git lock, asserts the lock file remains, asserts `ActorReport "Git process is live. Lock left in place."`, asserts the log has no `cleared stale lock` line, then calls `GitRun.noteCallFinish`.
-[ ] `tests/Server.Tests/GitLockTests.fs` — ``a refused admin tool run changes nothing``
-[ ] ``a refused admin tool run changes nothing`` observes `AdminRegistry.apply`, `AdminRegistry.actorOrder`, and the lock file on disk.
-[ ] ``a refused admin tool run changes nothing`` runs Clear git lock on a File Node and asserts the Workspace lock remains and the result is `ActorFailed "This tool runs on a Workspace Node."`. It runs Git status on that File Node and asserts the same result. It makes the Workspace directory a symlink to a directory outside the data directory that holds `.git/index.lock`, runs Clear git lock, asserts that outside lock remains, and asserts `ActorFailed "Path is outside the Workspace tree."`. It calls `actorOrder` for `Missing tool` and asserts `Error "Admin tool: none."` and the lock remains.
+[x] `tests/Server.Tests/GitLockTests.fs` — ``git status names the lock file and no live git process``
+[x] ``git status names the lock file and no live git process`` observes `AdminRegistry.listRegisteredTools` and `AdminRegistry.apply` for `Git status`. The result is `ActorReport "Git lock: index.lock. Git process: none."`. The lock file stays on disk.
+[x] ``git status names the lock file and no live git process`` encodes an `Ev` whose body is `EventBody.ActorStop` of that `ActorReport` with `EventJson.encode`, decodes it with `Decode.fromString EventJson.decode`, and reads the same sentence.
+[x] ``git status names the lock file and no live git process`` builds a named Workspace `life` with `.git/index.lock`. The list names are `Git status`, then `Clear git lock`. The descriptions are `Names each git lock file and whether a git process is live.` and `Removes git lock files when no git process is live.`
+[x] `tests/Server.Tests/GitLockTests.fs` — ``clear stale lock deletes the lock and logs that it was cleared as stale``
+[x] ``clear stale lock deletes the lock and logs that it was cleared as stale`` observes `AdminRegistry.apply` for `Clear git lock`, the lock file on disk, and `<dataDir>/SYSTEM/errors.log`.
+[x] ``clear stale lock deletes the lock and logs that it was cleared as stale`` asserts the file is gone, the result is `ActorReport "Cleared stale git lock: index.lock."`, and the log contains `GIT-LOCK` and `cleared stale lock index.lock`.
+[x] `tests/Server.Tests/GitLockTests.fs` — ``clear lock leaves the file when a git call is in flight``
+[x] ``clear lock leaves the file when a git call is in flight`` observes `AdminRegistry.apply` for `Clear git lock`, `.git/index.lock` on disk, and `<dataDir>/SYSTEM/errors.log`.
+[x] ``clear lock leaves the file when a git call is in flight`` calls `GitRun.noteCallStart` on the `life` directory, runs Clear git lock, asserts the lock file remains, asserts `ActorReport "Git process is live. Lock left in place."`, asserts the log has no `cleared stale lock` line, then calls `GitRun.noteCallFinish`.
+[x] `tests/Server.Tests/GitLockTests.fs` — ``a refused admin tool run changes nothing``
+[x] ``a refused admin tool run changes nothing`` observes `AdminRegistry.apply`, `AdminRegistry.actorOrder`, and the lock file on disk.
+[x] ``a refused admin tool run changes nothing`` runs Clear git lock on a File Node and asserts the Workspace lock remains and the result is `ActorFailed "This tool runs on a Workspace Node."`. It runs Git status on that File Node and asserts the same result. It makes the Workspace directory a symlink to a directory outside the data directory that holds `.git/index.lock`, runs Clear git lock, asserts that outside lock remains, and asserts `ActorFailed "Path is outside the Workspace tree."`. It calls `actorOrder` for `Missing tool` and asserts `Error "Admin tool: none."` and the lock remains.
 
 ## Stop when
 
@@ -142,12 +142,12 @@ Blockers: none
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Server.Tests`: ``git status names the lock file and no live git process``
   - `tests/Server.Tests`: ``clear stale lock deletes the lock and logs that it was cleared as stale``
   - `tests/Server.Tests`: ``clear lock leaves the file when a git call is in flight``
   - `tests/Server.Tests`: ``a refused admin tool run changes nothing``
-[ ] All executed tests pass.
-[ ] Rewrite `01-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `01-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

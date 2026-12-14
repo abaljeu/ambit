@@ -76,6 +76,8 @@ module internal CoreEventDispatch =
                 Gambol.Shared.ActorResult.ActorSucceeded
             | ActorFailed message ->
                 Gambol.Shared.ActorResult.ActorFailed message
+            | ActorReport detail ->
+                Gambol.Shared.ActorResult.ActorReport detail
             | ActorCancelled ->
                 Gambol.Shared.ActorResult.ActorCancelled
             | ActorQuery ids ->

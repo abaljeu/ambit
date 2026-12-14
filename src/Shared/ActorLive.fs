@@ -148,6 +148,14 @@ module ActorLive =
                 Some (CmdLastResult.Detail (chip, "Actor succeeded."))
             | ActorQuery ids ->
                 Some (CmdLastResult.Query (chip, ids))
+            | ActorReport detail ->
+                let shown =
+                    match chip with
+                    | Some label -> Some label
+                    | None when event.commandName <> "" ->
+                        Some event.commandName
+                    | None -> None
+                Some (CmdLastResult.Detail (shown, detail))
             | ActorFailed message ->
                 Some (CmdLastResult.Error (chip, failedText message))
             | ActorCancelled ->

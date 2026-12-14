@@ -8,5 +8,8 @@ module AdminRegistry =
     let listRegisteredTools () =
         AdminTool.listToolInfo tools
 
-    let runRegisteredTool (context: AdminToolContext) (toolName: string) =
-        AdminTool.runRegisteredTool tools context toolName
+    let apply dataDir graph nodeId toolName =
+        AdminTool.apply tools dataDir graph nodeId toolName
+
+    let actorOrder dataDir toolName nodeId =
+        AdminTool.actorOrder tools dataDir toolName nodeId

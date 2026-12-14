@@ -406,11 +406,13 @@ module Api =
             Encode.toString 0 (ServerCapabilities.encode capabilities)
         jsonResult json
 
+    let private adminReportResult (report: AdminReport) =
+        jsonResult (Encode.toString 0 (AdminReport.encode report))
+
     let private adminRequestFailed () =
-        let report : AdminReport =
+        adminReportResult
             { ok = false
               detail = "Admin tool request failed." }
-        jsonResult (Encode.toString 0 (AdminReport.encode report))
 
     let getAdminTools () : IResult =
         let json =
@@ -428,20 +430,31 @@ module Api =
             match Decode.fromString AdminToolRequest.decoder body with
             | Error _ -> return adminRequestFailed ()
             | Ok request ->
-                match! CoreDoor.graphAtEvent handle with
-                | Error _ -> return adminRequestFailed ()
-                | Ok state ->
-                    let context : AdminToolContext =
-                        { dataDir = dataDir
-                          graph = state.graph
-                          nodeId = request.nodeId }
-                    let report =
-                        AdminRegistry.runRegisteredTool
-                            context
-                            request.toolName
+                match
+                    AdminRegistry.actorOrder
+                        dataDir
+                        request.toolName
+                        request.nodeId
+                with
+                | Error detail ->
                     return
-                        jsonResult
-                            (Encode.toString 0 (AdminReport.encode report))
+                        adminReportResult
+                            { ok = false; detail = detail }
+                | Ok order ->
+                    match!
+                        MailboxHost.postActorOrder
+                            handle.host
+                            handle.caller
+                            order
+                    with
+                    | Ok _ ->
+                        return
+                            adminReportResult
+                                { ok = true; detail = "" }
+                    | Error detail ->
+                        return
+                            adminReportResult
+                                { ok = false; detail = detail }
         }
 
     let postFileStatus (dataDir: string) (body: string) : IResult =

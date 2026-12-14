@@ -20,13 +20,14 @@ module EventJson =
         function
         | ActorSucceeded -> Encode.string "succeeded"
         | ActorFailed _ -> Encode.string "failed"
+        | ActorReport _ -> Encode.string "report"
         | ActorCancelled -> Encode.string "cancelled"
         | ActorQuery _ -> Encode.string "query"
 
     let private decodeActorResultTag: Decoder<string> =
         Decode.string
         |> Decode.andThen (function
-            | ("succeeded" | "failed" | "cancelled" | "query") as tag ->
+            | ("succeeded" | "failed" | "report" | "cancelled" | "query") as tag ->
                 Decode.succeed tag
             | other -> Decode.fail ("Unknown actor result: " + other))
 
@@ -35,6 +36,7 @@ module EventJson =
         | "succeeded" -> ActorSucceeded
         | "cancelled" -> ActorCancelled
         | "query" -> ActorQuery (Option.defaultValue [] ids)
+        | "report" -> ActorReport (Option.defaultValue "" message)
         | _ -> ActorFailed (Option.defaultValue "" message)
 
     let private encodeOps ops =
@@ -132,12 +134,14 @@ module EventJson =
               "focusId", Serialization.encodeNodeId focusId
               "result", encodeActorResult result ]
         match result with
-        | ActorFailed message when message <> "" ->
+        | ActorFailed message
+        | ActorReport message when message <> "" ->
             Encode.object (fields @ [ "message", Encode.string message ])
         | ActorQuery ids ->
             Encode.object (fields @ [ "ids", encodeNodeIds ids ])
         | ActorSucceeded
         | ActorFailed _
+        | ActorReport _
         | ActorCancelled -> Encode.object fields
 
     let private encodeSingleNotice tag nodeId =

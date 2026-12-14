@@ -20,6 +20,7 @@ type Authority = Authority of string
 type ActorResult =
     | ActorSucceeded
     | ActorFailed of string
+    | ActorReport of string
     | ActorCancelled
     | ActorQuery of ids: NodeId list
 
