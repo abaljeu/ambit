@@ -153,6 +153,20 @@ let ``git status names the lock file and no live git process`` () =
                 Some "Git status",
                 "This tool runs on a Workspace Node.")),
         ActorLive.lastCmdResult graph fileId [ fileStop ])
+    match
+        CoreEventDispatch.actorStop context testCaller workspaceId result
+    with
+    | Error err -> failwith err
+    | Ok () -> ()
+    let workspaceStops =
+        log.Value.events
+        |> List.filter (fun event ->
+            match event.body with
+            | EventBody.ActorStop(id, _) when id = workspaceId -> true
+            | _ -> false)
+    Assert.Equal(2, List.length workspaceStops)
+    Assert.Equal("", workspaceStops.[0].commandName)
+    Assert.Equal("Git status", workspaceStops.[1].commandName)
 
 [<Fact>]
 let ``clear stale lock deletes the lock and logs that it was cleared as stale`` () =

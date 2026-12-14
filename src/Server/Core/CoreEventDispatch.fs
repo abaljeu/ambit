@@ -70,7 +70,7 @@ module internal CoreEventDispatch =
           commandName = ""
           body = body }
 
-    /// Newest StartActor commandName for this log. Recorded when that event is stored.
+    /// StartActor commandName until that node's ActorStop is stored.
     type private StopNameMap = Map<NodeId, string> ref
 
     let private placedStopNames =
@@ -92,6 +92,9 @@ module internal CoreEventDispatch =
                     Map.remove order.actorNodeId table.Value
                 else
                     Map.add order.actorNodeId name table.Value
+        | EventBody.ActorStop(focusId, _) ->
+            let table = placedStopTable log
+            table.Value <- Map.remove focusId table.Value
         | _ -> ()
 
     let private placedActorName (log: EventLog ref) (focusId: NodeId) =
@@ -112,17 +115,20 @@ module internal CoreEventDispatch =
                 Gambol.Shared.ActorResult.ActorCancelled
             | ActorQuery ids ->
                 Gambol.Shared.ActorResult.ActorQuery ids
-        { lifecycleEvent
-            caller
-            (Gambol.Shared.EventBody.ActorStop(
-                focusId,
-                sharedResult)) with
-            commandName = placedActorName context.eventLog focusId }
-        |> commit context
-        |> Result.map ignore
+        let body =
+            Gambol.Shared.EventBody.ActorStop(focusId, sharedResult)
+        let name = placedActorName context.eventLog focusId
+        let committed =
+            { lifecycleEvent caller body with
+                commandName = name }
+            |> commit context
+        match committed with
+        | Ok _ -> notePlacedStopName context.eventLog body name
+        | Error _ -> ()
+        committed |> Result.map ignore
 
     /// Caller already checked submissionId. This append does not scan again.
-    /// An empty commandName records no stop name.
+    /// An empty StartActor name records no row. ActorStop drops the row.
     let appendLifecycle
         (context: Context)
         (caller: Caller)
