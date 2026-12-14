@@ -1,6 +1,6 @@
 # 01 — Register admin tools and run one
 
-**Status**: review
+**Status**: refactor
 
 One job: The Server registers admin tools, runs the named tool on a Node when that tool's scope admits the Node, and returns the tool's report. The job is the model in [Map section 2](plan/admin-tools/map.md).
 

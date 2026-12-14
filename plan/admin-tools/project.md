@@ -1,8 +1,8 @@
 # Admin tools
 
-Stage: build
+Stage: refactor
 Summary: A person runs a registered admin tool on the focused Node and reads its report, starting with Git status and Clear git lock.
-Updated: 2026-12-13
+Updated: 2026-12-14
 Started: 2026-12-13
 
 Map: [map.md](map.md)
