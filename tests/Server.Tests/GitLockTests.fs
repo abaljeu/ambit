@@ -48,7 +48,7 @@ let private logText (dataDir: string) =
 [<Fact>]
 let ``git status names the lock file and no live git process`` () =
     let dataDir = newTempDir ()
-    let workspaceId, _, graph = lifeWorkspace ()
+    let workspaceId, fileId, graph = lifeWorkspace ()
     let lockPath = writeLock (lifeDir dataDir)
     let tools = AdminRegistry.listRegisteredTools ()
     Assert.Equal(2, List.length tools)
@@ -65,21 +65,90 @@ let ``git status names the lock file and no live git process`` () =
         AdminRegistry.apply dataDir graph workspaceId "Git status"
     Assert.Equal(ActorReport sentence, result)
     Assert.True(File.Exists lockPath)
-    let stopped =
-        { id = EventId.zero
-          submissionId = Guid.NewGuid()
-          authority = Authority "Server"
-          commandName = "Git status"
-          body = EventBody.ActorStop(workspaceId, result) }
-    let json = Encode.toString 0 (EventJson.encode stopped)
+    let log = ref EventLog.empty
+    let context: CoreEventDispatch.Context = {
+        persist =
+            cannedHandlers
+                (fun () -> Ok { graph = graph; eventId = EventId.zero })
+                (fun _ -> [])
+                (fun event _ ->
+                    Ok (CoreChanges.accepted event.id true [ event ] false))
+        eventLog = log
+        restartTip = EventId.zero }
+    let order =
+        match AdminRegistry.actorOrder dataDir "Git status" workspaceId with
+        | Ok placed -> placed
+        | Error err -> failwith err
+    match
+        CoreEventDispatch.appendLifecycle
+            context
+            testCaller
+            (Guid.NewGuid())
+            (EventBody.Order(Order.StartActor order))
+    with
+    | Error err -> failwith err
+    | Ok _ -> ()
+    match
+        CoreEventDispatch.actorStop context testCaller workspaceId result
+    with
+    | Error err -> failwith err
+    | Ok () -> ()
+    let stored =
+        log.Value.events
+        |> List.find (fun event ->
+            match event.body with
+            | EventBody.ActorStop(id, _) when id = workspaceId -> true
+            | _ -> false)
+    Assert.Equal("Git status", stored.commandName)
+    let json = Encode.toString 0 (EventJson.encode stored)
     let decoded =
         match Decode.fromString EventJson.decode json with
         | Ok event -> event
         | Error err -> failwith err
+    Assert.Equal("Git status", decoded.commandName)
     match decoded.body with
     | EventBody.ActorStop(_, ActorReport detail) ->
         Assert.Equal(sentence, detail)
     | other -> failwith $"expected ActorReport, {other}"
+    Assert.Equal(
+        Some (CmdLastResult.Detail (Some "Git status", sentence)),
+        ActorLive.lastCmdResult graph workspaceId [ stored ])
+    let refused =
+        AdminRegistry.apply dataDir graph fileId "Git status"
+    Assert.Equal(
+        ActorFailed "This tool runs on a Workspace Node.",
+        refused)
+    let fileOrder =
+        match AdminRegistry.actorOrder dataDir "Git status" fileId with
+        | Ok placed -> placed
+        | Error err -> failwith err
+    match
+        CoreEventDispatch.appendLifecycle
+            context
+            testCaller
+            (Guid.NewGuid())
+            (EventBody.Order(Order.StartActor fileOrder))
+    with
+    | Error err -> failwith err
+    | Ok _ -> ()
+    match
+        CoreEventDispatch.actorStop context testCaller fileId refused
+    with
+    | Error err -> failwith err
+    | Ok () -> ()
+    let fileStop =
+        log.Value.events
+        |> List.find (fun event ->
+            match event.body with
+            | EventBody.ActorStop(id, _) when id = fileId -> true
+            | _ -> false)
+    Assert.Equal("Git status", fileStop.commandName)
+    Assert.Equal(
+        Some (
+            CmdLastResult.Error(
+                Some "Git status",
+                "This tool runs on a Workspace Node.")),
+        ActorLive.lastCmdResult graph fileId [ fileStop ])
 
 [<Fact>]
 let ``clear stale lock deletes the lock and logs that it was cleared as stale`` () =

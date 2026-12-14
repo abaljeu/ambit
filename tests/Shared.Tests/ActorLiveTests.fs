@@ -35,7 +35,7 @@ let private actorStopEvent eventId focusId result : Ev =
     { id = eventId
       submissionId = Guid.NewGuid()
       authority = Authority "Browser"
-      commandName = "Stop"
+      commandName = ""
       body = EventBody.ActorStop(focusId, result) }
 
 [<Fact>]

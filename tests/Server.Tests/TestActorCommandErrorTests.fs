@@ -241,7 +241,7 @@ let ``TestActor non-hello preserves Focus Children and posts no Change`` () =
         let afterStart = eventsAfterStart events request.focusId
         match afterStart with
         | [ stopEvent ] ->
-            Assert.Equal("", stopEvent.commandName)
+            Assert.Equal("test", stopEvent.commandName)
             match stopEvent.body with
             | EventBody.ActorStop(fid, ActorFailed _) ->
                 Assert.Equal(request.focusId, fid)

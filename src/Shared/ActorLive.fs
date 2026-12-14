@@ -133,6 +133,16 @@ module ActorLive =
             |> Option.defaultValue "Actor"
         CmdLastResult.Detail (Some "Run", $"{label} started.")
 
+    /// Runnable label wins. Otherwise the stop commandName is the chip.
+    let private chipWhenUnlabeled
+        (chip: string option)
+        (commandName: string)
+        =
+        match chip with
+        | Some label -> Some label
+        | None when commandName <> "" -> Some commandName
+        | None -> None
+
     let private resultOf
         (graph: Graph)
         (zoomRoot: NodeId)
@@ -149,15 +159,15 @@ module ActorLive =
             | ActorQuery ids ->
                 Some (CmdLastResult.Query (chip, ids))
             | ActorReport detail ->
-                let shown =
-                    match chip with
-                    | Some label -> Some label
-                    | None when event.commandName <> "" ->
-                        Some event.commandName
-                    | None -> None
-                Some (CmdLastResult.Detail (shown, detail))
+                Some (
+                    CmdLastResult.Detail(
+                        chipWhenUnlabeled chip event.commandName,
+                        detail))
             | ActorFailed message ->
-                Some (CmdLastResult.Error (chip, failedText message))
+                Some (
+                    CmdLastResult.Error(
+                        chipWhenUnlabeled chip event.commandName,
+                        failedText message))
             | ActorCancelled ->
                 Some (CmdLastResult.Error (chip, "Actor cancelled."))
         | EventBody.Change _

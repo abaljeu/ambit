@@ -1,6 +1,6 @@
 # Admin tools
 
-Stage: build
+Stage: review
 Summary: A person runs a registered admin tool on the focused Node and reads its report, starting with Git status and Clear git lock.
 Updated: 2026-12-14
 Started: 2026-12-13

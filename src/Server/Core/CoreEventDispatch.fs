@@ -69,6 +69,17 @@ module internal CoreEventDispatch =
           commandName = ""
           body = body }
 
+    /// Newest stored StartActor for this node. The stop name is that actorName.
+    let private placedActorName (context: Context) (focusId: NodeId) =
+        context.eventLog.Value.events
+        |> List.tryPick (fun (event: Ev) ->
+            match event.body with
+            | EventBody.Order (Order.StartActor order)
+                when order.actorNodeId = focusId ->
+                Some order.actorName
+            | _ -> None)
+        |> Option.defaultValue ""
+
     let actorStop (context: Context) caller focusId result =
         let sharedResult =
             match result with
@@ -82,11 +93,12 @@ module internal CoreEventDispatch =
                 Gambol.Shared.ActorResult.ActorCancelled
             | ActorQuery ids ->
                 Gambol.Shared.ActorResult.ActorQuery ids
-        lifecycleEvent
+        { lifecycleEvent
             caller
             (Gambol.Shared.EventBody.ActorStop(
                 focusId,
-                sharedResult))
+                sharedResult)) with
+            commandName = placedActorName context focusId }
         |> commit context
         |> Result.map ignore
 
