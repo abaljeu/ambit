@@ -1,5 +1,5 @@
 # 32 — Cursor and typed text jump to the top on a Server response
-**Status**: build
+**Status**: review
 One job: A user who edits a cell in the browser client, especially a newly created cell, keeps the cursor and the typed characters in that cell when a Server response arrives, even when nobody else and no other tab changes anything.
 
 Type: bug-fixing
@@ -60,28 +60,28 @@ The investigate step finds out whether either of these covers the case Alan repo
 4. [x] Investigate: check whether the drawn editing row is replaced or patched, whether the edit box is refilled, and whether focus or selection moves, and say where the cursor and the characters go.
 5. [x] Investigate: say whether [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md) or [21 — Fill-only Want installs](../21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) covers this case.
 6. [x] Investigate: write `32-investigate.md` with the cause, the files and functions involved, and the smallest fix it suggests. If the cause differs from what this ticket says, correct Process and Inputs. Change no source code.
-7. [ ] Build (approved by Alan on 2026-12-17): keep an `Editing` selection anchored to the focused node id rather than clamping by position index onto a different child, and do not carry an `Editing` draft onto a different row when the edited node is removed or shifted.
-8. [ ] Build: update `EditingCaretPreserve.sameFocus` in `src/Shared/ViewModel.fs` so it compares the focused instance/node identity (not just parent and index), returning `false` when focus moved to a different row.
-9. [ ] Build: update `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` so that when the edit element is newly mounted / not `alreadyFocused`, it places the stored caret after `focusPreventScroll` instead of leaving the caret at offset 0.
-10. [ ] Build: add targeted tests that fail before the change and pass after it.
+7. [x] Build (approved by Alan on 2026-12-17): keep an `Editing` selection anchored to the focused node id rather than clamping by position index onto a different child, and do not carry an `Editing` draft onto a different row when the edited node is removed or shifted.
+8. [x] Build: update `EditingCaretPreserve.sameFocus` in `src/Shared/ViewModel.fs` so it compares the focused instance/node identity (not just parent and index), returning `false` when focus moved to a different row.
+9. [x] Build: update `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` so that when the edit element is newly mounted / not `alreadyFocused`, it places the stored caret after `focusPreventScroll` instead of leaving the caret at offset 0.
+10. [x] Build: add targeted tests that fail before the change and pass after it.
 
 ## Outputs
 
-[ ] [32-investigate.md](32-investigate.md).
-[ ] `src/Shared/ViewModelSelection.fs`, `src/Shared/ViewModel.fs`, `src/Shared/ViewModelRowState.fs`, `src/Client/UpdateHelpers.fs`, and `src/Client/FocusView.fs` (only the files needed for the fix above).
-[ ] Targeted tests in `tests/Shared.Tests` (and `tests/Server.Tests` if needed) proving the behaviors below; each new test fails before the change and passes after it.
-[ ] **refreshSelection follows focused node when siblings shift**: call `ViewModelSelection.refreshSelection` with a stale `Selection` whose parent snapshot omits one child and whose `focus` index now names a different instance; assert the refreshed `focus` indexes the same node or instance id as before the child list changed.
-[ ] **retargetEditingSelection does not paint draft onto another row**: call `ViewModel.retargetEditingSelection` after `refreshSelection` (or equivalent selection refresh) removed the edited node from the site map while a non-empty `Editing` draft remains; assert `mode` is not a non-empty `Editing` bound to a focused instance that is not the edited node.
-[ ] **EditingCaretPreserve false on instance change at same index**: call `EditingCaretPreserve.shouldPreserveDomCaret` with `prev` and `next` that share the same parent `instanceId` and `focus` index but different `focusedInstanceId` at that index; assert the result is `false`.
+[x] [32-investigate.md](32-investigate.md).
+[x] `src/Shared/ViewModelSelection.fs`, `src/Shared/ViewModel.fs`, `src/Shared/ViewModelRowState.fs`, `src/Client/UpdateHelpers.fs`, and `src/Client/FocusView.fs` (only the files needed for the fix above).
+[x] Targeted tests in `tests/Shared.Tests` (and `tests/Server.Tests` if needed) proving the behaviors below; each new test fails before the change and passes after it.
+[x] **refreshSelection follows focused node when siblings shift**: call `ViewModelSelection.refreshSelection` with a stale `Selection` whose parent snapshot omits one child and whose `focus` index now names a different instance; assert the refreshed `focus` indexes the same node or instance id as before the child list changed.
+[x] **retargetEditingSelection does not paint draft onto another row**: call `ViewModel.retargetEditingSelection` after `refreshSelection` (or equivalent selection refresh) removed the edited node from the site map while a non-empty `Editing` draft remains; assert `mode` is not a non-empty `Editing` bound to a focused instance that is not the edited node.
+[x] **EditingCaretPreserve false on instance change at same index**: call `EditingCaretPreserve.shouldPreserveDomCaret` with `prev` and `next` that share the same parent `instanceId` and `focus` index but different `focusedInstanceId` at that index; assert the result is `false`.
 
 ## Stop when
 
-[ ] Rewrite `32-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `32-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names.
-[ ] All executed tests pass.
-[ ] Rewrite `32-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names.
+[x] All executed tests pass.
+[x] Rewrite `32-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

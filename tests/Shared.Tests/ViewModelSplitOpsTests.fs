@@ -251,6 +251,44 @@ let ``retargetEditingSelection stale focus keeps a mid-line draft`` () =
     | _ -> Assert.True(false, "expected the mid-line draft to stay")
 
 [<Fact>]
+let ``retargetEditingSelection does not paint a draft onto another row`` () =
+    let graph, zoomId, helloId, sibId = zoomHelloSib ()
+    let start = editingHello graph zoomId
+    let drafted =
+        { start with mode = Editing ("TYPED", EditCaret.Utf16Index 0) }
+    let staleSel =
+        match drafted.selectedNodes with
+        | Some sel -> sel
+        | None -> failwith "Expected the edited row"
+    let before = Graph.children drafted.graph zoomId
+    let graph2 =
+        Graph.replace zoomId 0 before (owned [ sibId ]) drafted.graph
+        |> requireOk "drop edited node"
+    let siteMap, nextId =
+        reconcileSiteMapFrom graph2 zoomId drafted.siteMap drafted.nextSiteId
+    let model' =
+        { drafted with
+            graph = graph2
+            siteMap = siteMap
+            nextSiteId = nextId }
+    let kept =
+        refreshSelection graph2 siteMap staleSel
+        |> Option.filter (fun next ->
+            focusedInstanceId next = focusedInstanceId staleSel)
+    let afterRefresh =
+        match kept with
+        | Some sel -> { model' with selectedNodes = Some sel }
+        | None -> model'
+    let recovered = retargetEditingSelection afterRefresh
+    match recovered.mode, recovered.selectedNodes with
+    | Editing (text, _), Some sel when text <> "" ->
+        match tryFocusedNodeId recovered.graph sel with
+        | Some nid when nid <> helloId ->
+            Assert.True(false, "draft bound to another node")
+        | _ -> ()
+    | _ -> ()
+
+[<Fact>]
 let ``retargetEditingSelection keeps a legitimately empty new-node draft`` () =
     let graph, zoomId, helloId, _ = zoomHelloSib ()
     let start = editingHello graph zoomId

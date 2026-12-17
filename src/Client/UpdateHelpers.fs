@@ -456,6 +456,37 @@ let commitIfEditing (model: VM) : VM * Effect list =
             { posted with mode = Selecting }, effects
     | _ -> model, []
 
+/// Editing stays on the same focus instance. A refresh that lands on another
+/// child ends edit, then adopts that selection without the draft.
+let private applyRefreshedSelection (model: VM) (sel: Selection) : VM =
+    let raw = ViewModel.refreshSelection model.graph model.siteMap sel
+    let sameInstance =
+        raw
+        |> Option.filter (fun next ->
+            ViewModel.focusedInstanceId next = ViewModel.focusedInstanceId sel)
+    let fallback () =
+        raw
+        |> Option.orElse (
+            ViewModel.firstChildSelection model.siteMap model.zoomRoot)
+    match model.mode, sameInstance with
+    | Editing _, Some next ->
+        { model with selectedNodes = Some next }
+        |> ViewModel.retargetEditingSelection
+    | Editing _, None ->
+        let dropped = { model with mode = Selecting }
+        match fallback () with
+        | Some next -> { dropped with selectedNodes = Some next }
+        | None -> dropped
+    | _, Some next ->
+        { model with selectedNodes = Some next }
+        |> ViewModel.retargetEditingSelection
+    | _, None ->
+        match fallback () with
+        | Some next ->
+            { model with selectedNodes = Some next }
+            |> ViewModel.retargetEditingSelection
+        | None -> ViewModel.retargetEditingSelection model
+
 /// Rebuild the site map after a graph mutation, preserving fold states.
 /// Normalizes zoomRoot against the current Graph first (stale Zoom after
 /// cache replay or remote delete). When Zoom falls back, rebuilds SiteMap
@@ -485,15 +516,7 @@ let withSiteMap (model: VM) : VM =
             zoomIngress = ingress }
     match model'.selectedNodes with
     | None -> model'
-    | Some sel ->
-        let adapted =
-            ViewModel.refreshSelection model'.graph model'.siteMap sel
-            |> Option.orElse (ViewModel.firstChildSelection model'.siteMap model'.zoomRoot)
-        match adapted with
-        | Some refreshed ->
-            { model' with selectedNodes = Some refreshed }
-            |> ViewModel.retargetEditingSelection
-        | None -> ViewModel.retargetEditingSelection model'
+    | Some sel -> applyRefreshedSelection model' sel
 
 // ---------------------------------------------------------------------------
 // Move-edit caret (shared with UpdateEdit)
