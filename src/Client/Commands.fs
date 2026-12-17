@@ -104,21 +104,27 @@ let private queueRun
             commitEffects
     { committed with syncInfo = syncInfo }, queued
 
+/// Posts the ActorStart when the option holds one.
+let private queueRunOption
+    (committed: VM)
+    (commitEffects: Effect list)
+    (request: ActorStart option)
+    : (VM * Effect list) option =
+    request
+    |> Option.map (fun start -> queueRun start committed commitEffects)
+
 let private submitQuery
     (committed: VM)
     (commitEffects: Effect list)
     (focusId: NodeId)
     : (VM * Effect list) option =
-    match
-        CommandRequest.tryQueryStart
-            committed.graph
-            committed.siteMap
-            committed.zoomRoot
-            focusId
-            committed.eventId with
-    | None -> None
-    | Some request ->
-        Some (queueRun request committed commitEffects)
+    CommandRequest.tryQueryStart
+        committed.graph
+        committed.siteMap
+        committed.zoomRoot
+        focusId
+        committed.eventId
+    |> queueRunOption committed commitEffects
 
 let private textAt (graph: Graph) (id: NodeId) =
     match Map.tryFind id graph.nodes with
@@ -131,16 +137,13 @@ let private queueCommandLine
     (zoomId: NodeId)
     (nodeId: NodeId)
     : (VM * Effect list) option =
-    match
-        CommandRequest.tryCommandLineStart
-            committed.graph
-            committed.siteMap
-            zoomId
-            nodeId
-            committed.eventId with
-    | None -> None
-    | Some request ->
-        Some (queueRun request committed commitEffects)
+    CommandRequest.tryCommandLineStart
+        committed.graph
+        committed.siteMap
+        zoomId
+        nodeId
+        committed.eventId
+    |> queueRunOption committed commitEffects
 
 let private commandLineNode
     (graph: Graph)

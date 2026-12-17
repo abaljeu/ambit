@@ -90,7 +90,7 @@ module CommandRequest =
     let private nodeText (graph: Graph) (id: NodeId) =
         Map.tryFind id graph.nodes |> Option.map (fun node -> node.text)
 
-    /// First `?` or `=` owner from Focus toward Zoom, inclusive of both.
+    /// First `?`, `>`, or `=` owner from Focus toward Zoom, inclusive of both.
     let scanStopOnOwnerPath
         (graph: Graph)
         (focusId: NodeId)
@@ -122,8 +122,7 @@ module CommandRequest =
         | None -> false
         | Some id ->
             match nodeText graph id with
-            | Some text ->
-                isQueryText text && not (isCommandLineText text)
+            | Some text -> isQueryText text
             | None -> false
 
     /// ActorStart. graphIds are the Included expand of Zoom.
