@@ -30,6 +30,7 @@ Product owner, 2026-11-21.
 [ ] Replaces — This replaces the client-side legacy Amble meaning of a `>` line.
 [ ] Any node — No node type is special. A File Node, Directory Node, or Workspace Node whose text starts with `>` runs the actor.
 [ ] Empty — A bare `>`, with no program, does nothing.
+[ ] Whitespace after `>` — Decision (Alan, 2026-12-17): Optional whitespace after the `>` is skipped. `>git` and `> git` both run `git`. A `>` followed only by whitespace (`>   `) has no program and does nothing, like a bare `>`.
 [ ] Owner scan — The Run code is the same for a `>` line that the owner scan of [22 — Run sends = lines to Amble](../online-search/issues/22-run-sends-equals-lines-to-amble.md) reaches. It runs the command like a focused line.
 [ ] Start path — Run posts an order to a new server actor named `CommandActor`. This follows the pattern of the search actor.
 [ ] Live actor — A second Run while the actor is live is refused, as already coded for actors.
@@ -39,14 +40,16 @@ Product owner, 2026-11-21.
 [ ] Program and arguments — The next word after the `>` is the program. The rest of the line is passed as the arguments. `> x` executes `x`. `> x =y` executes `x` with the argument `=y`.
 [ ] No shell — The actor uses .NET `Process.Start` with the first word as the file name and the rest as the arguments. This works the same on Windows and Linux.
 [ ] Shell on request — A person who wants a shell writes `> pwsh -c "..."` or `> sh -c "..."`.
-[ ] Working directory — The working directory is the focus node's enclosing directory. For a File Node or Directory Node, that is its directory. For any other node, that is the nearest enclosing directory.
+[ ] Working directory — Decision (Alan, 2026-12-17): A command runs from a node, and that node has its directory, which is the working directory. ROOT is at `DataDir`. A Workspace is `DataDir / Name`. A Directory adds `/Name` to its context. Directory resolution never refuses.
 [ ] Thread — The actor runs on its own thread.
 [ ] No timeout — A command has no timeout.
 [ ] Cancel — The actor inherits the actor cancel. Cancel kills the process.
+[ ] Launch failure — Decision (Alan, 2026-12-17): If `Process.Start` throws (for example, the executable is not found), the actor sets the cssclass `error` on the `>` node, adds no child, and finishes with `ActorFailed` carrying the message.
 
 ### Output
 
 [ ] Child per line — Each output line becomes one plain child node. The actor does no outline parsing for now.
+[ ] Lines and AMBLE — Decision (Alan, 2026-12-17): Command-line execution produces lines of text. By default those lines are converted to child nodes using the AMBLE processor code. Later, AMBLE expressions may transform the lines, or a pipe may pass the lines to a later command.
 [ ] stdout and stderr — The actor captures both. It interleaves them in arrival order, as a terminal shows them.
 [ ] Cap — The actor adds at most 1000 output lines as children per run. At the cap it stops adding children for that run and adds a final child reading `output truncated`. The process keeps running until it exits or is cancelled.
 [ ] Exit code — A non-zero exit sets the cssclass `error` on the start node, the `>` node. No extra child is added. A successful run clears the `error` class.
@@ -66,6 +69,8 @@ Product owner, 2026-11-21.
 [ ] A text with whitespace before the `>` does not start the command-line actor.
 [ ] A text that starts with `>` and contains `=` starts the command-line actor and does not run Amble.
 [ ] A bare `>` does nothing.
+[ ] `>git` and `> git` both start the command-line actor and run `git`.
+[ ] A `>` followed only by whitespace does nothing.
 [ ] A `>` text on a File Node, Directory Node, or Workspace Node starts the actor.
 [ ] A `>` line that the owner scan reaches runs the command.
 [ ] A second Run while the actor is live is refused.
@@ -80,16 +85,19 @@ Product owner, 2026-11-21.
 
 ### Directory
 
-[ ] The working directory of the command is the focus node's enclosing directory. For a node that is not a File Node or Directory Node, it is the nearest enclosing directory. The hosting is in [Deploying to Azure](../../doc/reference/deploy-azure.md). The on-disk data root is `DataDir`, in [Persistence model](../../doc/current/persistence-model.md).
+[ ] The working directory of the command is the directory of the node it runs from: `DataDir` at ROOT, `DataDir / Name` for a Workspace, and `/Name` added for each Directory.
+[ ] Directory resolution never refuses the run. The hosting is in [Deploying to Azure](../../doc/reference/deploy-azure.md). The on-disk data root is `DataDir`, in [Persistence model](../../doc/current/persistence-model.md).
 
 ### Output
 
 [ ] The actor captures stdout and stderr, interleaved in arrival order.
 [ ] Each output line becomes one plain child node of the focus node.
+[ ] The default conversion of output lines to child nodes uses the AMBLE processor code.
 [ ] After 1000 output lines in a run the actor stops adding children for that run and adds one final child reading `output truncated`.
 [ ] The process keeps running after the cap until it exits or is cancelled.
 [ ] A non-zero exit code sets the cssclass `error` on the focus node and adds no child.
 [ ] A zero exit code clears the cssclass `error` on the focus node.
+[ ] When `Process.Start` throws, the cssclass `error` is set on the focus node, no child is added, and the actor finishes with `ActorFailed` carrying the message.
 [ ] A re-run appends the new output as new children after the existing children. The existing children stay.
 
 ### Cancel
@@ -109,4 +117,4 @@ Product owner, 2026-11-21.
 
 ## 5. Open questions
 
-None. The product owner answered every question on 2026-11-21. Each answer is a decision in section 2 and a criterion in section 3.
+None. The product owner answered every question on 2026-11-21, and the 2026-12-17 `/grill-me` settled the rest. Each answer is a decision in section 2 and a criterion in section 3.

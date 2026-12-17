@@ -9,10 +9,10 @@ Blockers: [01 — Run picks the command-line actor](01-run-picks-the-command-lin
 
 ### Working
 
+[ ] `src/Server/Core/CoreMailboxActors.fs`: `admittedQueue` and `queueAdmittedFocus`. `admittedQueue` sends a query request to `queueAdmittedQuery` beside `SearchActor.isQueryRequest`.
 [ ] `src/Server/Core/CoreActorPool.fs`: `startFunction`. The pool starts an actor function.
-[ ] `src/Server/RouteRegistration.fs`: `BootActors`. The record installs the named actors.
 [ ] `src/Server/SearchActor.fs`: `queryActorBody`. This is the nearest actor pattern.
-[ ] `src/Shared/GraphQuery.fs`: `enclosing` and `enclosingContainer`. The enclosing artifact is where a node is persisted.
+[ ] `dataDir` on the server. The on-disk data root is `DataDir`, in [Persistence model](../../../doc/current/persistence-model.md).
 
 ### Reference
 
@@ -30,9 +30,9 @@ Blockers: [01 — Run picks the command-line actor](01-run-picks-the-command-lin
 ## Process
 
 1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Add `CommandActor` in `src/Server`, started like `queryActorBody` in `src/Server/SearchActor.fs`, and install it in `BootActors`. It runs on its own thread and a second Run while it is live is refused.
-3. [ ] Derive the working directory with `enclosing` in `src/Shared/GraphQuery.fs`. A File Node or Directory Node uses its directory. Any other node uses the nearest enclosing directory.
-4. [ ] Start the process with `Process.Start`, the first word as file name, the rest as arguments, no shell, and the server environment.
+2. [ ] Add `CommandActor` in `src/Server/CommandActor.fs`, shaped like `queryActorBody` in `src/Server/SearchActor.fs`. In `admittedQueue` in `src/Server/Core/CoreMailboxActors.fs`, add a branch beside `SearchActor.isQueryRequest` that sends a `>` request through `queueAdmittedFocus` with `CommandActor` curried with its data (`dataDir` and the node), placed as `Order.StartActor`. No new `CoreMsg` or `Order` case. It runs on its own thread and a second Run while it is live is refused.
+3. [ ] Derive the working directory as the Working directory decision in the [spec](../spec.md) states, and never refuse the run on directory resolution.
+4. [ ] Start the process with `Process.Start`, the first word as file name, the rest as arguments, no shell, and the server environment. If `Process.Start` throws, set the cssclass `error` on the `>` node, add no child, and finish with `ActorFailed` carrying the message.
 5. [ ] Put the process behind a seam so tests use a fake runner.
 
 ## Outputs

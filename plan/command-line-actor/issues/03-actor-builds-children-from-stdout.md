@@ -24,7 +24,7 @@ Blockers: [02 — The actor runs the command in the node directory](02-actor-run
 ## Process
 
 1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Build one plain child per output line, with no outline parsing.
+2. [ ] Build one plain child per output line, with no outline parsing, converting the lines to children with the AMBLE processor code as the Lines and AMBLE decision in the [spec](../spec.md) states.
 3. [ ] At 1000 lines stop adding children and add one final child reading `output truncated`. The process keeps running until it exits or is cancelled.
 
 ## Outputs
