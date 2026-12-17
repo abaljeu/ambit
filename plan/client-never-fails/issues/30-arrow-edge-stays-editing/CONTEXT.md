@@ -8,4 +8,4 @@ This folder is ticket 30 — Arrow at the outline's edge stays in edit mode.
 
 ## Stage
 
-review
+refactor

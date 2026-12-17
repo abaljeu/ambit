@@ -1,5 +1,5 @@
 # 30 — Arrow at the outline's edge stays in edit mode
-**Status**: review
+**Status**: refactor
 One job: A user who edits a row and presses Arrow up on the first visible row stays in edit mode on that row with the caret moved to the start of the cell; Arrow down on the last visible row stays in edit mode with the caret moved to the end of the cell. The text stays the same and that keypress posts nothing. Alan asked for this on 2026-12-12, after [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md), because the one-second typing pause already posts the text. Alan amended it on 2026-12-13 to move the caret to the start or end of the cell instead of leaving it where it was.
 
 Type: coding
