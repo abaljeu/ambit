@@ -147,13 +147,15 @@ let private markServerFilesPresent
     if ops.IsEmpty then
         Ok model
     else
-        applyAndPostSync (displayName Load) ops model |> Result.map withSiteMap
+        applyAndPostSync (displayName Load) ops model
+        |> Result.map withSiteMapAfterServerSync
 
 let private createWorkspaceOnServer (ops: Op list) (model: VM) : Result<VM, string> =
     if ops.IsEmpty then
         Error "could not create workspace"
     else
-        applyAndPostSync (displayName Load) ops model |> Result.map withSiteMap
+        applyAndPostSync (displayName Load) ops model
+        |> Result.map withSiteMapAfterServerSync
 
 /// Empty selection means the view root is the focus (same as edit/jump).
 let private effectiveFocusId (model: VM) : NodeId =
@@ -340,7 +342,7 @@ let completeUploadStructurePost
                     { model with
                         graph = answered.graph
                         eventId = answered.eventId }
-                    |> withSiteMap
+                    |> withSiteMapAfterServerSync
                     |> keepUploading
                 model', [ Effect.ContinueWorkspacePush (scope, parseFileId) ]
         | AckReconcile.Ignored ->
@@ -352,7 +354,8 @@ let completeUploadStructurePost
             | Error msg -> failUploadStructurePost msg model
             | Ok answered ->
                 keepUploading (
-                    withSiteMap { model with graph = answered.graph }),
+                    withSiteMapAfterServerSync
+                        { model with graph = answered.graph }),
                 [ Effect.ContinueWorkspacePush (scope, parseFileId) ]
         | AckReconcile.Rejected msg ->
             fail

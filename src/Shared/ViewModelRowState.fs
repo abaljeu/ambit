@@ -142,6 +142,33 @@ module ViewModelRowState =
                         mode = editingSnapshotFor model sel }
         | _ -> model
 
+    let private sameFocusedInstance (prior: Selection) (next: Selection) =
+        match focusedInstanceId prior, focusedInstanceId next with
+        | Some priorId, Some nextId -> priorId = nextId
+        | _ -> false
+
+    /// Server sync: keep an `Editing` draft only when `next` is still `prior`'s
+    /// focused instance. A removed node ends edit, then adopts `next` as `Selecting`.
+    let finishServerSyncEditing
+        (prior: Selection)
+        (next: Selection option)
+        (model: VM)
+        : VM =
+        match next |> Option.filter (sameFocusedInstance prior) with
+        | Some kept ->
+            { model with selectedNodes = Some kept }
+            |> retargetEditingSelection
+        | None ->
+            let dropped =
+                match model.mode with
+                | Editing _ -> { model with mode = Selecting }
+                | _ -> model
+            match next with
+            | Some sel ->
+                { dropped with selectedNodes = Some sel }
+                |> retargetEditingSelection
+            | None -> retargetEditingSelection dropped
+
     /// Text for a mounted `#edit-input` that is still blank after stale-empty
     /// recovery. Live characters stay. Writing this text stops commit from
     /// posting the blank over the Node.

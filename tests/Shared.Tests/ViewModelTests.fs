@@ -386,6 +386,99 @@ let ``refreshSelection rebinds stale parent snapshot to current site map`` () =
         Assert.Equal(3, refreshed.range.parent.children.Length)
 
 [<Fact>]
+let ``refreshSelection keeps local move-down focus on the moved node`` () =
+    let graph, cont, ids = buildFlat [ "A"; "B"; "C" ]
+    let a = ids.[0]
+    let b = ids.[1]
+    let c = ids.[2]
+    let model = modelWithSel graph cont 0 1 0
+    let preMoveParent =
+        match model.selectedNodes with
+        | Some sel -> sel.range.parent
+        | None -> failwith "Expected selected node"
+    let before = Graph.children graph cont
+    let graph2 =
+        Graph.replace cont 0 before (owned [ b; a; c ]) graph
+        |> ModelBuilder.requireOk "move A down"
+    let siteMap, _ =
+        reconcileSiteMapFrom graph2 cont model.siteMap model.nextSiteId
+    let sel =
+        { range = { parent = preMoveParent; start = 1; endd = 2 }
+          focus = 1 }
+    match refreshSelection graph2 siteMap sel with
+    | None -> Assert.True(false, "Expected focus on A")
+    | Some refreshed ->
+        Assert.Equal(a, focusedNodeId graph2 refreshed)
+        Assert.Equal(1, refreshed.focus)
+        Assert.NotEqual(b, focusedNodeId graph2 refreshed)
+
+[<Fact>]
+let ``refreshSelectionForServerSync follows focused node when siblings shift`` () =
+    let graph, cont, ids = buildFlat [ "A"; "B"; "C" ]
+    let focusId = ids.[2]
+    let model = modelWithSel graph cont 2 3 2
+    let staleSel =
+        match model.selectedNodes with
+        | Some sel -> sel
+        | None -> failwith "Expected selected node"
+    let focusInst =
+        match focusedInstanceId staleSel with
+        | Some id -> id
+        | None -> failwith "Expected focus instance"
+    let graph1, insertedIds = ModelBuilder.createNodes [ "X" ] graph
+    let inserted = insertedIds.[0]
+    let before = Graph.children graph1 cont
+    let graph2 =
+        Graph.replace
+            cont
+            0
+            before
+            (owned [ inserted; ids.[0]; ids.[1]; ids.[2] ])
+            graph1
+        |> ModelBuilder.requireOk "insert before focus"
+    let siteMap, _ =
+        reconcileSiteMapFrom graph2 cont model.siteMap model.nextSiteId
+    let currentAtOldIndex = siteMap.entries.[siteMap.rootId].children.[2]
+    Assert.NotEqual(focusInst, currentAtOldIndex)
+    match refreshSelectionForServerSync graph2 siteMap staleSel with
+    | None -> Assert.True(false, "Expected the focused node")
+    | Some refreshed ->
+        Assert.Equal(focusId, focusedNodeId graph2 refreshed)
+        Assert.Equal(Some focusInst, focusedInstanceId refreshed)
+
+[<Fact>]
+let ``server-sync refresh does not paint Editing draft onto another row when edited node is removed`` () =
+    let graph, cont, ids = buildFlat [ "hello"; "sib" ]
+    let helloId = ids.[0]
+    let sibId = ids.[1]
+    let drafted =
+        { modelWithSel graph cont 0 1 0 with
+            mode = Editing ("TYPED", EditCaret.Utf16Index 0) }
+    let staleSel =
+        match drafted.selectedNodes with
+        | Some sel -> sel
+        | None -> failwith "Expected the edited row"
+    let before = Graph.children drafted.graph cont
+    let graph2 =
+        Graph.replace cont 0 before (owned [ sibId ]) drafted.graph
+        |> ModelBuilder.requireOk "drop edited node"
+    let siteMap, nextId =
+        reconcileSiteMapFrom graph2 cont drafted.siteMap drafted.nextSiteId
+    let model' =
+        { drafted with
+            graph = graph2
+            siteMap = siteMap
+            nextSiteId = nextId }
+    let next = refreshSelectionForServerSync graph2 siteMap staleSel
+    let recovered = ViewModelRowState.finishServerSyncEditing staleSel next model'
+    Assert.Equal(Selecting, recovered.mode)
+    match recovered.selectedNodes with
+    | Some sel ->
+        Assert.NotEqual(Some helloId, tryFocusedNodeId recovered.graph sel)
+        Assert.Equal(sibId, focusedNodeId recovered.graph sel)
+    | None -> Assert.True(false, "Expected a Selecting row")
+
+[<Fact>]
 let ``refreshSelection adapts when parent instance no longer exists`` () =
     let graph, cont, _ = buildFlat [ "a"; "b" ]
     let model = modelWithSel graph cont 0 1 0
@@ -3056,6 +3149,35 @@ let ``one-line paste of a repeated span leaves the caret at the end of that span
         Assert.Equal(after, text)
         Assert.Equal(4, index)
     | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
+
+[<Fact>]
+let ``EditingCaretPreserve false on instance change at same index`` () =
+    let graph, cont, _ = buildFlat [ "hello"; "sib" ]
+    let prev = modelWithSel graph cont 0 1 0
+    let parent =
+        match prev.selectedNodes with
+        | Some sel -> sel.range.parent
+        | None -> failwith "Expected selected node"
+    let helloInst = parent.children.[0]
+    let sibInst = parent.children.[1]
+    let prevEditing =
+        { prev with mode = Editing ("TYPED", EditCaret.Utf16Index 4) }
+    let next =
+        { prevEditing with
+            selectedNodes =
+                Some
+                    { range =
+                        { parent = { parent with children = [ sibInst ] }
+                          start = 0
+                          endd = 1 }
+                      focus = 0 }
+            mode = Editing ("TYPED", EditCaret.Utf16Index 4) }
+    Assert.Equal(Some helloInst, focusedInstanceId (Option.get prevEditing.selectedNodes))
+    Assert.Equal(Some sibInst, focusedInstanceId (Option.get next.selectedNodes))
+    Assert.Equal(parent.instanceId, next.selectedNodes.Value.range.parent.instanceId)
+    Assert.Equal(0, prevEditing.selectedNodes.Value.focus)
+    Assert.Equal(0, next.selectedNodes.Value.focus)
+    Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prevEditing) next)
 
 [<Fact>]
 let ``EditingCaretPreserve false when EditCaret in model changes`` () =

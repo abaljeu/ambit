@@ -89,6 +89,50 @@ module ViewModelSelection =
             tryRefreshUnderParent parent
         | _ -> relocateViaInstances ()
 
+    let private focusInstanceAt (parent: SiteEntry) (index: int) =
+        List.tryItem index parent.children
+
+    let private focusIndexNamesAnotherChild (parent: SiteEntry) (sel: Selection) =
+        match focusInstanceAt sel.range.parent sel.focus, focusInstanceAt parent sel.focus with
+        | Some stale, Some current -> stale <> current
+        | _ -> false
+
+    /// Single-node focus whose index now names another child, while that
+    /// instance remains under the same parent.
+    let private tryFollowFocusedInstance
+        (siteMap: SiteMap)
+        (parent: SiteEntry)
+        (sel: Selection)
+        : Selection option =
+        let singleNode = sel.range.endd = sel.range.start + 1
+        if not singleNode then None
+        else
+            focusInstanceAt sel.range.parent sel.focus
+            |> Option.bind (fun instId ->
+                match Map.tryFind instId siteMap.entries with
+                | Some entry when entry.parentInstanceId = Some parent.instanceId ->
+                    singleSelectionForInstance siteMap instId
+                | _ -> None)
+
+    /// Server sync only. A sibling insert or shift keeps the focused instance
+    /// and its node. Local commands keep `refreshSelection`, which clamps the index.
+    let refreshSelectionForServerSync
+        (graph: Graph)
+        (siteMap: SiteMap)
+        (sel: Selection)
+        : Selection option =
+        match Map.tryFind sel.range.parent.instanceId siteMap.entries with
+        | Some parent when parent.nodeId = sel.range.parent.nodeId ->
+            let followed =
+                if focusIndexNamesAnotherChild parent sel then
+                    tryFollowFocusedInstance siteMap parent sel
+                else
+                    None
+            match followed with
+            | Some kept -> Some kept
+            | None -> refreshSelection graph siteMap sel
+        | _ -> refreshSelection graph siteMap sel
+
     let private tryOriginalAdjacentNodeId (preGraph: Graph) (fromRange: SiteNodeRange) : NodeId option =
         let pid = fromRange.parent.nodeId
         let kids = GraphChildren.get preGraph pid
