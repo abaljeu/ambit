@@ -4,5 +4,7 @@
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <!-- Treat incomplete pattern match (FS0025) as error -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Stale ref/ assemblies compile dependents against an old public surface. -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
   </PropertyGroup>
 </Project>

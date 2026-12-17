@@ -23,7 +23,12 @@ dotnet fable src/Client --outDir src/Server/wwwroot --sourceMaps
 echo "    Client build complete."
 
 echo "==> Publishing server..."
-dotnet publish src/Server -c Release -o ./publish \
+# dotnet publish rejects --no-incremental (unknown MSBuild switch). That flag is
+# dotnet build, and it runs Rebuild, which deletes stale ref/ and bin outputs.
+dotnet build src/Server -c Release --no-incremental \
+  -p:InformationalVersion="$(git rev-parse HEAD)"
+rm -rf ./publish
+dotnet publish src/Server -c Release --no-build -o ./publish \
   -p:InformationalVersion="$(git rev-parse HEAD)"
 echo "    Server publish complete."
 
