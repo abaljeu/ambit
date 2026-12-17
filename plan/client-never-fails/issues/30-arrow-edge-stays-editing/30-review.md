@@ -21,7 +21,7 @@ Arch: [[../../arch.md]]
 
 ## 3. Arch
 
-1. **Browser sync helpers.** No findings. Arch section 2 item 14 names `src/Client/UpdateHelpers.fs`. `chooseMoveEditRow`, `caretAtOutlineEdge`, `commitThenMoveEdit`, and `moveEditImpl` stay in that file. Arch section 1 item 12 names `commitTextEdit` for the typing pause. That function stays as it is. The diff changes one source file. The diff adds two tests.
+1. **Browser sync helpers.** No findings. Arch section 2, Browser sync helpers, names `src/Client/UpdateHelpers.fs`. `chooseMoveEditRow`, `caretAtOutlineEdge`, `commitThenMoveEdit`, and `moveEditImpl` stay in that file. Arch section 1, Type while others change, names `commitTextEdit` for the typing pause. That function stays as it is. The diff changes one source file. The diff adds two tests.
 
 ## 4. Tests
 
