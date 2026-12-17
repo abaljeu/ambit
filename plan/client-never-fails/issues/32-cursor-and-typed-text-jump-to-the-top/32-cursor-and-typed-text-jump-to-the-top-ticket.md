@@ -31,12 +31,12 @@ The investigate step finds out whether either of these covers the case Alan repo
 
 ### Working
 
-[ ] `RowView.Layout.applyRowPatches` in `src/Client/RowView.fs` (lines 105–116) applies a `SetText` patch to the `.amb-text` element. When that element is `edit-input` and its text already equals the patch text, it leaves it alone; otherwise it writes `node.textContent <- txt`, which can drop the caret in that element.
-[ ] `RowView` in `src/Client/RowView.fs` (lines 239–260) builds the edit box of a newly drawn editing row. It gives the element the id `edit-input`, makes it content-editable, and fills it with `ViewModel.editInputSeedText` from the text in `Editing` and the Node's display text.
-[ ] `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` (lines 36–64) focuses the edit box and places the caret from the `EditCaret` stored in `Editing`, unless it preserves the live caret.
-[ ] `fillMountedBlankEdit` in `src/Client/View.fs` (lines 58–67) writes recovered Node text into a mounted blank `#edit-input` that did not remount.
-[ ] `withSiteMap` in `src/Client/UpdateHelpers.fs` (lines 465–496) updates the site map, then refreshes the selection with `ViewModel.refreshSelection` and falls back to `ViewModel.firstChildSelection` when the selected row is gone.
-[ ] `postTextOnEditPause` in `src/Client/UpdateHelpers.fs` (lines 343–353) reads the live edit text and calls `commitTextEdit`, which posts it after the one-second typing pause.
+[x] `RowView.Layout.applyRowPatches` in `src/Client/RowView.fs` (lines 105–116) applies a `SetText` patch to the `.amb-text` element. When that element is `edit-input` and its text already equals the patch text, it leaves it alone; otherwise it writes `node.textContent <- txt`, which can drop the caret in that element.
+[x] `RowView` in `src/Client/RowView.fs` (lines 239–260) builds the edit box of a newly drawn editing row. It gives the element the id `edit-input`, makes it content-editable, and fills it with `ViewModel.editInputSeedText` from the text in `Editing` and the Node's display text.
+[x] `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` (lines 37–65) focuses the edit box and places the caret from the `EditCaret` stored in `Editing`, unless it preserves the live caret.
+[x] `fillMountedBlankEdit` in `src/Client/View.fs` (lines 58–67) writes recovered Node text into a mounted blank `#edit-input` that did not remount.
+[x] `withSiteMap` in `src/Client/UpdateHelpers.fs` (lines 465–496) updates the site map, then refreshes the selection with `ViewModel.refreshSelection` and falls back to `ViewModel.firstChildSelection` when the selected row is gone.
+[x] `postTextOnEditPause` in `src/Client/UpdateHelpers.fs` (lines 343–354) reads the live edit text and calls `commitTextEdit`, which posts it after the one-second typing pause.
 
 ### Reference
 
@@ -51,16 +51,17 @@ The investigate step finds out whether either of these covers the case Alan repo
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Investigate: reproduce the case where one browser client creates a new cell (for example with Enter or a split), types in it, and nothing else happens, and a Server response then makes the cursor and the typed characters jump to the top. If a test cannot reproduce it, name the evidence that shows it.
-3. [ ] Investigate: trace every Server response that can arrive in that case, including the confirmation of the pause post, save notices, the five-second Poll, Want answers and catch-up, and find which one moves the cursor and the typed characters, and how.
-4. [ ] Investigate: check whether the drawn editing row is replaced or patched, whether the edit box is refilled, and whether focus or selection moves, and say where the cursor and the characters go.
-5. [ ] Investigate: say whether [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md) or [21 — Fill-only Want installs](../21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) covers this case.
-6. [ ] Investigate: write `32-investigate.md` with the cause, the files and functions involved, and the smallest fix it suggests. If the cause differs from what this ticket says, correct Process and Inputs. Change no source code.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Investigate: reproduce the case where one browser client creates a new cell (for example with Enter or a split), types in it, and nothing else happens, and a Server response then makes the cursor and the typed characters jump to the top. If a test cannot reproduce it, name the evidence that shows it.
+3. [x] Investigate: trace every Server response that can arrive in that case, including the confirmation of the pause post, save notices, the five-second Poll, Want answers and catch-up, and find which one moves the cursor and the typed characters, and how.
+4. [x] Investigate: check whether the drawn editing row is replaced or patched, whether the edit box is refilled, and whether focus or selection moves, and say where the cursor and the characters go.
+5. [x] Investigate: say whether [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md) or [21 — Fill-only Want installs](../21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) covers this case.
+6. [x] Investigate: write `32-investigate.md` with the cause, the files and functions involved, and the smallest fix it suggests. If the cause differs from what this ticket says, correct Process and Inputs. Change no source code.
 
 ## Outputs
 
-- To be filled after the investigate step reports the cause.
+- [32-investigate.md](32-investigate.md). The quiet echo, save notices, stale Want, and catch-up of the same split keep the new cell and the draft. A child-list `Replace` that removes the new cell moves the draft onto the row at the old focus index and leaves the caret at offset 0. Those quiet responses do not send that `Replace`.
+- Build does not start. Status stays `investigate`. No source file changes.
 
 ## Stop when
 
