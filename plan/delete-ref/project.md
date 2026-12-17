@@ -1,7 +1,7 @@
 # Delete Ref
 
 Stage: try
-Summary: A person uses a Ref in Children to link to a Node Owned elsewhere in the Graph; this Project makes Delete unlink that appearance from Children and leave the Node in place, and makes Delete of an Owned Node with a self-Ref finish: the command must not hang and must not promote the self-Ref, and makes Delete of a named Node succeed when TRASH already owns that name by permanently deleting the older TRASH Node.
+Summary: A person uses a Ref in Children to link to a Node Owned elsewhere in the Graph; this Project makes Delete unlink that appearance from Children and leave the Node in place, and makes Delete of an Owned Node with a self-Ref finish: the command must not hang and must not promote the self-Ref, and makes Delete of a named Node succeed when TRASH already owns that name by deleting the older TRASH Node's file and removing the link from TRASH.
 Updated: 2026-12-13
 
 ## Notes

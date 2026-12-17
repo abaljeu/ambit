@@ -88,7 +88,7 @@ let private applyIgnoredSubmitAnswer
         []
     | Ok answered ->
         (withAppliedSync answered model
-         |> withSiteMap
+         |> withSiteMapAfterServerSync
          |> adjustModeAfterServerApply model.graph,
          [])
         |> continueAutoWant (SyncLogic.changeSuccessToSync response)
@@ -114,7 +114,7 @@ let private finishAppliedSubmit
                 match response.message with
                 | Some msg -> Some(CmdLastResult.Detail(None, msg))
                 | None -> model.lastCmdResult }
-        |> withSiteMap
+        |> withSiteMapAfterServerSync
     let updated', autoEffects =
         UpdateWorkspaceDownload.accumulateAutoDownloadFromOps
             applied.suffixOps updated
@@ -221,7 +221,7 @@ let private applyPollDataOutdated
                 + string newState.eventId.Value)
             let synced =
                 withAppliedResult events newState si readyModel
-                |> withSiteMap
+                |> withSiteMapAfterServerSync
                 |> adjustModeAfterServerApply readyModel.graph
             downloadPolledOps events syncResponse synced
 
@@ -484,7 +484,7 @@ let private pollWhileUploading
                 withAppliedSync newState readyModel
                 |> withActorCmdResult events
                 |> withApplyDetail newState
-                |> withSiteMap
+                |> withSiteMapAfterServerSync
                 |> adjustModeAfterServerApply readyModel.graph
             { kept with
                 syncInfo = SyncInfo.withSyncState busy kept.syncInfo }
@@ -515,7 +515,7 @@ let private applyCatchUpAnswer
                 answeredState
                 (poll.idleSync |> SyncInfo.clearCatchUp)
                 poll.readyModel
-            |> withSiteMap
+            |> withSiteMapAfterServerSync
             |> adjustModeAfterServerApply poll.readyModel.graph
         downloadPolledOps poll.syncResponse.events poll.syncResponse synced
 
@@ -549,7 +549,7 @@ let private applyEmptyCatchUp (poll: SettledPoll) : VM * Effect list =
             answeredState
             (poll.idleSync |> SyncInfo.clearCatchUp)
             poll.readyModel
-        |> withSiteMap
+        |> withSiteMapAfterServerSync
         |> fun next -> continueAutoWant poll.syncResponse (next, [])
 
 let private applyUnstatedPoll (poll: SettledPoll) : VM * Effect list =
@@ -562,7 +562,7 @@ let private applyUnstatedPoll (poll: SettledPoll) : VM * Effect list =
     | Error msg -> applyFailure msg poll.readyModel poll.idleSync
     | Ok answeredState ->
         withAppliedResult events answeredState poll.idleSync poll.readyModel
-        |> withSiteMap
+        |> withSiteMapAfterServerSync
         |> adjustModeAfterServerApply poll.readyModel.graph
         |> downloadPolledOps events poll.syncResponse
 
@@ -638,7 +638,7 @@ let private bootGraphApplied
             model.syncInfo
             |> SyncInfo.withServerReady ready
             |> SyncInfo.withSyncState Idle }
-    |> withSiteMap
+    |> withSiteMapAfterServerSync
     |> adjustModeAfterServerApply model.graph,
     []
 
@@ -677,7 +677,7 @@ let private applyLoadPayload
             + string newState.eventId.Value)
         let synced =
             withAppliedResult syncResponse.events newState si readyModel
-            |> withSiteMap
+            |> withSiteMapAfterServerSync
             |> adjustModeAfterServerApply readyModel.graph
         synced, []
 

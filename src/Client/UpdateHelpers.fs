@@ -456,44 +456,11 @@ let commitIfEditing (model: VM) : VM * Effect list =
             { posted with mode = Selecting }, effects
     | _ -> model, []
 
-/// Editing stays on the same focus instance. A refresh that lands on another
-/// child ends edit, then adopts that selection without the draft.
-let private applyRefreshedSelection (model: VM) (sel: Selection) : VM =
-    let raw = ViewModel.refreshSelection model.graph model.siteMap sel
-    let sameInstance =
-        raw
-        |> Option.filter (fun next ->
-            ViewModel.focusedInstanceId next = ViewModel.focusedInstanceId sel)
-    let fallback () =
-        raw
-        |> Option.orElse (
-            ViewModel.firstChildSelection model.siteMap model.zoomRoot)
-    match model.mode, sameInstance with
-    | Editing _, Some next ->
-        { model with selectedNodes = Some next }
-        |> ViewModel.retargetEditingSelection
-    | Editing _, None ->
-        let dropped = { model with mode = Selecting }
-        match fallback () with
-        | Some next -> { dropped with selectedNodes = Some next }
-        | None -> dropped
-    | _, Some next ->
-        { model with selectedNodes = Some next }
-        |> ViewModel.retargetEditingSelection
-    | _, None ->
-        match fallback () with
-        | Some next ->
-            { model with selectedNodes = Some next }
-            |> ViewModel.retargetEditingSelection
-        | None -> ViewModel.retargetEditingSelection model
-
-/// Rebuild the site map after a graph mutation, preserving fold states.
+/// Site map after a graph mutation, before selection refresh.
 /// Normalizes zoomRoot against the current Graph first (stale Zoom after
 /// cache replay or remote delete). When Zoom falls back, rebuilds SiteMap
 /// and zoomIngress from the fallback root.
-/// Also refreshes selectedNodes.range.parent from the new siteMap so that
-/// focusedInstanceId can resolve against an up-to-date parent.children list.
-let withSiteMap (model: VM) : VM =
+let private rebasedSiteMap (model: VM) : VM =
     let zoomRoot, siteMap0, nextId0, zoomChanged =
         ViewModel.retargetZoomIfMissing
             model.graph model.zoomRoot model.siteMap model.nextSiteId
@@ -508,15 +475,42 @@ let withSiteMap (model: VM) : VM =
             ViewModel.ownerPathIngress model.graph zoomRoot
         else
             model.zoomIngress
-    let model' =
-        { model with
-            siteMap = siteMap
-            nextSiteId = nextId
-            zoomRoot = zoomRoot
-            zoomIngress = ingress }
+    { model with
+        siteMap = siteMap
+        nextSiteId = nextId
+        zoomRoot = zoomRoot
+        zoomIngress = ingress }
+
+/// Rebuild the site map after a graph mutation, preserving fold states.
+/// Also refreshes selectedNodes.range.parent from the new siteMap so that
+/// focusedInstanceId can resolve against an up-to-date parent.children list.
+/// Local commands such as `moveNodeDownOp` keep the destination focus index.
+let withSiteMap (model: VM) : VM =
+    let model' = rebasedSiteMap model
     match model'.selectedNodes with
     | None -> model'
-    | Some sel -> applyRefreshedSelection model' sel
+    | Some sel ->
+        let adapted =
+            ViewModel.refreshSelection model'.graph model'.siteMap sel
+            |> Option.orElse (ViewModel.firstChildSelection model'.siteMap model'.zoomRoot)
+        match adapted with
+        | Some refreshed ->
+            { model' with selectedNodes = Some refreshed }
+            |> ViewModel.retargetEditingSelection
+        | None -> ViewModel.retargetEditingSelection model'
+
+/// Server sync and catch-up only. Local commands keep `withSiteMap`.
+let withSiteMapAfterServerSync (model: VM) : VM =
+    let model' = rebasedSiteMap model
+    match model'.selectedNodes with
+    | None -> model'
+    | Some sel ->
+        let next =
+            ViewModelSelection.refreshSelectionForServerSync
+                model'.graph model'.siteMap sel
+            |> Option.orElse (
+                ViewModel.firstChildSelection model'.siteMap model'.zoomRoot)
+        ViewModelRowState.finishServerSyncEditing sel next model'
 
 // ---------------------------------------------------------------------------
 // Move-edit caret (shared with UpdateEdit)

@@ -75,32 +75,21 @@ module ViewModelRowState =
             Map.tryFind id model.siteMap.entries
             |> Option.filter (isEditingEntry model))
 
-    /// The focus instance is gone, so the index may now name a different child.
-    let private focusInstanceMissing (model: VM) =
-        match model.selectedNodes |> Option.bind focusedInstanceId with
-        | None -> false
-        | Some instId ->
-            match Map.tryFind instId model.siteMap.entries with
-            | None -> true
-            | Some _ -> false
-
     let private recoveredEditingSelection (model: VM) : Selection option =
-        if focusInstanceMissing model then None
-        else
-            let fromGraphFocus =
-                match model.selectedNodes with
-                | Some sel ->
-                    tryFocusedNodeId model.graph sel
-                    |> Option.bind (singleSelection model.graph model.siteMap)
-                | None -> None
-            let fromInstance =
-                model.selectedNodes
-                |> Option.bind focusedInstanceId
-                |> Option.bind (singleSelectionForInstance model.siteMap)
-            fromInstance
-            |> Option.orElse fromGraphFocus
-            |> Option.orElse (
-                ViewModelSiteMap.firstChildSelection model.siteMap model.zoomRoot)
+        let fromGraphFocus =
+            match model.selectedNodes with
+            | Some sel ->
+                tryFocusedNodeId model.graph sel
+                |> Option.bind (singleSelection model.graph model.siteMap)
+            | None -> None
+        let fromInstance =
+            model.selectedNodes
+            |> Option.bind focusedInstanceId
+            |> Option.bind (singleSelectionForInstance model.siteMap)
+        fromInstance
+        |> Option.orElse fromGraphFocus
+        |> Option.orElse (
+            ViewModelSiteMap.firstChildSelection model.siteMap model.zoomRoot)
 
     /// Stale-empty snapshot only: draft "" on a Node that has text.
     /// A non-empty draft, including one that differs from Node.text, stays.
@@ -141,8 +130,6 @@ module ViewModelRowState =
     /// rewritten in the DOM here; see `mountedBlankEditText`.
     let retargetEditingSelection (model: VM) : VM =
         match model.mode with
-        | Editing _ when focusInstanceMissing model ->
-            { model with mode = Selecting }
         | Editing _ ->
             match tryVisibleEditingEntry model with
             | Some entry -> rehydrateEditingFromNode model entry
@@ -154,6 +141,33 @@ module ViewModelRowState =
                         selectedNodes = Some sel
                         mode = editingSnapshotFor model sel }
         | _ -> model
+
+    let private sameFocusedInstance (prior: Selection) (next: Selection) =
+        match focusedInstanceId prior, focusedInstanceId next with
+        | Some priorId, Some nextId -> priorId = nextId
+        | _ -> false
+
+    /// Server sync: keep an `Editing` draft only when `next` is still `prior`'s
+    /// focused instance. A removed node ends edit, then adopts `next` as `Selecting`.
+    let finishServerSyncEditing
+        (prior: Selection)
+        (next: Selection option)
+        (model: VM)
+        : VM =
+        match next |> Option.filter (sameFocusedInstance prior) with
+        | Some kept ->
+            { model with selectedNodes = Some kept }
+            |> retargetEditingSelection
+        | None ->
+            let dropped =
+                match model.mode with
+                | Editing _ -> { model with mode = Selecting }
+                | _ -> model
+            match next with
+            | Some sel ->
+                { dropped with selectedNodes = Some sel }
+                |> retargetEditingSelection
+            | None -> retargetEditingSelection dropped
 
     /// Text for a mounted `#edit-input` that is still blank after stale-empty
     /// recovery. Live characters stay. Writing this text stops commit from
