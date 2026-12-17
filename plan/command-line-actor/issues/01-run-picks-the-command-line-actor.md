@@ -1,5 +1,5 @@
 # 01 — Run picks the command-line actor
-**Status**: document
+**Status**: try
 One job: Run on a node whose first character is `>` posts an order to `CommandActor`, and a bare `>`, or a `>` followed only by whitespace, does nothing. The job comes from the Pick criteria in [spec](../spec.md).
 
 Type: coding
