@@ -93,6 +93,16 @@ The Browser is the spoken name for Gambol.Client.
 [x] `commitAndStartEditInstanceAtPos` posts through `commitIfEditing`, then `ViewModelRowState.startEditInstanceAtPos` in `src/Shared/ViewModelRowState.fs` starts `Editing` on the clicked row at the click caret.
 [x] `UpdateOps.selectRow` and `UpdateOps.selectInstance` in `src/Client/UpdateOps.fs`, while `mode` is `Editing`, call `commitTextEdit` and leave `mode` as `Editing`.
 
+## Outline edge
+
+[x] `UpdateHelpers.chooseMoveEditRow` in `src/Client/UpdateHelpers.fs` picks `MoveEditChoice` before any read of `edit-input`.
+[x] Arrow up past the first visible row is `MoveEditChoice.Edge` with `EditCaret.Utf16Index 0`.
+[x] Arrow down past the last visible row is `MoveEditChoice.Edge` with `EditCaret.EndOfText`.
+[x] `UpdateHelpers.caretAtOutlineEdge` keeps `mode` as `Editing`, keeps that text, sets that caret, and returns an empty effect list.
+[x] A selection with no focused instance, or a focused instance outside the visible rows, is `MoveEditChoice.Unmoved`. `UpdateHelpers.moveEditImpl` returns that model and an empty effect list.
+[x] A neighbouring visible row goes through `UpdateHelpers.commitThenMoveEdit`. That path posts with `commitTextEdit` and opens that row in `Editing`.
+[x] `UpdateEdit.moveEditUpAtClientX` and `UpdateEdit.moveEditDownAtClientX` in `src/Client/UpdateEdit.fs` call `moveEditImpl`.
+
 ## Explanation
 
 Learning F# is a core project goal. For this reason, the Browser is authored in F#.

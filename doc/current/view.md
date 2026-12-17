@@ -35,3 +35,4 @@ The Browser view layer is the site tree, the selection span, and line rendering.
 [x] A one-second pause post stores a new `Editing` value with the same focus and the same `EditCaret`. `EditingCaretPreserve.shouldPreserveDomCaret` in `src/Shared/ViewModel.fs` is true for that pair.
 [x] `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` leaves the field caret when `shouldPreserveDomCaret` is true and `#edit-input` already has focus.
 [x] `Layout.applyRowPatches` in `src/Client/RowView.fs` leaves `#edit-input` text in place when that text is already the live text.
+[x] An outline-edge arrow stores a new `EditCaret` on the same `Editing` text. `EditingCaretPreserve.sameCaretSameFocus` in `src/Shared/ViewModel.fs` is false for that pair. `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` writes `EditCaret.Utf16Index` at that index and writes `EditCaret.EndOfText` at the end of the cell text.
