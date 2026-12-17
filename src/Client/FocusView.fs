@@ -44,12 +44,10 @@ let private placeEditingCaret
         && System.Object.ReferenceEquals(document.activeElement, root)
     // Re-focusing an unfocused contenteditable places the caret at start. When preserving
     // the live caret (same Editing mode ref), skip focus if we already own it.
-    // A newly mounted box is not already focused: place the stored caret after focus.
-    let placeStoredCaret = not preserveEditCaret || not alreadyFocused
     if not (preserveEditCaret && alreadyFocused) then
         focusPreventScroll root
     let pasteReset = pasteEventResetsCaret ()
-    if placeStoredCaret then
+    if not preserveEditCaret then
         match model.mode with
         | Editing (_, caret) ->
             match caret with
