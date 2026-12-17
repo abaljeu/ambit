@@ -10,10 +10,6 @@ ARCHIVE=publish.tar.gz
 cleanup() {
   [ -f "$ARCHIVE" ] && rm -f "$ARCHIVE" && echo "Cleaned up local $ARCHIVE."
   ssh-agent -k 2>/dev/null && echo "SSH agent stopped." || true
-  if [ -n "${BUILDINFO_BACKUP:-}" ] && [ -f "$BUILDINFO_BACKUP" ]; then
-    mv "$BUILDINFO_BACKUP" src/Server/BuildInfo.fs
-    echo "Restored src/Server/BuildInfo.fs."
-  fi
 }
 trap cleanup EXIT
 
@@ -27,23 +23,13 @@ dotnet fable src/Client --outDir src/Server/wwwroot --sourceMaps
 echo "    Client build complete."
 
 echo "==> Publishing server..."
-backup="$(mktemp)"
-cp src/Server/BuildInfo.fs "$backup"
-BUILDINFO_BACKUP="$backup"
-commit="$(git rev-parse HEAD)"
-if ! grep -F -q 'let programVersion = "dev"' src/Server/BuildInfo.fs; then
-  echo "src/Server/BuildInfo.fs has no programVersion dev line." >&2
-  exit 1
-fi
-stamp="$(mktemp)"
-sed "s/let programVersion = \"dev\"/let programVersion = \"${commit}\"/" \
-  src/Server/BuildInfo.fs > "$stamp"
-mv "$stamp" src/Server/BuildInfo.fs
-if ! grep -F -q "let programVersion = \"${commit}\"" src/Server/BuildInfo.fs; then
-  echo "programVersion stamp failed." >&2
-  exit 1
-fi
-dotnet publish src/Server -c Release -o ./publish
+# dotnet publish rejects --no-incremental (unknown MSBuild switch). That flag is
+# dotnet build, and it runs Rebuild, which deletes stale ref/ and bin outputs.
+dotnet build src/Server -c Release --no-incremental \
+  -p:InformationalVersion="$(git rev-parse HEAD)"
+rm -rf ./publish
+dotnet publish src/Server -c Release --no-build -o ./publish \
+  -p:InformationalVersion="$(git rev-parse HEAD)"
 echo "    Server publish complete."
 
 echo "==> Creating release archive..."

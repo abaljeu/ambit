@@ -58,7 +58,9 @@ The Server appends timestamped lines to `<dataDir>/SYSTEM/errors.log`.
 [x] The `Ok` arm of `RouteRegistration.registerPersistenceAndRoutes` calls that function when composition throws.
 [x] `registerStartupError` receives that same string.
 [x] `START`: one line when the data directory resolves, and the detail is `BuildInfo.programVersion`.
-[x] Published program version: the git commit [Deploy](scripts/_deploy.sh) stamps at publish.
+[x] `BuildInfo.programVersion` is the `AssemblyInformationalVersionAttribute` text, or `dev` when that text is blank.
+[x] [Server project](src/Server/Gambol.Server.fsproj) sets `InformationalVersion` to `dev` and `IncludeSourceRevisionInInformationalVersion` to `false`.
+[x] Published program version: [Deploy](scripts/_deploy.sh) passes `-p:InformationalVersion` set to `git rev-parse HEAD`.
 
 ## Stderr
 

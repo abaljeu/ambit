@@ -64,6 +64,7 @@ type CommandId =
     | Exec
     | Cancel
     | CheckGraph
+    | About
 
 type CommandEntry = {
     id: CommandId
@@ -286,6 +287,9 @@ let allCommands : CommandEntry list =
         { id = CheckGraph; name = "Check graph"
           keys = []; keyScope = SelectionOrEditing
           iconId = None }
+        { id = About; name = "About"
+          keys = []; keyScope = SelectionOrEditing
+          iconId = None }
     ]
 
 let commandFor (id: CommandId) : CommandEntry option =
@@ -295,6 +299,13 @@ let displayName (id: CommandId) : string =
     match commandFor id with
     | Some e -> e.name
     | None -> failwith $"unknown CommandId: {id}"
+
+let productAboutLine (version: string) (built: string) (started: string) =
+    sprintf
+        "Ambit. An editor of influence. Version %s. Built %s. Started %s."
+        version
+        built
+        started
 
 let inKeyScope (sel: bool) (scope: CommandKeyScope) : bool =
     match scope with

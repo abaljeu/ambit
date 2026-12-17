@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <UserSecretsId>a6b5ead7-8f2d-4482-acb0-0232585d7c6e</UserSecretsId>
+    <InformationalVersion>dev</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <!-- Run Fable before publish so deployed wwwroot always has the latest client -->
@@ -98,11 +100,11 @@
     <Compile Include="BrowserRequestCreds.fs" />
     <Compile Include="RouteTypes.fs" />
     <Compile Include="RouteAuthentication.fs" />
+    <Compile Include="BuildInfo.fs" />
     <Compile Include="RouteAppShell.fs" />
     <Compile Include="WorkspaceUploadLock.fs" />
     <Compile Include="RouteRegistration.fs" />
     <Compile Include="ConfigurationOrder.fs" />
-    <Compile Include="BuildInfo.fs" />
     <Compile Include="Server.fs" />
   </ItemGroup>
 

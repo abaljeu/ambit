@@ -552,10 +552,14 @@ let ``planDeleteOps second Directory with same name as one already in TRASH appl
     | ApplyResult.Unchanged _ -> Assert.True(false, "Expected Changed")
     | ApplyResult.Changed s ->
         let trashChildren = Graph.children s.graph Graph.trashId
-        Assert.True(trashChildren |> List.exists (fun c -> c.id = dir1), "dir1 stays in TRASH")
+        Assert.False(
+            trashChildren |> List.exists (fun c -> c.id = dir1),
+            "older Directory leaves TRASH")
+        Assert.False(
+            Map.containsKey dir1 s.graph.ownerParentByChild,
+            "older Directory is omitted from ownership")
         Assert.True(trashChildren |> List.exists (fun c -> c.id = dir2), "dir2 should join TRASH")
-        Assert.Equal(Filename.Ok "docs", s.graph.nodes.[dir1].name)
-        Assert.Equal(Filename.Ok "docs1", s.graph.nodes.[dir2].name)
+        Assert.Equal(Filename.Ok "docs", s.graph.nodes.[dir2].name)
 
 let private fileNode
     (id: NodeId)
