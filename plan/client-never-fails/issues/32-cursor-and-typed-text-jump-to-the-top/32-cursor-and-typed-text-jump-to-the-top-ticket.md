@@ -1,5 +1,5 @@
 # 32 — Cursor and typed text jump to the top on a Server response
-**Status**: investigate
+**Status**: build
 One job: A user who edits a cell in the browser client, especially a newly created cell, keeps the cursor and the typed characters in that cell when a Server response arrives, even when nobody else and no other tab changes anything.
 
 Type: bug-fixing
@@ -37,6 +37,9 @@ The investigate step finds out whether either of these covers the case Alan repo
 [x] `fillMountedBlankEdit` in `src/Client/View.fs` (lines 58–67) writes recovered Node text into a mounted blank `#edit-input` that did not remount.
 [x] `withSiteMap` in `src/Client/UpdateHelpers.fs` (lines 465–496) updates the site map, then refreshes the selection with `ViewModel.refreshSelection` and falls back to `ViewModel.firstChildSelection` when the selected row is gone.
 [x] `postTextOnEditPause` in `src/Client/UpdateHelpers.fs` (lines 343–354) reads the live edit text and calls `commitTextEdit`, which posts it after the one-second typing pause.
+[ ] `ViewModelSelection.refreshSelection` in `src/Shared/ViewModelSelection.fs` clamps the old focus index while the parent still has children, and only looks up the node id when the clamp returns none.
+[ ] `EditingCaretPreserve.sameFocus` in `src/Shared/ViewModel.fs` compares the parent instance and focus index rather than the focused node/instance id, so a different row at the same index still has `shouldPreserveDomCaret = true`.
+[ ] `ViewModel.retargetEditingSelection` in `src/Shared/ViewModelRowState.fs` keeps a non-empty edit draft even when selection moved onto a different row.
 
 ### Reference
 
@@ -57,11 +60,19 @@ The investigate step finds out whether either of these covers the case Alan repo
 4. [x] Investigate: check whether the drawn editing row is replaced or patched, whether the edit box is refilled, and whether focus or selection moves, and say where the cursor and the characters go.
 5. [x] Investigate: say whether [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md) or [21 — Fill-only Want installs](../21-fill-only-want-installs/21-fill-only-want-installs-ticket.md) covers this case.
 6. [x] Investigate: write `32-investigate.md` with the cause, the files and functions involved, and the smallest fix it suggests. If the cause differs from what this ticket says, correct Process and Inputs. Change no source code.
+7. [ ] Build (approved by Alan on 2026-12-17): keep an `Editing` selection anchored to the focused node id rather than clamping by position index onto a different child, and do not carry an `Editing` draft onto a different row when the edited node is removed or shifted.
+8. [ ] Build: update `EditingCaretPreserve.sameFocus` in `src/Shared/ViewModel.fs` so it compares the focused instance/node identity (not just parent and index), returning `false` when focus moved to a different row.
+9. [ ] Build: update `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` so that when the edit element is newly mounted / not `alreadyFocused`, it places the stored caret after `focusPreventScroll` instead of leaving the caret at offset 0.
+10. [ ] Build: add targeted tests that fail before the change and pass after it.
 
 ## Outputs
 
-- [32-investigate.md](32-investigate.md). The quiet echo, save notices, stale Want, and catch-up of the same split keep the new cell and the draft. A child-list `Replace` that removes the new cell moves the draft onto the row at the old focus index and leaves the caret at offset 0. Those quiet responses do not send that `Replace`.
-- Build does not start. Status stays `investigate`. No source file changes.
+- [32-investigate.md](32-investigate.md).
+- `src/Shared/ViewModelSelection.fs`, `src/Shared/ViewModel.fs`, `src/Shared/ViewModelRowState.fs`, `src/Client/UpdateHelpers.fs`, and `src/Client/FocusView.fs` (only the files needed for the fix above).
+- Targeted tests in `tests/Shared.Tests` (and `tests/Server.Tests` if needed) proving:
+  - Editing selection follows the focused node id when siblings shift, and does not paint a draft onto another row when the edited node is removed.
+  - `EditingCaretPreserve.shouldPreserveDomCaret` returns `false` when the focused node/instance changed at the same parent and index.
+  - Each new test fails before the change and passes after it.
 
 ## Stop when
 
