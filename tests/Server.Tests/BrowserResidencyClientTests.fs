@@ -502,3 +502,60 @@ let ``commitTextEdit keeps the field caret through the pause post`` () =
     | _ -> failwith "expected Editing"
     Assert.True(
         EditingCaretPreserve.shouldPreserveDomCaret (Some model) posted)
+
+/// Zoom shows one row, so that row is both the first and the last visible row.
+let private editingEdgeRow (caret: EditCaret) =
+    let graph0 = Graph.create ()
+    let zoomId = NodeId.New()
+    let rowId = NodeId.New()
+    let zoom = Node.Create(zoomId, text = "zoom", owner = graph0.root)
+    let row = Node.Create(rowId, text = "parent", owner = zoomId)
+    let browser =
+        graph0
+        |> Graph.addDetachedNode zoom
+        |> Graph.addDetachedNode row
+        |> Graph.replace graph0.root 0 [] [ ChildNode.owner zoomId ]
+        |> requireOk "edge zoom"
+        |> Graph.replace zoomId 0 [] [ ChildNode.owner rowId ]
+        |> requireOk "edge row"
+    let siteMap, nextId =
+        ViewModel.buildSiteMapFrom browser zoomId (Sid 0)
+    let rows = ViewModel.getVisibleRowInstanceIds siteMap
+    if rows.Length <> 1 then
+        failwith $"expected one visible row, got {rows.Length}"
+    let sel =
+        ViewModel.singleSelection browser siteMap rowId
+        |> Option.defaultWith (fun () -> failwith "edge row selection")
+    { modelFor browser siteMap nextId zoomId with
+        mode = Editing ("parent", caret)
+        selectedNodes = Some sel }
+
+let private assertStaysEditingAt
+    (expectedCaret: EditCaret)
+    (model: VM)
+    (next: VM, effects: Effect list)
+    =
+    match next.mode with
+    | Editing (text, caret) ->
+        Assert.Equal("parent", text)
+        Assert.Equal(expectedCaret, caret)
+    | _ -> failwith "expected Editing"
+    Assert.Equal(model.selectedNodes, next.selectedNodes)
+    Assert.Empty(effects)
+    Assert.Empty(next.syncInfo.pending)
+
+[<Fact>]
+let ``Arrow up on the first visible row moves the caret to the start`` () =
+    let caret = EditCaret.Utf16Index 2
+    let model = editingEdgeRow caret
+    let moved =
+        UpdateEdit.moveEditUpAtClientX 0.0 model
+    assertStaysEditingAt (EditCaret.Utf16Index 0) model moved
+
+[<Fact>]
+let ``Arrow down on the last visible row moves the caret to the end`` () =
+    let caret = EditCaret.Utf16Index 2
+    let model = editingEdgeRow caret
+    let moved =
+        UpdateEdit.moveEditDownAtClientX 0.0 model
+    assertStaysEditingAt EditCaret.EndOfText model moved
