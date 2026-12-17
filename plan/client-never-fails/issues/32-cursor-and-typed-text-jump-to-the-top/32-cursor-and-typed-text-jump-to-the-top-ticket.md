@@ -33,13 +33,13 @@ The investigate step finds out whether either of these covers the case Alan repo
 
 [x] `RowView.Layout.applyRowPatches` in `src/Client/RowView.fs` (lines 105–116) applies a `SetText` patch to the `.amb-text` element. When that element is `edit-input` and its text already equals the patch text, it leaves it alone; otherwise it writes `node.textContent <- txt`, which can drop the caret in that element.
 [x] `RowView` in `src/Client/RowView.fs` (lines 239–260) builds the edit box of a newly drawn editing row. It gives the element the id `edit-input`, makes it content-editable, and fills it with `ViewModel.editInputSeedText` from the text in `Editing` and the Node's display text.
-[x] `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` (lines 37–65) focuses the edit box and places the caret from the `EditCaret` stored in `Editing`, unless it preserves the live caret.
+[ ] `FocusView.placeEditingCaret` in `src/Client/FocusView.fs` (lines 37–65): when `preserveEditCaret` is true and `alreadyFocused` is false, it calls `focusPreventScroll` on the edit root but skips `setEditorCaret`, so a newly mounted `#edit-input` keeps the browser default caret at offset 0; it applies the stored `EditCaret` from `Editing` only when `preserveEditCaret` is false.
 [x] `fillMountedBlankEdit` in `src/Client/View.fs` (lines 58–67) writes recovered Node text into a mounted blank `#edit-input` that did not remount.
 [x] `withSiteMap` in `src/Client/UpdateHelpers.fs` (lines 465–496) updates the site map, then refreshes the selection with `ViewModel.refreshSelection` and falls back to `ViewModel.firstChildSelection` when the selected row is gone.
 [x] `postTextOnEditPause` in `src/Client/UpdateHelpers.fs` (lines 343–354) reads the live edit text and calls `commitTextEdit`, which posts it after the one-second typing pause.
-[ ] `ViewModelSelection.refreshSelection` in `src/Shared/ViewModelSelection.fs` clamps the old focus index while the parent still has children, and only looks up the node id when the clamp returns none.
-[ ] `EditingCaretPreserve.sameFocus` in `src/Shared/ViewModel.fs` compares the parent instance and focus index rather than the focused node/instance id, so a different row at the same index still has `shouldPreserveDomCaret = true`.
-[ ] `ViewModel.retargetEditingSelection` in `src/Shared/ViewModelRowState.fs` keeps a non-empty edit draft even when selection moved onto a different row.
+[x] `ViewModelSelection.refreshSelection` in `src/Shared/ViewModelSelection.fs` (lines 43–90): `tryRefreshUnderParent` uses `clampUnderParent` when `countUnderParent parent` is positive, which keeps the stale `focus` index clamped into range without comparing `parent.children.[focus]` to the prior focused instance id; `relocateViaInstances` runs only when clamp returns `None` (empty parent).
+[x] `EditingCaretPreserve.sameFocus` in `src/Shared/ViewModel.fs` (lines 424–430): it returns true when `a.focus = b.focus` and `a.range.parent.instanceId = b.range.parent.instanceId`, without comparing the focused instance or node id at `focus`.
+[x] `ViewModel.retargetEditingSelection` in `src/Shared/ViewModelRowState.fs` (lines 131–143): when `tryVisibleEditingEntry` is `Some`, `rehydrateEditingFromNode` calls `snapshotKeepingDraft`, which keeps a non-empty `Editing (draft, _)` unchanged when the draft is not stale-empty, even if selection now points at a different row than the one being edited.
 
 ### Reference
 
@@ -67,12 +67,12 @@ The investigate step finds out whether either of these covers the case Alan repo
 
 ## Outputs
 
-- [32-investigate.md](32-investigate.md).
-- `src/Shared/ViewModelSelection.fs`, `src/Shared/ViewModel.fs`, `src/Shared/ViewModelRowState.fs`, `src/Client/UpdateHelpers.fs`, and `src/Client/FocusView.fs` (only the files needed for the fix above).
-- Targeted tests in `tests/Shared.Tests` (and `tests/Server.Tests` if needed) proving:
-  - Editing selection follows the focused node id when siblings shift, and does not paint a draft onto another row when the edited node is removed.
-  - `EditingCaretPreserve.shouldPreserveDomCaret` returns `false` when the focused node/instance changed at the same parent and index.
-  - Each new test fails before the change and passes after it.
+[ ] [32-investigate.md](32-investigate.md).
+[ ] `src/Shared/ViewModelSelection.fs`, `src/Shared/ViewModel.fs`, `src/Shared/ViewModelRowState.fs`, `src/Client/UpdateHelpers.fs`, and `src/Client/FocusView.fs` (only the files needed for the fix above).
+[ ] Targeted tests in `tests/Shared.Tests` (and `tests/Server.Tests` if needed) proving the behaviors below; each new test fails before the change and passes after it.
+[ ] **refreshSelection follows focused node when siblings shift**: call `ViewModelSelection.refreshSelection` with a stale `Selection` whose parent snapshot omits one child and whose `focus` index now names a different instance; assert the refreshed `focus` indexes the same node or instance id as before the child list changed.
+[ ] **retargetEditingSelection does not paint draft onto another row**: call `ViewModel.retargetEditingSelection` after `refreshSelection` (or equivalent selection refresh) removed the edited node from the site map while a non-empty `Editing` draft remains; assert `mode` is not a non-empty `Editing` bound to a focused instance that is not the edited node.
+[ ] **EditingCaretPreserve false on instance change at same index**: call `EditingCaretPreserve.shouldPreserveDomCaret` with `prev` and `next` that share the same parent `instanceId` and `focus` index but different `focusedInstanceId` at that index; assert the result is `false`.
 
 ## Stop when
 
