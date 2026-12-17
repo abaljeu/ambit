@@ -456,13 +456,11 @@ let commitIfEditing (model: VM) : VM * Effect list =
             { posted with mode = Selecting }, effects
     | _ -> model, []
 
-/// Rebuild the site map after a graph mutation, preserving fold states.
+/// Site map after a graph mutation, before selection refresh.
 /// Normalizes zoomRoot against the current Graph first (stale Zoom after
 /// cache replay or remote delete). When Zoom falls back, rebuilds SiteMap
 /// and zoomIngress from the fallback root.
-/// Also refreshes selectedNodes.range.parent from the new siteMap so that
-/// focusedInstanceId can resolve against an up-to-date parent.children list.
-let withSiteMap (model: VM) : VM =
+let private rebasedSiteMap (model: VM) : VM =
     let zoomRoot, siteMap0, nextId0, zoomChanged =
         ViewModel.retargetZoomIfMissing
             model.graph model.zoomRoot model.siteMap model.nextSiteId
@@ -477,12 +475,18 @@ let withSiteMap (model: VM) : VM =
             ViewModel.ownerPathIngress model.graph zoomRoot
         else
             model.zoomIngress
-    let model' =
-        { model with
-            siteMap = siteMap
-            nextSiteId = nextId
-            zoomRoot = zoomRoot
-            zoomIngress = ingress }
+    { model with
+        siteMap = siteMap
+        nextSiteId = nextId
+        zoomRoot = zoomRoot
+        zoomIngress = ingress }
+
+/// Rebuild the site map after a graph mutation, preserving fold states.
+/// Also refreshes selectedNodes.range.parent from the new siteMap so that
+/// focusedInstanceId can resolve against an up-to-date parent.children list.
+/// Local commands such as `moveNodeDownOp` keep the destination focus index.
+let withSiteMap (model: VM) : VM =
+    let model' = rebasedSiteMap model
     match model'.selectedNodes with
     | None -> model'
     | Some sel ->
@@ -494,6 +498,19 @@ let withSiteMap (model: VM) : VM =
             { model' with selectedNodes = Some refreshed }
             |> ViewModel.retargetEditingSelection
         | None -> ViewModel.retargetEditingSelection model'
+
+/// Server sync and catch-up only. Local commands keep `withSiteMap`.
+let withSiteMapAfterServerSync (model: VM) : VM =
+    let model' = rebasedSiteMap model
+    match model'.selectedNodes with
+    | None -> model'
+    | Some sel ->
+        let next =
+            ViewModelSelection.refreshSelectionForServerSync
+                model'.graph model'.siteMap sel
+            |> Option.orElse (
+                ViewModel.firstChildSelection model'.siteMap model'.zoomRoot)
+        ViewModelRowState.finishServerSyncEditing sel next model'
 
 // ---------------------------------------------------------------------------
 // Move-edit caret (shared with UpdateEdit)

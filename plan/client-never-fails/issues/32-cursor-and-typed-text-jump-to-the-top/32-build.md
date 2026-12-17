@@ -2,24 +2,32 @@
 
 Check: pass
 
-An `Editing` selection follows the focused node id when a sibling shifts that index. A non-empty draft does not stay on another row when the edited node is removed. `EditingCaretPreserve.sameFocus` compares the focused instance and node. A newly mounted edit box places the stored caret after `focusPreventScroll`.
+Server sync keeps the cursor on the focused instance when siblings shift. A server response that removes the edited node ends `Editing` and selects the remaining row. `ViewModelSelection.refreshSelection` and `UpdateHelpers.withSiteMap` still clamp the focus index, so a local move-down keeps the destination index.
+
+`EditingCaretPreserve.sameFocus` compares the focused instance and node. A newly mounted edit box places the stored caret after `focusPreventScroll`.
 
 ## Tests
 
-The three new tests failed before the source change and passed after it.
+The four tests the ticket names are in `tests/Shared.Tests/ViewModelTests.fs`.
 
-`scripts/agent-test.sh --filter "FullyQualifiedName~refreshSelection|FullyQualifiedName~retargetEditingSelection|FullyQualifiedName~EditingCaretPreserve|FullyQualifiedName~withSiteMap adapts" shared` passed.
+`scripts/agent-test.sh --filter` for those four names passed.
 
-- Passed: 20
+- Passed: 4
 - Failed: 0
 
-`scripts/agent-test.sh` with no arguments ran `ViewModelRowStateTests`, `ViewModelSplitOpsTests`, and `ViewModelTests`.
+`scripts/agent-test.sh` with no arguments passed `ViewModelRowStateTests` and `ViewModelTests`.
 
-- Passed: 239
+- Passed: 228
 - Failed: 0
 
 ## Ask
 
 Review is the next step.
 
-[Projects overview](plan/index.md) keeps [11 — Type while others change](plan/client-never-fails/issues/11-type-while-others-change/11-type-while-others-change-ticket.md) as the next ticket. That row is at the top.
+[Projects overview](plan/index.md) keeps [01 — Accept Notices](plan/client-never-fails/issues/01-accept-notices/01-accept-notices-ticket.md) as the next ticket. That row is at the top.
+
+## Found elsewhere
+
+**Problem.** `src/Client/UpdateActorLive.fs` `applyCommandEvents` applies a server tail, then calls `withSiteMap`. A sibling shift on that path still clamps the focus index.
+
+**Fix.** Call `withSiteMapAfterServerSync` from `applyCommandEvents`. That file is outside this ticket's server-sync list.
