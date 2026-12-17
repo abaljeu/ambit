@@ -26,14 +26,18 @@ let private hasBlueletter (ops: Op list) =
             | _ -> false)
     textOk && classOk
 
-let private hasRedletterText (ops: Op list) (text: string) =
-    let textOk = newNodeTexts ops |> List.contains text
-    let classOk =
-        ops
-        |> List.exists (function
-            | Op.SetClasses(_, _, classes) -> CssClass.contains "redletter" classes
-            | _ -> false)
-    textOk && classOk
+let private ignoredPlan (line: string) =
+    let t = RefExprTestTree.build ()
+    let graph =
+        match Graph.setText t.plainChild "gamma" line t.graph with
+        | Ok g -> g
+        | Error e -> failwith e
+    Assert.False(AmbleRun.shouldExec graph t.plainChild)
+    match AmbleRun.runPlan t.plainChild graph line with
+    | Error msg -> failwith msg
+    | Ok plan ->
+        Assert.Empty(plan.ops)
+        Assert.False(plan.unfold)
 
 let private refKids ops =
     ops
@@ -161,22 +165,16 @@ let ``run name-equals updates graph name`` () =
     Assert.Equal("todo", nameString graph2.nodes.[focusId].name)
 
 [<Fact>]
-let ``run shell eval error writes the eval message not the input`` () =
-    let t = RefExprTestTree.build ()
-    let line = "> python"
-    let ops = requireOk "run" (AmbleRun.run t.plainChild t.graph line)
-    Assert.Equal<string list>([ "Expression type not implemented" ], newNodeTexts ops)
-    Assert.DoesNotContain(line, newNodeTexts ops)
-    Assert.True(hasRedletterText ops "Expression type not implemented")
+let ``a > line does not run Amble`` () =
+    ignoredPlan "> python"
+    ignoredPlan "> x =y"
+    ignoredPlan ">x=y"
 
 [<Fact>]
-let ``run shell parse error writes the parse message not the input`` () =
-    let t = RefExprTestTree.build ()
-    let line = ">"
-    let ops = requireOk "run" (AmbleRun.run t.plainChild t.graph line)
-    Assert.Equal<string list>([ "empty command stage" ], newNodeTexts ops)
-    Assert.DoesNotContain(line, newNodeTexts ops)
-    Assert.True(hasRedletterText ops "empty command stage")
+let ``a bare > or whitespace around > does not run Amble`` () =
+    ignoredPlan ">"
+    ignoredPlan ">   "
+    ignoredPlan " > git"
 
 let private requirePlan label r =
     match r with

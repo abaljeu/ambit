@@ -4,17 +4,30 @@ namespace Gambol.Shared
 [<RequireQualifiedAccess>]
 module CommandRequest =
 
+    /// Program is the first word after `>`. Arguments are the rest of the line.
+    type CommandLine =
+        { program: string
+          arguments: string }
+
     /// Literal `?` at the start of text selects an Actor by name.
     let isCommandText (text: string) =
         text.StartsWith("?")
 
-    /// Owner-scan stop: `?` Actor Command or an Amble `=` line.
-    let isScanStopText (text: string) =
-        isCommandText text || text.Contains("=")
+    /// First character is `>`. Leading whitespace is not a command line.
+    let isCommandLineText (text: string) =
+        text.Length > 0 && text.[0] = '>'
 
-    /// Query line: text contains `=`. A `?` Actor name is not a query.
+    /// Owner-scan stop: `?` command, `>` command line, or an Amble `=` line.
+    let isScanStopText (text: string) =
+        isCommandText text
+        || isCommandLineText text
+        || text.Contains("=")
+
+    /// Query line: text contains `=`. A `?` command or a `>` line is not a query.
     let isQueryText (text: string) =
-        text.Contains("=") && not (isCommandText text)
+        text.Contains("=")
+        && not (isCommandText text)
+        && not (isCommandLineText text)
 
     let private afterQuestion (text: string) =
         if text.Length <= 1 then ""
@@ -99,14 +112,19 @@ module CommandRequest =
             | _ -> None
         | None -> None
 
-    /// Scan-stop is an Amble `=` line, not a `?` Actor Command.
+    /// Scan-stop is an Amble `=` line, not a `?` command or a `>` command line.
     let isAmbleScanStop
         (graph: Graph)
         (focusId: NodeId)
         (zoomId: NodeId)
         : bool =
-        Option.isSome (scanStopOnOwnerPath graph focusId zoomId)
-        && Option.isNone (actorNodeOnOwnerPath graph focusId zoomId)
+        match scanStopOnOwnerPath graph focusId zoomId with
+        | None -> false
+        | Some id ->
+            match nodeText graph id with
+            | Some text ->
+                isQueryText text && not (isCommandLineText text)
+            | None -> false
 
     /// ActorStart. graphIds are the Included expand of Zoom.
     let actorStart
@@ -161,6 +179,42 @@ module CommandRequest =
         : ActorStart option =
         match Map.tryFind focusId graph.nodes with
         | Some node when isQueryText node.text ->
+            Some
+                (actorStart
+                    graph siteMap zoomId focusId focusId eventId)
+        | _ -> None
+
+    let private firstWord (body: string) =
+        let length =
+            body
+            |> Seq.takeWhile (fun c -> not (System.Char.IsWhiteSpace c))
+            |> Seq.length
+        body.Substring(0, length)
+
+    /// Program and arguments after `>`. None when there is no program.
+    let tryCommandLine (text: string) : CommandLine option =
+        if not (isCommandLineText text) then
+            None
+        else
+            let body = text.Substring(1).TrimStart()
+            if body.Length = 0 then
+                None
+            else
+                let program = firstWord body
+                let arguments = body.Substring(program.Length).TrimStart()
+                Some { program = program; arguments = arguments }
+
+    /// Run on a command line. `focusId` and `runDefinitionId` are that line.
+    /// None when that line has no program.
+    let tryCommandLineStart
+        (graph: Graph)
+        (siteMap: SiteMap)
+        (zoomId: NodeId)
+        (focusId: NodeId)
+        (eventId: EventId)
+        : ActorStart option =
+        match Map.tryFind focusId graph.nodes with
+        | Some node when Option.isSome (tryCommandLine node.text) ->
             Some
                 (actorStart
                     graph siteMap zoomId focusId focusId eventId)
