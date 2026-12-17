@@ -1,6 +1,6 @@
 # 03 — The actor builds children from stdout
 **Status**: defined
-One job: `CommandActor` turns each output line into one plain child node of the focus node, up to 1000 lines, then adds a final child reading `output truncated`. The job comes from the Output criteria in [spec](../spec.md).
+One job: `CommandActor` captures stdout lines and, on process exit, replaces the focus node's children with one plain child node per line via public `ExprRun.materialise`, up to 1000 lines plus one final child reading `output truncated`. The job comes from the Output criteria in [spec](../spec.md).
 
 Type: coding
 Blockers: [02 — The actor runs the command in the node directory](02-actor-runs-the-command-in-the-node-directory.md)
@@ -9,8 +9,9 @@ Blockers: [02 — The actor runs the command in the node directory](02-actor-run
 
 ### Working
 
-[ ] `src/Shared/ExprRun.fs`: `addAnswer` and `maxMaterialisedAnswers`. A Text Answer becomes an owned child. This is a pattern.
-[ ] `src/Server/SearchActor.fs`: `queryActorBody`. The query actor posts no ops today.
+[ ] `src/Shared/ExprRun.fs`: `materialise` and `addAnswer` are `private`; `materialise` builds `Op.NewNode` and `ChildNode.owner` edges for `ExprAnswer.Text` and emits `Op.Replace` replacing the target node's existing children (`replaceChildren`).
+[ ] `src/Server/CommandActor.fs`: `CommandActor` and `productionRunner` from 02 — The actor runs the command in the node directory.
+[ ] `tests/Server.Tests/CommandActorTests.fs`: `CommandActor` test harness with fake `CommandRunner`.
 
 ### Reference
 
@@ -19,23 +20,24 @@ Blockers: [02 — The actor runs the command in the node directory](02-actor-run
 
 ## Do not load
 
-[ ] The shell run. That is ticket 02.
+[ ] Workspace/system target refusal (08 — Run refuses a Workspace Node or system folder) and directory/launch failure handling (02 — The actor runs the command in the node directory).
+[ ] `execAmbleRunOp` in `src/Client/Commands.fs` (Amble `=` runs already replace children and stay untouched).
 
 ## Process
 
 1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Build one plain child per output line, with no outline parsing, converting the lines to children with the AMBLE processor code as the Lines and AMBLE decision in the [spec](../spec.md) states.
-3. [ ] At 1000 lines stop adding children and add one final child reading `output truncated`. The process keeps running until it exits or is cancelled.
+2. [ ] In `src/Shared/ExprRun.fs`, change `materialise` from `private` to public so `CommandActor` uses the AMBLE processor code to convert captured lines (`ExprAnswer.Text`) into owned child nodes and replace existing children on the focus node.
+3. [ ] In `src/Server/CommandActor.fs`, read lines from the process, collect up to 1000 lines per run, record truncation when more lines arrive while continuing to drain output until the process exits, and on exit post one atomic `EventBody.Change` replacing the focus node's children (appending one final `output truncated` line when truncated; 0 output lines replaces existing children with `[]`). Re-running on a node with existing children replaces them cleanly with no extra ticket needed.
 
 ## Outputs
 
-[ ] Child build in `CommandActor`.
-[ ] Tests for the Output criteria on children and the cap in the [spec](../spec.md). The test names are chosen at build.
+[ ] `src/Shared/ExprRun.fs` (public `materialise`) and `src/Server/CommandActor.fs` (post-on-exit child replacement and 1000-line cap).
+[ ] Tests in `tests/Server.Tests/CommandActorTests.fs` for stdout lines becoming plain owned children, 0 lines clearing prior children, re-run replacing prior children, and >1000 lines capping at 1000 plus `output truncated` while draining the process to exit. The test names are chosen at build.
 
 ## Stop when
 
 [ ] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
-[ ] The edit changes a decision in the [spec](../spec.md).
+[ ] The edit changes a decision in the Spec.
 
 ## Check
 

@@ -38,6 +38,7 @@ Blockers: none
 
 [x] [22 — Run sends = lines to Amble](../../online-search/issues/22-run-sends-equals-lines-to-amble.md) states `>` lines are out of scope for its Amble path and belong to the Command-line actor project.
 [x] [Run](../../../doc/user/reference/commands/run.md) states the Amble evaluator runs on a line that starts with `>`.
+[ ] 2026-12-17 survey update: [08 — Run refuses a Workspace Node or system folder](08-run-refuses-workspace-or-system-folder.md) supersedes Workspace Node acceptance here so Run refuses Workspace Nodes, `ROOT`, `Workspaces`, `SYSTEM`, `TRASH`, and Special children of `SYSTEM` a priori.
 
 ## Do not load
 
@@ -66,7 +67,7 @@ Server dispatch of the posted `ActorStart` to `CommandActor` is [02 — The acto
 ## Stop when
 
 [x] Rewrite `01-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
-[ ] The edit changes a decision in the [spec](../spec.md).
+[ ] The edit changes a decision in the Spec.
 
 ## Check
 
