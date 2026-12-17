@@ -386,40 +386,6 @@ let ``refreshSelection rebinds stale parent snapshot to current site map`` () =
         Assert.Equal(3, refreshed.range.parent.children.Length)
 
 [<Fact>]
-let ``refreshSelection follows the focused node when a sibling shifts the index`` () =
-    let graph, cont, ids = buildFlat [ "hello"; "new"; "sib" ]
-    let focusId = ids.[1]
-    let model = modelWithSel graph cont 1 2 1
-    let staleSel =
-        match model.selectedNodes with
-        | None -> failwith "Expected selected node"
-        | Some sel -> sel
-    let focusInst =
-        match focusedInstanceId staleSel with
-        | Some id -> id
-        | None -> failwith "Expected focus instance"
-    let graph1, insertedIds = ModelBuilder.createNodes [ "inserted" ] graph
-    let inserted = insertedIds.[0]
-    let before = Graph.children graph1 cont
-    let graph2 =
-        Graph.replace
-            cont
-            0
-            before
-            (owned [ inserted; ids.[0]; ids.[1]; ids.[2] ])
-            graph1
-        |> ModelBuilder.requireOk "insert before focus"
-    let siteMap, _ =
-        reconcileSiteMapFrom graph2 cont model.siteMap model.nextSiteId
-    let currentAtOldIndex = siteMap.entries.[siteMap.rootId].children.[1]
-    Assert.NotEqual(focusInst, currentAtOldIndex)
-    match refreshSelection graph2 siteMap staleSel with
-    | None -> Assert.True(false, "Expected the focused node")
-    | Some refreshed ->
-        Assert.Equal(focusId, focusedNodeId graph2 refreshed)
-        Assert.Equal(Some focusInst, focusedInstanceId refreshed)
-
-[<Fact>]
 let ``refreshSelection adapts when parent instance no longer exists`` () =
     let graph, cont, _ = buildFlat [ "a"; "b" ]
     let model = modelWithSel graph cont 0 1 0
@@ -3090,34 +3056,6 @@ let ``one-line paste of a repeated span leaves the caret at the end of that span
         Assert.Equal(after, text)
         Assert.Equal(4, index)
     | _ -> Assert.True(false, "expected the caret at the end of the pasted text")
-
-[<Fact>]
-let ``EditingCaretPreserve false when the focused instance changes at the same index`` () =
-    let graph, cont, _ = buildFlat [ "hello"; "sib" ]
-    let prev = modelWithSel graph cont 0 1 0
-    let parent =
-        match prev.selectedNodes with
-        | Some sel -> sel.range.parent
-        | None -> failwith "Expected selected node"
-    let helloInst = parent.children.[0]
-    let sibInst = parent.children.[1]
-    let prevEditing =
-        { prev with mode = Editing ("TYPED", EditCaret.Utf16Index 4) }
-    let next =
-        { prevEditing with
-            selectedNodes =
-                Some
-                    { range =
-                        { parent = { parent with children = [ sibInst ] }
-                          start = 0
-                          endd = 1 }
-                      focus = 0 }
-            mode = Editing ("TYPED", EditCaret.Utf16Index 4) }
-    Assert.Equal(Some helloInst, focusedInstanceId (Option.get prevEditing.selectedNodes))
-    Assert.Equal(Some sibInst, focusedInstanceId (Option.get next.selectedNodes))
-    Assert.Equal(parent.instanceId, next.selectedNodes.Value.range.parent.instanceId)
-    Assert.Equal(0, next.selectedNodes.Value.focus)
-    Assert.False(EditingCaretPreserve.shouldPreserveDomCaret (Some prevEditing) next)
 
 [<Fact>]
 let ``EditingCaretPreserve false when EditCaret in model changes`` () =

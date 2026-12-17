@@ -37,65 +37,29 @@ module ViewModelSelection =
                     elif parentEntry.children.[idx] <> instanceId then None
                     else Some { range = { parent = parentEntry; start = idx; endd = idx + 1 }; focus = idx }
 
-    let private singleNodeSelection (sel: Selection) =
-        sel.range.endd = sel.range.start + 1
+    /// Refreshes a Selection against the current site map and graph.
+    /// Clamps out-of-range indices under the same parent when possible; otherwise
+    /// relocates via instance ids from the stale parent snapshot.
+    let refreshSelection (graph: Graph) (siteMap: SiteMap) (sel: Selection) : Selection option =
+        let clampUnderParent (parent: SiteEntry) (count: int) : Selection option =
+            if count <= 0 then None
+            else
+                let start = max 0 (min sel.range.start (count - 1))
+                let endd = max (start + 1) (min sel.range.endd count)
+                let focus = max start (min sel.focus (endd - 1))
+                Some
+                    { range = { parent = parent; start = start; endd = endd }
+                      focus = focus }
 
-    let private focusInstanceAt (parent: SiteEntry) (index: int) =
-        List.tryItem index parent.children
+        let countUnderParent (parent: SiteEntry) =
+            let visibleCount = parent.children.Length
+            let graphCount =
+                match Map.tryFind parent.nodeId graph.nodes with
+                | None -> 0
+                | Some _ -> GraphChildren.get graph parent.nodeId |> List.length
+            min visibleCount graphCount
 
-    /// The focused instance still sits under `parent`, at whatever index it has now.
-    let private tryFollowFocusedInstance
-        (siteMap: SiteMap)
-        (parent: SiteEntry)
-        (sel: Selection)
-        : Selection option =
-        if not (singleNodeSelection sel) then None
-        else
-            focusInstanceAt sel.range.parent sel.focus
-            |> Option.bind (fun instId ->
-                match Map.tryFind instId siteMap.entries with
-                | Some entry when entry.parentInstanceId = Some parent.instanceId ->
-                    singleSelectionForInstance siteMap instId
-                | _ -> None)
-
-    let private focusIndexNamesAnotherChild (parent: SiteEntry) (sel: Selection) =
-        match focusInstanceAt sel.range.parent sel.focus, focusInstanceAt parent sel.focus with
-        | Some stale, Some current -> stale <> current
-        | _ -> false
-
-    let private clampSelectionUnderParent (sel: Selection) (parent: SiteEntry) (count: int) =
-        if count <= 0 then None
-        else
-            let start = max 0 (min sel.range.start (count - 1))
-            let endd = max (start + 1) (min sel.range.endd count)
-            let focus = max start (min sel.focus (endd - 1))
-            Some
-                { range = { parent = parent; start = start; endd = endd }
-                  focus = focus }
-
-    let private childCountUnderParent (graph: Graph) (parent: SiteEntry) =
-        let visibleCount = parent.children.Length
-        let graphCount =
-            match Map.tryFind parent.nodeId graph.nodes with
-            | None -> 0
-            | Some _ -> GraphChildren.get graph parent.nodeId |> List.length
-        min visibleCount graphCount
-
-    let private relocateSelectionByInstances
-        (graph: Graph)
-        (siteMap: SiteMap)
-        (sel: Selection)
-        : Selection option =
-        let tryInst instId = singleSelectionForInstance siteMap instId
-        let fromFocus =
-            sel.range.parent.children
-            |> List.tryItem sel.focus
-            |> Option.bind tryInst
-        let fromRange =
-            [ sel.range.start .. sel.range.endd - 1 ]
-            |> List.tryPick (fun i ->
-                List.tryItem i sel.range.parent.children |> Option.bind tryInst)
-        let fromGraph () =
+        let relocateViaGraphFocus () =
             match Map.tryFind sel.range.parent.nodeId graph.nodes with
             | None -> None
             | Some _ ->
@@ -103,30 +67,27 @@ module ViewModelSelection =
                 |> List.tryItem sel.focus
                 |> Option.map (fun child -> child.id)
                 |> Option.bind (singleSelection graph siteMap)
-        fromFocus |> Option.orElse fromRange |> Option.orElseWith fromGraph
 
-    /// Refreshes a Selection against the current site map and graph.
-    /// A single-node focus whose index now names another child follows that
-    /// instance while it remains under the same parent. Otherwise clamps
-    /// out-of-range indices under the same parent, then relocates via instance ids.
-    let refreshSelection (graph: Graph) (siteMap: SiteMap) (sel: Selection) : Selection option =
-        let underParent (parent: SiteEntry) =
-            let followed =
-                if focusIndexNamesAnotherChild parent sel then
-                    tryFollowFocusedInstance siteMap parent sel
-                else
-                    None
-            match followed with
-            | Some kept -> Some kept
-            | None ->
-                let count = childCountUnderParent graph parent
-                clampSelectionUnderParent sel parent count
-                |> Option.orElseWith (fun () ->
-                    relocateSelectionByInstances graph siteMap sel)
+        let relocateViaInstances () =
+            let tryInst instId = singleSelectionForInstance siteMap instId
+            let fromFocus =
+                sel.range.parent.children
+                |> List.tryItem sel.focus
+                |> Option.bind tryInst
+            let fromRange =
+                [ sel.range.start .. sel.range.endd - 1 ]
+                |> List.tryPick (fun i ->
+                    List.tryItem i sel.range.parent.children |> Option.bind tryInst)
+            fromFocus |> Option.orElse fromRange |> Option.orElseWith relocateViaGraphFocus
+
+        let tryRefreshUnderParent (parent: SiteEntry) =
+            clampUnderParent parent (countUnderParent parent)
+            |> Option.orElseWith relocateViaInstances
+
         match Map.tryFind sel.range.parent.instanceId siteMap.entries with
         | Some parent when parent.nodeId = sel.range.parent.nodeId ->
-            underParent parent
-        | _ -> relocateSelectionByInstances graph siteMap sel
+            tryRefreshUnderParent parent
+        | _ -> relocateViaInstances ()
 
     let private tryOriginalAdjacentNodeId (preGraph: Graph) (fromRange: SiteNodeRange) : NodeId option =
         let pid = fromRange.parent.nodeId

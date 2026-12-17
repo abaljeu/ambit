@@ -421,25 +421,12 @@ module EditingCaretPreserve =
             |> Option.bind (fun entry -> Map.tryFind entry.nodeId model.graph.nodes)
             |> Option.map (fun node -> node.text)
 
-    /// Focused instance and node. A different row at the same index is a different identity.
-    let private focusIdentity (model: VM) : (SiteId * NodeId) option =
-        match model.selectedNodes with
-        | None -> None
-        | Some sel ->
-            sel.range.parent.children
-            |> List.tryItem sel.focus
-            |> Option.bind (fun instId -> Map.tryFind instId model.siteMap.entries)
-            |> Option.map (fun entry -> entry.instanceId, entry.nodeId)
-
     let private sameFocus (prev: VM) (model: VM) =
         match prev.selectedNodes, model.selectedNodes with
         | None, None -> true
         | Some a, Some b ->
-            let prevId = focusIdentity prev
-            let nextId = focusIdentity model
-            a.range.parent.instanceId = b.range.parent.instanceId
-            && prevId = nextId
-            && Option.isSome prevId
+            a.focus = b.focus
+            && a.range.parent.instanceId = b.range.parent.instanceId
         | _ -> false
 
     let private staleEmptySameFocus
