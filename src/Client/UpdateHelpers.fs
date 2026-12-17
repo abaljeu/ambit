@@ -527,37 +527,66 @@ type MoveEditCaret =
     | MoveEditPrevLastLineX of float
     | MoveEditNextFirstLineX of float
 
+[<RequireQualifiedAccess>]
+type private MoveEditChoice =
+    | Unmoved
+    | Edge of EditCaret
+    | Neighbour of SiteId
+
+/// Pick the destination row before any read of `edit-input`.
+let private chooseMoveEditRow (delta: int) (sel: Selection) (model: VM) : MoveEditChoice =
+    match focusedInstanceId sel with
+    | None -> MoveEditChoice.Unmoved
+    | Some focusInstId ->
+        let rows = getVisibleRowInstanceIds model.siteMap
+        match rows |> List.tryFindIndex ((=) focusInstId) with
+        | None -> MoveEditChoice.Unmoved
+        | Some idx ->
+            let targetIdx = idx + delta
+            if targetIdx < 0 then
+                MoveEditChoice.Edge (EditCaret.Utf16Index 0)
+            elif targetIdx >= rows.Length then
+                MoveEditChoice.Edge EditCaret.EndOfText
+            else
+                MoveEditChoice.Neighbour rows.[targetIdx]
+
+let private caretAtOutlineEdge (caret: EditCaret) (model: VM) : VM * Effect list =
+    match model.mode with
+    | Editing (text, _) -> { model with mode = Editing (text, caret) }, []
+    | _ -> model, []
+
+let private commitThenMoveEdit
+    (how: MoveEditCaret)
+    (sel: Selection)
+    (targetInstId: SiteId)
+    (model: VM)
+    : VM * Effect list =
+    let currentId = focusedNodeId model.graph sel
+    let originalText =
+        match model.mode with
+        | Editing (text, _) -> text
+        | _ -> ""
+    let committed, effects =
+        commitTextEdit currentId originalText (readEditInputValue ()) model
+    let targetEntry = committed.siteMap.entries.[targetInstId]
+    let targetText = committed.graph.nodes.[targetEntry.nodeId].text
+    let caret =
+        match how with
+        | MoveEditUtf16 pos ->
+            EditCaret.utf16ClampedToLength pos targetText.Length
+        | MoveEditPrevLastLineX x -> EditCaret.LastVisualLineAtClientX x
+        | MoveEditNextFirstLineX x -> EditCaret.FirstVisualLineAtClientX x
+    { committed with
+        mode = Editing (targetText, caret)
+        selectedNodes = singleSelectionForInstance committed.siteMap targetInstId },
+    effects
+
 let moveEditImpl (delta: int) (how: MoveEditCaret) (model: VM) : VM * Effect list =
     match model.selectedNodes with
     | None -> model, []
     | Some sel ->
-        let currentId = focusedNodeId model.graph sel
-        let committed, effects =
-            commitTextEdit currentId
-                (match model.mode with Editing (t, _) -> t | _ -> "")
-                (readEditInputValue ()) model
-        let leftEdit = { committed with mode = Selecting }
-        let rows = getVisibleRowInstanceIds committed.siteMap
-        match focusedInstanceId sel with
-        | None -> leftEdit, effects
-        | Some focusInstId ->
-            match rows |> List.tryFindIndex ((=) focusInstId) with
-            | None -> leftEdit, effects
-            | Some idx ->
-                let targetIdx = idx + delta
-                if targetIdx < 0 || targetIdx >= rows.Length then leftEdit, effects
-                else
-                    let targetInstId = rows.[targetIdx]
-                    let targetEntry = committed.siteMap.entries.[targetInstId]
-                    let targetText = committed.graph.nodes.[targetEntry.nodeId].text
-                    let caret: EditCaret =
-                        match how with
-                        | MoveEditUtf16 pos ->
-                            EditCaret.utf16ClampedToLength pos targetText.Length
-                        | MoveEditPrevLastLineX x -> EditCaret.LastVisualLineAtClientX x
-                        | MoveEditNextFirstLineX x -> EditCaret.FirstVisualLineAtClientX x
-                    { committed with
-                        mode = Editing (targetText, caret)
-                        selectedNodes =
-                            singleSelectionForInstance committed.siteMap targetInstId },
-                    effects
+        match chooseMoveEditRow delta sel model with
+        | MoveEditChoice.Unmoved -> model, []
+        | MoveEditChoice.Edge caret -> caretAtOutlineEdge caret model
+        | MoveEditChoice.Neighbour targetInstId ->
+            commitThenMoveEdit how sel targetInstId model

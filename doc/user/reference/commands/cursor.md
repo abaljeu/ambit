@@ -68,10 +68,14 @@ What it does: At the end of the text, commits the edit and edits the next visibl
 
 Keys: Up arrow and `,`. Edit Mode.
 
-What it does: On the first visual line, commits the edit and edits the previous visible node at the same horizontal position. On a later line, the key only moves the caret.
+What it does: On the first visual line of a row below the top row, commits the edit and edits the previous visible node at the same horizontal position. On a later line, the key only moves the caret.
+
+[x] On the top row, Arrow up keeps Edit Mode and moves the cursor to the start of the cell.
 
 ## Edit cursor down
 
 Keys: Down arrow and `o`. Edit Mode.
 
-What it does: On the last visual line, commits the edit and edits the next visible node at the same horizontal position. On an earlier line, the key only moves the caret.
+What it does: On the last visual line of a row above the bottom row, commits the edit and edits the next visible node at the same horizontal position. On an earlier line, the key only moves the caret.
+
+[x] On the bottom row, Arrow down keeps Edit Mode and moves the cursor to the end of the cell.
