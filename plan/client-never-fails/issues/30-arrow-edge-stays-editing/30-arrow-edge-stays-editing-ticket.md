@@ -1,5 +1,5 @@
 # 30 — Arrow at the outline's edge stays in edit mode
-**Status**: refactor
+**Status**: doc
 One job: A user who edits a row and presses Arrow up on the first visible row stays in edit mode on that row with the caret moved to the start of the cell; Arrow down on the last visible row stays in edit mode with the caret moved to the end of the cell. The text stays the same and that keypress posts nothing. Alan asked for this on 2026-12-12, after [11 — Type while others change](../11-type-while-others-change/11-type-while-others-change-ticket.md), because the one-second typing pause already posts the text. Alan amended it on 2026-12-13 to move the caret to the start or end of the cell instead of leaving it where it was.
 
 Type: coding
@@ -17,7 +17,7 @@ Blockers: none
 [x] `EditCaret.Utf16Index 0` places the caret at the start of the cell, and `EditCaret.EndOfText` places it at the end; `src/Client/FocusView.fs` applies both to the editor.
 [x] `moveEditImpl` reads the live edit text with `readEditInputValue`, which reads the DOM element `edit-input`. A test that runs under .NET has no DOM.
 [x] `UpdateEdit.moveEdit`, `UpdateEdit.moveEditUpAtClientX` and `UpdateEdit.moveEditDownAtClientX` in `src/Client/UpdateEdit.fs` call `moveEditImpl`. `editMoveUp` and `editMoveDown` in `src/Client/Commands.fs` call the last two.
-[x] `tests/Server.Tests/BrowserResidencyClientTests.fs` holds the Ticket 11 facts ``commitTextEdit posts text and stays Editing`` and ``commitTextEdit keeps the field caret through the pause post``, with the helpers `parsedEmptyParent` and `modelFor`. No test calls `moveEditImpl` or `moveEdit` today.
+[x] `tests/Server.Tests/BrowserResidencyClientTests.fs` holds the 11 — Type while others change facts ``commitTextEdit posts text and stays Editing`` and ``commitTextEdit keeps the field caret through the pause post``, with the helpers `parsedEmptyParent` and `modelFor`. No test calls `moveEditImpl` or `moveEdit` today.
 
 ### Reference
 
