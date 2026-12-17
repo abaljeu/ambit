@@ -180,7 +180,7 @@ CREATE INDEX idx_node_children_child ON node_children (child_id);
 
 [x] Startup load: at `DbAgent` startup, projection maintenance loads the complete persisted projection into a frozen Graph.
 
-[x] Startup repair: it then repairs that Graph in one ACID transaction. Unreachable `nodes` are deleted. Foreign-key cascades remove the incident child rows. Surviving `node_children` ownership is rewritten into a ROOT-owned tree.
+[x] Startup repair: it then repairs that Graph in one ACID transaction. Startup garbage collection (GC) deletes unreachable `nodes`. Foreign-key cascades remove the incident child rows. Surviving `node_children` ownership is rewritten into a ROOT-owned tree.
 
 [x] Canonical repair: ROOT and the other canonical ids are protected. Missing Workspaces, SYSTEM, and TRASH rows, or missing Owned-under-ROOT edges, are inserted.
 
