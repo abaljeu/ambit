@@ -15,6 +15,7 @@ module MdWrite =
         content: string
         parentKind: MdLineKind
         numberIndex: int
+        hasChildren: bool
     }
 
     let private lineContent (graph: Graph) (child: ChildNode) =
@@ -100,8 +101,8 @@ module MdWrite =
             | None -> acc
             | Some text ->
                 let kind = kindOfNode graph child.id
-                let tails, rest =
-                    plainTails graph text (GraphChildren.get graph child.id)
+                let kids = GraphChildren.get graph child.id
+                let tails, rest = plainTails graph text kids
                 let depth, active', listDepth' = lineDepth kind active listDepth
 
                 let line = {
@@ -115,6 +116,7 @@ module MdWrite =
                             numberAmong graph parentId child.id
                         else
                             0
+                    hasChildren = not (List.isEmpty kids)
                 }
 
                 let nextList = if isListRun kind then listDepth' + 1 else 0
@@ -169,9 +171,28 @@ module MdWrite =
         let steps = max 0 (line.depth - active - 1)
         String.replicate (steps * 2) " "
 
+    /// Depth d writes d+1 hashes, except a childless depth-1 heading on the first line.
+    let private headingHashCount
+        (line: SerializedLine)
+        (lines: SerializedLine list)
+        (index: int)
+        =
+        let firstLine =
+            lines
+            |> List.take index
+            |> List.forall (fun prev -> not (isSubstantive prev))
+
+        if line.depth = 1 && firstLine && not line.hasChildren then
+            1
+        else
+            line.depth + 1
+
     let private formatLine (line: SerializedLine) (lines: SerializedLine list) (index: int) =
         match line.kind with
-        | MdLineKind.Head -> String.replicate line.depth "#" + " " + line.content
+        | MdLineKind.Head ->
+            String.replicate (headingHashCount line lines index) "#"
+            + " "
+            + line.content
         | MdLineKind.ListItem -> indentPrefix line lines index + "- " + line.content
         | MdLineKind.StarItem -> indentPrefix line lines index + "* " + line.content
         | MdLineKind.NumberItem ->

@@ -210,7 +210,7 @@ let ``write cold emits headings and lists`` () =
         MdWrite.write graph' docId emptyComplement None
         |> requireOk "write"
     Assert.Equal(
-        "# section"
+        "## section"
         + Environment.NewLine
         + Environment.NewLine
         + "- item"
@@ -256,7 +256,7 @@ let ``write cold keeps plain siblings tight and pre-blanks heading`` () =
         |> requireOk "write"
     let nl = Environment.NewLine
     Assert.Equal(
-        "Read this." + nl + "hello" + nl + nl + "# Next" + nl,
+        "Read this." + nl + "hello" + nl + nl + "## Next" + nl,
         text)
 
 [<Fact>]
@@ -802,13 +802,21 @@ let ``sentence round-trip writes one file line`` () =
 [<Fact>]
 let ``sentence tail that owns a table writes on its own line`` () =
     let source = "# One. Two." + nl + "| a |" + nl
-    let writtenExpect = "# One. Two." + nl + "| a |" + nl
+    let writtenExpect = "## One. Two." + nl + "| a |" + nl
     let graph, docId, result = readDoc source
     let head = (kids result.childMap docId).Head.id
     Assert.Equal<string list>([ "Two." ], childTexts result.childMap result.nodes head)
     Assert.Equal(writtenExpect, coldText graph docId result)
     let _, docId2, again = readDoc writtenExpect
-    Assert.Equal<string list>(shape result docId, shape again docId2)
+    let againHead = (kids again.childMap docId2).Head.id
+    Assert.Equal("One.", again.nodes.[againHead].text)
+    Assert.Equal<string list>(
+        [ "Two." ],
+        childTexts again.childMap again.nodes againHead)
+    let tail = (kids again.childMap againHead).Head.id
+    Assert.Equal<string list>(
+        [ "| a |" ],
+        childTexts again.childMap again.nodes tail)
 
 [<Fact>]
 let ``warm write keeps a joined sentence line`` () =
@@ -927,3 +935,16 @@ let ``read of a file that starts at level 2 keeps body under that heading`` () =
     Assert.Equal<string list>(
         [ "body" ],
         childTexts result.childMap result.nodes fileKids.Head.id)
+
+[<Fact>]
+let ``round trip of the Hierarchy example writes the same text`` () =
+    let graph, docId, result = readDoc hierarchyExample
+    let output =
+        MdWrite.writeWarm
+            OutlineLcs.diffTexts
+            (withRead graph result.nodes result.childMap)
+            docId
+            result.complement
+            hierarchyExample
+        |> requireOk "write"
+    Assert.Equal(hierarchyExample, output)
