@@ -1,5 +1,5 @@
 # 05 — A top-level heading takes no children
-**Status**: build
+**Status**: review
 One job: A person Parses a markdown File, and a top-level `#` heading takes no children. The lines after it sit at the File level beside it. `##` through `######` sit one level shallower than their `#` count and keep today's nesting. The job is Alan's ask on 2026-12-18.
 
 Type: coding
@@ -10,11 +10,11 @@ Blockers: none
 ### Working
 
 [x] [Workspace .md text format](plan/document-formats/workspace-format-md.md) **Hierarchy** holds the target example and the **Heading** rule: `#` sits at depth 1 and takes no children; `##` through `######` sit at depth `#` count − 1.
-[x] `parseAtxHeading` in `src/Shared/documents/MdOutline.fs` returns hash count 1 through 6 and the heading body.
+[x] `parseAtxHeading` in `src/Shared/documents/MdOutline.fs` returns `Some(hashCount, body)` for hash count 1 through 6 on valid ATX lines, and `None` for lone `#` or `#tag` (hash count 1 with no space after `#`).
 [x] `classifyContent` in `src/Shared/documents/MdOutline.fs` sets a heading's depth with `normalizeHeadingDepth`, then sets `active` to that depth. A plain line takes depth `active + 1`. A list marker takes depth `active + 1 + steps`. A first pipe line takes depth `active + 2`.
 [x] `parseOutlineLines` in `src/Shared/documents/MdOutline.fs` starts `active` at 0 and threads `active` from each heading.
 [x] `pushNode` in `src/Shared/documents/MdRead.fs` parents each Node under the open stack head at the line depth. `foldOutline` starts the stack at `(-1, documentRootId)`.
-[x] `serializeLines` in `src/Shared/documents/MdWrite.fs` writes `#` repeated to the tree depth.
+[x] `serializeLines` in `src/Shared/documents/MdWrite.fs` builds each head line in `formatLine` as `String.replicate line.depth "#"` where `line.depth` comes from `lineDepth` during the document-root DFS, not from counting graph edges.
 [x] `tests/Shared.Tests/MdDocumentTests.fs` calls `MdRead.read` and `MdWrite.write`.
 
 ### Reference
@@ -31,19 +31,26 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input.
-2. [ ] Change `classifyContent` and `parseOutlineLines` in `src/Shared/documents/MdOutline.fs` so the outline depths match the **Hierarchy** example in Workspace .md text format.
-3. [ ] Change `MdRead.fs` only when fold parentage needs it after the new depths.
-4. [ ] Add the four tests named in Outputs. Adjust whichever existing tests pin the old nesting under `#`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input.
+2. [x] Change `classifyContent` and `parseOutlineLines` in `src/Shared/documents/MdOutline.fs` so the outline depths match the **Hierarchy** example in Workspace .md text format.
+3. [x] Change `MdRead.fs` only when fold parentage needs it after the new depths.
+4. [x] Add the four tests named in Outputs. Adjust whichever existing tests pin the old nesting under `#`.
 
 ## Outputs
 
-[ ] `src/Shared/documents/MdOutline.fs` — depths after a `#` heading and of `##` through `######`.
-[ ] `src/Shared/documents/MdRead.fs` — only when fold parentage needs a change.
-[ ] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a top-level heading keeps following lines beside it``. `MdRead.read` of the Hierarchy example places `# level 1`, the line after it, and both `##` headings as File children.
-[ ] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a level-2 heading keeps deeper lines as its children``. In that read, the lines, list and `###` after the first `##` are children of it, and the list keeps its nesting.
-[ ] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a heading after a top-level heading starts a new File child``. In that read, the line after the second `##` is its child.
-[ ] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a file that starts at level 2 keeps body under that heading``. `MdRead.read` of `## title` then `body` places `body` as a child of `title`.
+[x] `src/Shared/documents/MdOutline.fs` — depths after a `#` heading and of `##` through `######`.
+[x] Today a `#` line sets `active` to 1 in `classifyContent`, so the next plain line gets outline depth 2 and `MdRead` parents it under the `#` node; target needs outline depth 1 for those lines so `active` after `#` must not follow the heading depth (or equivalent depth rule).
+[x] `src/Shared/documents/MdRead.fs` — only when fold parentage needs a change.
+[x] `pushNode` already parents a depth-1 line beside an open `#` stack frame: `popStack` 1 removes the `(1, …)` frame so the parent is `documentRootId` when the prior line was `#` at outline depth 1.
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a top-level heading keeps following lines beside it``. `MdRead.read` of the Hierarchy example places `# level 1`, the line after it, and both `##` headings as File children.
+[x] Seam: ``read of a top-level heading keeps following lines beside it`` — call `MdRead.read` on the **Hierarchy** example text, then assert `childTexts childMap nodes documentRootId` lists `# level 1`, `level 1`, `## level 1`, and the second `## level 1` with no plain or `##` under the `# level 1` node id.
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a level-2 heading keeps deeper lines as its children``. In that read, the lines, list and `###` after the first `##` are children of it, and the list keeps its nesting.
+[x] Seam: ``read of a level-2 heading keeps deeper lines as its children`` — on the same Hierarchy `read`, take the first `## level 1` node id and assert its `childTexts` include the three `level 2` plain lines and `### level 2`, with nested list items still parented under the list node via `kids childMap`.
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a heading after a top-level heading starts a new File child``. In that read, the line after the second `##` is its child.
+[x] Seam: ``read of a heading after a top-level heading starts a new File child`` — on that `read`, the second `## level 1` is a `documentRootId` child and `childTexts` for its id is `[ "level 2" ]` only (not under the first `##`).
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a file that starts at level 2 keeps body under that heading``. `MdRead.read` of `## title` then `body` places `body` as a child of `title`.
+[x] Seam: ``read of a file that starts at level 2 keeps body under that heading`` — `MdRead.read` of `## title` + newline + `body` yields `title` as the sole `documentRootId` child heading and `childTexts` under `title` is `[ "body" ]`.
+[x] Existing tests that pin body, list, table, reconcile, or section order under a `#` parent today: ``read heading nesting creates hierarchy``, ``read list and nested list``, ``read plain line under heading is sibling depth``, ``unchanged export reconciles with same node ids``, ``reconcile line text edit keeps ids``, ``reconcile sibling reorder updates child order``, ``reconcile section reorder updates outline under h1``, ``unchanged bytes still rebuild outline from file not graph copy``, ``numbered lists share dash depth and indent``, ``atx heading whose title starts with a number stays md-head`` (the `# 1. Opening item` block), ``heading with no paragraph inserts a table carrier``, ``paragraph is the table parent and no carrier is invented``, and round-trip read of `# head` + body in ``round trip preserves blank lines in previous text``.
 
 ## Stop when
 
@@ -52,6 +59,6 @@ Blockers: none
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names and for the tests it adjusts.
-[ ] All executed tests pass.
-[ ] Write `05-build.md` with the present line: `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names and for the tests it adjusts.
+[x] All executed tests pass.
+[x] Write `05-build.md` with the present line: `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`.
