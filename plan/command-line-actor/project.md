@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: Run on a node whose text starts with `>` starts a server actor that runs the program named by the first word with the rest as arguments, in the node's enclosing directory, and turns the output lines into child nodes.
-Updated: 2026-12-17
+Updated: 2026-12-18
 Started: 2026-11-21
 
 ## Notes

@@ -99,18 +99,60 @@ module CommandRequest =
         ownerPathToZoom graph focusId zoomId
         |> Option.bind (firstScanStop graph)
 
+    [<Literal>]
+    let private refusedRunTarget =
+        "cannot run on a workspace or system folder"
+
+    /// False for ROOT, Workspaces, SYSTEM, TRASH, a Special child of SYSTEM,
+    /// or any Workspace Node.
+    let isAllowedRunTarget (graph: Graph) (nodeId: NodeId) : bool =
+        not (GraphQuery.isWorkspaceOrSystemNode graph nodeId)
+
+    /// Error when `nodeId` is a Workspace Node or system folder.
+    let runTargetError (graph: Graph) (nodeId: NodeId) : Result<unit, string> =
+        if isAllowedRunTarget graph nodeId then
+            Ok ()
+        else
+            Error refusedRunTarget
+
+    let private matchesNodeText
+        (graph: Graph)
+        (id: NodeId)
+        (predicate: string -> bool)
+        : bool =
+        match nodeText graph id with
+        | Some text -> predicate text
+        | None -> false
+
+    let private isAllowedMatchingNode
+        (graph: Graph)
+        (focusId: NodeId)
+        (predicate: string -> bool)
+        : bool =
+        isAllowedRunTarget graph focusId
+        && matchesNodeText graph focusId predicate
+
     /// Actor node id: scan-stop whose text starts with `?`. `=` is not one.
     let actorNodeOnOwnerPath
         (graph: Graph)
         (focusId: NodeId)
         (zoomId: NodeId)
         : NodeId option =
-        match scanStopOnOwnerPath graph focusId zoomId with
-        | Some id ->
-            match nodeText graph id with
-            | Some text when isCommandText text -> Some id
-            | _ -> None
-        | None -> None
+        scanStopOnOwnerPath graph focusId zoomId
+        |> Option.filter (fun id -> matchesNodeText graph id isCommandText)
+
+    /// Command-line node id: Focus when it starts with `>`, else a `>` stop.
+    let commandLineNodeOnOwnerPath
+        (graph: Graph)
+        (focusId: NodeId)
+        (zoomId: NodeId)
+        : NodeId option =
+        if matchesNodeText graph focusId isCommandLineText then
+            Some focusId
+        else
+            scanStopOnOwnerPath graph focusId zoomId
+            |> Option.filter (fun id ->
+                matchesNodeText graph id isCommandLineText)
 
     /// Scan-stop is an Amble `=` line, not a `?` command or a `>` command line.
     let isAmbleScanStop
@@ -118,12 +160,8 @@ module CommandRequest =
         (focusId: NodeId)
         (zoomId: NodeId)
         : bool =
-        match scanStopOnOwnerPath graph focusId zoomId with
-        | None -> false
-        | Some id ->
-            match nodeText graph id with
-            | Some text -> isQueryText text
-            | None -> false
+        scanStopOnOwnerPath graph focusId zoomId
+        |> Option.exists (fun id -> matchesNodeText graph id isQueryText)
 
     /// ActorStart. graphIds are the Included expand of Zoom.
     let actorStart
@@ -149,24 +187,30 @@ module CommandRequest =
         (focusId: NodeId)
         (eventId: EventId)
         : Result<ActorStart, string> =
-        match actorNodeOnOwnerPath graph focusId zoomId with
-        | None -> Error noRunnableActor
-        | Some runDefinitionId ->
-            let name =
-                nodeText graph runDefinitionId
-                |> Option.bind actorNameFromText
-            match name with
-            | Some "test"
-            | Some "ai" ->
-                Ok (
-                    actorStart
-                        graph
-                        siteMap
-                        zoomId
-                        focusId
-                        runDefinitionId
-                        eventId)
-            | _ -> Error "unknown actor"
+        match runTargetError graph focusId with
+        | Error err -> Error err
+        | Ok () ->
+            match actorNodeOnOwnerPath graph focusId zoomId with
+            | None -> Error noRunnableActor
+            | Some runDefinitionId ->
+                match runTargetError graph runDefinitionId with
+                | Error err -> Error err
+                | Ok () ->
+                    match
+                        nodeText graph runDefinitionId
+                        |> Option.bind actorNameFromText
+                    with
+                    | Some "test"
+                    | Some "ai" ->
+                        Ok
+                            (actorStart
+                                graph
+                                siteMap
+                                zoomId
+                                focusId
+                                runDefinitionId
+                                eventId)
+                    | _ -> Error "unknown actor"
 
     /// Run on a query line. `focusId` and `runDefinitionId` are that line.
     let tryQueryStart
@@ -176,12 +220,10 @@ module CommandRequest =
         (focusId: NodeId)
         (eventId: EventId)
         : ActorStart option =
-        match Map.tryFind focusId graph.nodes with
-        | Some node when isQueryText node.text ->
-            Some
-                (actorStart
-                    graph siteMap zoomId focusId focusId eventId)
-        | _ -> None
+        if isAllowedMatchingNode graph focusId isQueryText then
+            Some (actorStart graph siteMap zoomId focusId focusId eventId)
+        else
+            None
 
     let private firstWord (body: string) =
         let length =
@@ -204,7 +246,7 @@ module CommandRequest =
                 Some { program = program; arguments = arguments }
 
     /// Run on a command line. `focusId` and `runDefinitionId` are that line.
-    /// None when that line has no program.
+    /// None when that line has no program or target is refused.
     let tryCommandLineStart
         (graph: Graph)
         (siteMap: SiteMap)
@@ -212,12 +254,15 @@ module CommandRequest =
         (focusId: NodeId)
         (eventId: EventId)
         : ActorStart option =
-        match Map.tryFind focusId graph.nodes with
-        | Some node when Option.isSome (tryCommandLine node.text) ->
-            Some
-                (actorStart
-                    graph siteMap zoomId focusId focusId eventId)
-        | _ -> None
+        if
+            isAllowedMatchingNode
+                graph
+                focusId
+                (tryCommandLine >> Option.isSome)
+        then
+            Some (actorStart graph siteMap zoomId focusId focusId eventId)
+        else
+            None
 
     /// True when `id` has no Header. Copy, Cut, Edit classes, and Exec need that text.
     let nodeHeaderIsAbsent (graph: Graph) (id: NodeId) : bool =

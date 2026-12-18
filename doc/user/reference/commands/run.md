@@ -12,10 +12,21 @@ These commands start a node, stop that work, or check the outline.
 
 Keys: Ctrl+Enter and Alt+Enter. Any Mode.
 
-What it does: A line whose first character is `>` (with no leading whitespace) posts a command-line [Actor](doc/user/guide/actor.md) run, taking the first word after optional whitespace as the program and the rest as arguments, winning over `=`. A bare `>`, or a `>` followed only by whitespace, does nothing. A line that starts with `?` starts that Actor. A line that contains `=` (including `= expr` and `name = expr`) starts a query [Actor](doc/user/guide/query-language.md). The [Amble](doc/user/reference/amble-language.md) evaluator runs on a line under an `=` owner when no `?` or `>` owner sits above it.
+What it does: Starts the focused node, or the nearest `?`, `>`, or `=` owner above it in the view.
 
-[x] Run on a first-character `>` line with a program (on focus or reached by an owner scan, on any node kind) posts the command-line run; a bare `>` or `>` followed only by whitespace does nothing.
-[x] A second query Run on a line that already has a live Actor fails. A change sent with that Run stays in the outline.
+[x] First character `>` (no leading space): command-line [Actor](doc/user/guide/actor.md), with the first word as program and the rest as arguments.
+[x] Bare `>` or `>` with only spaces: does nothing.
+[x] First character `?`: named Actor.
+[x] Contains `=`: query [Actor](doc/user/guide/query-language.md).
+[x] Under an `=` owner: [Amble](doc/user/reference/amble-language.md).
+[x] A live Actor on the node refuses a second Run. An edit sent with that Run stays.
+
+### Refused nodes
+
+[x] Workspace, including `ROOT`
+[x] `Workspaces`
+[x] `SYSTEM` and files or folders in `SYSTEM`
+[x] `TRASH`
 
 Related: [Cancel](#cancel).
 
