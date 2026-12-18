@@ -40,12 +40,28 @@ The Browser is the spoken name for Gambol.Client.
 
 ## Run
 
-[x] Run (`Ctrl+Enter`, `Alt+Enter`) calls `execRunOp` in `src/Client/Commands.fs`, which checks `execCommandLine` before `submitQuery`.
-[x] `CommandRequest.isScanStopText` in `src/Shared/CommandRequest.fs` stops owner scans from Focus to Zoom on `?`, first-character `>`, or `=`.
-[x] `CommandRequest.isCommandLineText` matches a first-character `>` with no leading-whitespace trim; `CommandRequest.tryCommandLine` splits the first word as `program` and the rest as `arguments`, returning `None` when no program follows.
-[x] `CommandRequest.isQueryText` matches `=` excluding `?` and `>`; `AmbleRun.shouldExec` and `AmbleRun.runPlan` in `src/Shared/AmbleRun.fs` skip first-character `>` lines.
-[x] `CommandRequest.runTargetError` rejects `GraphQuery.isWorkspaceOrSystemNode` targets with `"cannot run on a workspace or system folder"`; `tryCommandLineStart`, `tryQueryStart`, and `tryStart` refuse those targets.
-[x] `execRunOp`, `execCommandLine` (via `CommandRequest.commandLineNodeOnOwnerPath`), and `execRunAfterCommand` store `CmdLastResult.Error (Some "Run", msg)` on a rejected Focus or scan-stop target and post nothing; a bare `>` on an allowed target posts nothing with no error.
+### Sources
+
+[x] `src/Client/Commands.fs`: `execRunOp`, `execCommandLine`, `submitQuery`, `execRunAfterCommand`
+[x] `src/Shared/CommandRequest.fs`: `CommandRequest`
+[x] `src/Shared/AmbleRun.fs`: `AmbleRun`
+
+### Dispatch
+
+[x] `execRunOp` tries `execCommandLine`, `submitQuery`, then `execRunAfterCommand`.
+[x] `scanStopOnOwnerPath` stops on the first `?`, first-character `>`, or `=` from Focus to Zoom.
+[x] `commandLineNodeOnOwnerPath` picks a `>` Focus, else a `>` scan-stop.
+[x] `tryCommandLine` splits first-character `>` (no leading space) into `program` and `arguments`.
+[x] Bare `>` or whitespace-only `>`: `tryCommandLine` returns `None`. `execCommandLine` posts nothing.
+[x] `isQueryText` excludes `?` and `>`.
+[x] `AmbleRun.shouldExec` and `AmbleRun.runPlan` skip first-character `>`.
+
+### Target guard
+
+[x] `isAllowedRunTarget` negates `GraphQuery.isWorkspaceOrSystemNode` ([Workspace graph](graph.md)).
+[x] `runTargetError` returns `Error "cannot run on a workspace or system folder"`.
+[x] `tryCommandLineStart`, `tryQueryStart`, and `tryStart` reject disallowed targets.
+[x] `execRunOp`, `execCommandLine`, and `execRunAfterCommand` store `CmdLastResult.Error (Some "Run", msg)` on a rejected Focus or scan-stop and post nothing.
 
 ## First GraphAtEvent
 

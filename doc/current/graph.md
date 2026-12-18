@@ -106,12 +106,16 @@ The graph is the central data structure of the outliner.  There are rules for wo
 
 [x] Workspace nodes are created through the general change-op surface. The name is fixed at creation. Create: `Op.NewSpecialNode(nodeId, Special Workspace, name)`, then `Op.Replace` to attach the node under `Graph.workspacesId`.
 [ ] Insert creates a workspace under `Workspaces`, or a `Special Directory` or `Special File` as an owner child of the focus. Pick-existing insert through search stays as it is.
-[x] A workspace name is immutable after creation. `Graph.setName` rejects `Special Workspace` with `cannot rename a workspace`. `NodeRenameOps.isRenameAllowed` is false, so F2 and Rename do not open a prompt.
+[x] A workspace name is immutable after creation. `Graph.setName` rejects `Special Workspace` with `cannot rename a workspace`.
 [x] Directory, File, and Normal nodes rename through `Op.SetName` with `Graph.setName` validation. Uniqueness in an artifact directory ignores case. Invalid filename characters are rejected.
 [ ] F2 rename is `Op.SetName` for a directory or a file. A normal node rename changes `Node.name` only. Workspace rename stays refused. Edit node keeps Enter only.
 [x] Named workspaces and Root-owned Files and Directories share one `DataDir` top-level namespace. Comparison ignores case. `Graph.replace` and `Graph.setName` reject a collision. Create planners auto-rename with the unused-name helpers.
 [x] Nested File and Directory names collide only inside the same artifact directory. That directory is the nearest Workspace or Directory on the owner chain.
-[x] `GraphQuery.isWorkspaceOrSystemNode` in `src/Shared/GraphQuery.fs` matches `ROOT`, `Workspaces`, `SYSTEM`, `TRASH`, a Special child of `SYSTEM`, and any `Special Workspace` Node. `NodeRenameOps.isRenameAllowed` in `src/Shared/DocumentPathMove.fs` and `CommandRequest.isAllowedRunTarget` in `src/Shared/CommandRequest.fs` share this check.
+[x] `GraphQuery.isWorkspaceOrSystemNode` in `src/Shared/GraphQuery.fs`:
+[x] `ROOT` and `Special Workspace`
+[x] `Workspaces`, `SYSTEM`, and `TRASH`
+[x] Special Owned children of `SYSTEM`
+[x] `NodeRenameOps.isRenameAllowed` in `src/Shared/DocumentPathMove.fs` rejects those nodes, so F2 and Rename open no prompt.
 [x] No dedicated workspace-removal op.
 [x] Soft delete reparents the owner under `trashId` (`MoveToTrash`).
 [x] Tests: [Workspace ops tests](tests/Shared.Tests/WorkspaceOpsTests.fs).
