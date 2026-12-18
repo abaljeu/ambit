@@ -43,7 +43,9 @@ An Actor is a thread from the .NET thread pool. It runs an actor function.
 
 ## Command Actor
 
-[x] `CommandActor` in `src/Server/CommandActor.fs` runs a Focus `>` command directly through `ProcessExec.runCapture` with no shell.
+[x] `CommandActor` in `src/Server/CommandActor.fs` runs a Focus `>` command directly through `ProcessExec.start` with no shell.
+[x] `productionRunner` keeps the first 1000 stdout lines (`defaultMaxOutputLines`), sets `truncated` on more, and reads stdout to process exit.
+[x] On exit the actor posts one `EventBody.Change` from `ExprRun.materialise`: one owned Normal child per line, then `output truncated` when `truncated`, replacing the Focus children.
 [x] `AmbitApp.CreateBoot` in `src/Server/RouteRegistration.fs` binds `BootActors.command` via `CommandActor.functionActorAt dataDir CommandActor.productionRunner`.
 [x] `resolveWorkingDirectory` walks enclosing Nodes via `GraphQuery.enclosing` to the first `NodeKind.container`.
 [x] `ROOT` resolves to `DataDir`; `Special` Workspace or Directory Nodes map via `DocumentPartition.artifactDirectoryRelative` and `DocumentPersistPath.resolveUnderDataDir`.
