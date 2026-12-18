@@ -1,1 +1,1 @@
-Check: pass
+STOP: Write cannot keep the `#` count of both `# Alpha` / `# Beta` and `# Alpha` / `## Beta` without a stored marker. After the H1 rule those two Files read as the same tree: two File-level `md-head` Nodes with no children.

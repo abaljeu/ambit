@@ -9,6 +9,7 @@ Blockers: none
 
 1. Alan, 2026-12-18: re-parse needs no change. The existing code already handles changes to structure.
 2. Alan, 2026-12-18: There is no change to how a line is parsed. There is exactly one change to how lines get organized in hierarchy: nothing under h1. A sentence tail, a list, a table, a `###`, or any other line that today would become a child of a `#` (H1) heading instead sits at the H1's own level (sibling). Everything else about the hierarchy (`##` and deeper nesting, line parsing, write-back) stays as today. Write emits what it emits today for those lines. Re-parse needs no change (Decision 1).
+3. Alan, 2026-12-18: No new class, no special code for malformed md; let it work however it works. Those code issues go to refactoring.
 
 ## Inputs
 
