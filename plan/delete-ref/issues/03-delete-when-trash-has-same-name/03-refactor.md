@@ -9,32 +9,21 @@ Check: pass
 
 ## 1. Change
 
-[x] `introducedReplaceChildren` in `src/Shared/GraphQuery.fs` holds the full-list versus partial-span rule.
-[x] A full list is index 0 and the old span equals the current list.
-[x] A full list keeps children whose id and ref are already in the old list.
-[x] A partial span treats every new child as introduced.
-[x] `GraphMutate.replace` calls `introducedReplaceChildren` with the Replace index and the current child list.
-[x] `introducedOwnedNames` in `src/Shared/ChangeAmendment.fs` calls `introducedReplaceChildren` at index 0.
-[x] `History.applyReplace` calls `GraphMutate.replace` with index 0.
-[x] `ownedLowerNamesOf` in `src/Shared/GraphQuery.fs` lists each owned child as an id and a lowercase Filename.
-[x] `siblingOwnedNameConflict` and `introducedOwnedNames` call `ownedLowerNamesOf`.
+[x] `TrashReplacePlan` in `src/Shared/ChangeAmendment.fs` bundles `current`, `intentRemoves`, `intentAdds`, and `occupants` so `trashReleaseAndAppend` takes three arguments (`graph`, `plan`, `message`).
+[x] `prependItems` in `src/Shared/ViewModelDeleteOps.fs` accumulates items with `::` via `List.fold` instead of `@` inside the folds in `claimDescendantArtifacts` and `buildTrashNamePlan`.
+[x] `GraphQuery.nodeNameLower` and `GraphQuery.ownedLowerNamesOf` in `src/Shared/GraphQuery.fs` centralize lowercase `Filename.Ok` extraction for `ownedNameLowers`, `introducedOwnedArtifacts`, `tryArtifactNameConflict`, `trySiblingOwnedNameConflict`, and `ViewModelDeleteOps.trashNodesWithName`.
+[x] `GraphQuery.tryArtifactNameConflict` checks `introducedOwnedArtifacts` before walking `enclosingContainer`, skipping the ancestor walk when a `Replace` introduces no artifacts.
 
 ## 2. Hard finding
 
-[x] No findings.
+[x] Fixed `trashReleaseAndAppend` argument count in `src/Shared/ChangeAmendment.fs`.
+[x] Fixed `@` list concatenation inside `List.fold` in `src/Shared/ViewModelDeleteOps.fs`.
 
 ## 3. Suite
 
-[x] `scripts/agent-test.sh --filter "FullyQualifiedName~ChangeAmendmentTests|FullyQualifiedName~GraphQueryTests|FullyQualifiedName~name conflict" shared` passed 23, failed 0, total 23.
-[x] The run includes ``applyPosted deletes the older TRASH File and keeps the incoming name``.
-[x] The run includes ``applyPosted deletes the older TRASH Directory and keeps the incoming name``.
-[x] The run includes ``applyPosted rejects a name conflict outside TRASH``.
-[x] The run includes ``artifactNameConflict ignores foreign-only duplicate names``.
-[x] The run includes ``Replace rejects move of nested file onto root when workspace name conflicts``.
+[x] `scripts/agent-test.sh` passed 30 in `tests/Server.Tests` and 48 in `tests/Shared.Tests` with 0 failures.
+[x] `scripts/agent-test.sh --filter "FullyQualifiedName~DocumentPersistenceTests" server` passed 59, skipped 1, failed 0.
 
 ## 4. Scan
 
-[x] `python3 scripts/standards-scan.py` printed `introducedReplaceChildren` at 18 lines and `ownedLowerNamesOf` at 16 lines.
-[x] `python3 scripts/measure-fs-size.py` measured `siblingOwnedNameConflict` at 33 lines and `introducedOwnedNames` at 11 lines.
-[x] Each measured binding is 40 lines or under.
-[x] Each new source line is 100 characters or under.
+[x] `python3 scripts/standards-scan.py --diff origin/staging` exited 0 with every measured binding at 26 lines or under and every new source line at 100 characters or under.

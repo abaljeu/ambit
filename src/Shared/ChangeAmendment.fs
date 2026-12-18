@@ -181,23 +181,27 @@ module ChangeAmendment =
             else
                 Ok [ ChildListWire.replace span.parentId current target ]
 
+    type private TrashReplacePlan =
+        { current: ChildNode list
+          intentRemoves: ChildNode list
+          intentAdds: ChildNode list
+          occupants: NodeId list }
+
     let private trashReleaseAndAppend
         (graph: Graph)
-        (current: ChildNode list)
-        (intentRemoves: ChildNode list)
-        (intentAdds: ChildNode list)
-        (occupants: NodeId list)
+        (plan: TrashReplacePlan)
         (message: string)
         : Result<Op list, string>
         =
         let prior, dropIds =
-            ViewModelDeleteOps.trashSubtreeRelease graph occupants
+            ViewModelDeleteOps.trashSubtreeRelease graph plan.occupants
         let removeIds =
-            intentRemoves
+            plan.intentRemoves
             |> List.map (fun c -> c.id)
             |> Set.ofList
             |> Set.union dropIds
-        let replaceOps = trashPurgeAndAppendOps current intentAdds removeIds
+        let replaceOps =
+            trashPurgeAndAppendOps plan.current plan.intentAdds removeIds
         if List.isEmpty prior && List.isEmpty replaceOps then
             Error message
         else
@@ -221,8 +225,12 @@ module ChangeAmendment =
                 if span.anchor <> current then resolveSpanMerge graph span
                 else Error message
             else
-                trashReleaseAndAppend
-                    graph current intentRemoves intentAdds occupants message
+                let plan =
+                    { current = current
+                      intentRemoves = intentRemoves
+                      intentAdds = intentAdds
+                      occupants = occupants }
+                trashReleaseAndAppend graph plan message
 
     let private tryAmendReplace
         (graph: Graph)

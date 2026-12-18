@@ -132,6 +132,25 @@ module GraphQuery =
         | Filename.Ok n -> Some(n.ToLowerInvariant())
         | _ -> None
 
+    /// Lowercase Filename of a Node when Filename.Ok.
+    let nodeNameLower (graph: Graph) (id: NodeId) : string option =
+        Map.tryFind id graph.nodes |> Option.bind nameLowerOk
+
+    /// Owned children in this list, as id and lowercase Filename.
+    let ownedLowerNamesOf
+        (graph: Graph)
+        (parentId: NodeId)
+        (children: ChildNode list)
+        : (NodeId * string) list
+        =
+        children
+        |> List.choose (fun child ->
+            if Node.childOwnership graph parentId child <> Ownership.Owner then
+                None
+            else
+                nodeNameLower graph child.id
+                |> Option.map (fun lower -> child.id, lower))
+
     let childrenOf (graph: Graph) (parentId: NodeId) : ChildNode list =
         GraphChildren.get graph parentId
 
@@ -142,14 +161,9 @@ module GraphQuery =
         (excludeId: NodeId option)
         : string list
         =
-        children
-        |> List.choose (fun c ->
-            if Node.childOwnership graph parentId c <> Ownership.Owner then None
-            elif excludeId = Some c.id then None
-            else
-                graph.nodes
-                |> Map.tryFind c.id
-                |> Option.bind nameLowerOk)
+        ownedLowerNamesOf graph parentId children
+        |> List.choose (fun (id, lower) ->
+            if excludeId = Some id then None else Some lower)
 
     /// Owned File/Directory/Workspace peers in the uniqueness directory for
     /// placements under parentId. Shared by rename/move checks and Insert listing.
@@ -279,8 +293,7 @@ module GraphQuery =
                     else
                         ownedArtifactsInDirectory graph c.id None None
                         |> List.choose (fun id ->
-                            Map.tryFind id graph.nodes
-                            |> Option.bind nameLowerOk
+                            nodeNameLower graph id
                             |> Option.map (fun lower -> id, lower))
                 | _ -> [])
 
@@ -292,17 +305,17 @@ module GraphQuery =
         (introduced: ChildNode list)
         : string option
         =
-        match enclosingContainer graph parentId with
-        | None -> None
-        | Some _ ->
-            let introducedArtifacts =
-                introducedOwnedArtifacts graph parentId introduced
-            firstCollidingName graph introducedArtifacts (fun introducedIds ->
-                ownedArtifactsInUniquenessScope graph parentId None
-                |> List.filter (fun id -> not (Set.contains id introducedIds))
-                |> List.choose (fun id ->
-                    graph.nodes |> Map.tryFind id |> Option.bind nameLowerOk)
-                |> Set.ofList)
+        match introducedOwnedArtifacts graph parentId introduced with
+        | [] -> None
+        | introducedArtifacts ->
+            match enclosingContainer graph parentId with
+            | None -> None
+            | Some _ ->
+                firstCollidingName graph introducedArtifacts (fun introducedIds ->
+                    ownedArtifactsInUniquenessScope graph parentId None
+                    |> List.filter (fun id -> not (Set.contains id introducedIds))
+                    |> List.choose (nodeNameLower graph)
+                    |> Set.ofList)
 
     /// True when owned artifacts in `introduced` duplicate a File/Directory/Workspace
     /// name in parentId's artifact directory. Only names from `introduced` are gated;
@@ -337,23 +350,6 @@ module GraphQuery =
         else
             newChildren
 
-    /// Owned children in this list, as id and lowercase Filename.
-    let ownedLowerNamesOf
-        (graph: Graph)
-        (parentId: NodeId)
-        (children: ChildNode list)
-        : (NodeId * string) list
-        =
-        children
-        |> List.choose (fun child ->
-            if Node.childOwnership graph parentId child <> Ownership.Owner then
-                None
-            else
-                graph.nodes
-                |> Map.tryFind child.id
-                |> Option.bind nameLowerOk
-                |> Option.map (fun lower -> child.id, lower))
-
     /// First colliding filename among direct sibling owned names introduced by `introduced`.
     let trySiblingOwnedNameConflict
         (graph: Graph)
@@ -364,15 +360,9 @@ module GraphQuery =
         =
         let introducedNamed = ownedLowerNamesOf graph parentId introduced
         firstCollidingName graph introducedNamed (fun introducedIds ->
-            updatedChildren
-            |> List.choose (fun c ->
-                if Node.childOwnership graph parentId c <> Ownership.Owner then
-                    None
-                elif Set.contains c.id introducedIds then None
-                else
-                    graph.nodes
-                    |> Map.tryFind c.id
-                    |> Option.bind nameLowerOk)
+            ownedLowerNamesOf graph parentId updatedChildren
+            |> List.choose (fun (id, lower) ->
+                if Set.contains id introducedIds then None else Some lower)
             |> Set.ofList)
 
     /// Sibling owned-name uniqueness for names introduced by `introduced`.

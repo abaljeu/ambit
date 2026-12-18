@@ -155,26 +155,21 @@ module ViewModelDeleteOps =
                     ChildListWire.updateChildAt promoParentId oldChildren promoIdx newChild)
             | _ -> None)
 
+    let private prependItems (items: 'a list) (acc: 'a list) : 'a list =
+        List.fold (fun xs x -> x :: xs) acc items
+
     /// Owned Nodes under TRASH whose Filename matches this lowercase name.
     let trashNodesWithName (graph: Graph) (nameLower: string) : NodeId list =
         let scoped =
             GraphQuery.ownedArtifactsInUniquenessScope graph Graph.trashId None
+            |> List.filter (fun id ->
+                GraphQuery.nodeNameLower graph id = Some nameLower)
         let direct =
             GraphChildren.get graph Graph.trashId
-            |> List.choose (fun child ->
-                if Node.childOwnership graph Graph.trashId child <> Ownership.Owner then
-                    None
-                else
-                    Some child.id)
-        scoped @ direct
-        |> List.distinct
-        |> List.filter (fun id ->
-            match Map.tryFind id graph.nodes with
-            | Some node ->
-                match node.name with
-                | Filename.Ok name -> name.ToLowerInvariant() = nameLower
-                | _ -> false
-            | _ -> false)
+            |> GraphQuery.ownedLowerNamesOf graph Graph.trashId
+            |> List.choose (fun (id, lower) ->
+                if lower = nameLower then Some id else None)
+        scoped @ direct |> List.distinct
 
     /// First Owned Node under TRASH whose Filename matches this lowercase name.
     let trashNodeWithName (graph: Graph) (nameLower: string) : NodeId option =
@@ -238,7 +233,7 @@ module ViewModelDeleteOps =
                         let occs =
                             trashNodesWithName graph lower
                             |> List.filter ((<>) artId)
-                        Set.add lower res, (List.rev occs @ rels))
+                        Set.add lower res, prependItems occs rels)
                 (reserved, [])
             |> fun (res, rels) -> res, List.rev rels
         | _ -> reserved, []
@@ -276,7 +271,7 @@ module ViewModelDeleteOps =
                             match op with
                             | Some rename -> rename :: ops
                             | None -> ops
-                        ops', reserved', (List.rev release @ releases)
+                        ops', reserved', prependItems release releases
                     | _ -> ops, reserved, releases)
                 ([], Set.empty, [])
         List.rev renames, (List.rev releaseIds |> List.distinct)
