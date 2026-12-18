@@ -4,37 +4,36 @@ Ticket: [[05-top-level-heading-takes-no-children-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is pull request [05: A top-level heading takes no children](https://github.com/abaljeu/ambit/pull/746) against `origin/staging`. This round scores the branch as a whole, with focus on commit `21146f93` Write the first depth-1 markdown heading with one hash.
+The range is pull request [05: A top-level heading takes no children](https://github.com/abaljeu/ambit/pull/746) against `origin/staging`. This round scores the branch as a whole, with focus on commit `ee92040d` Refactor heading outline, write, parse, and tests without behavior change, recorded in [05 — A top-level heading takes no children refactor](05-refactor.md).
 
 [Document formats](plan/document-formats/project.md) has no `spec.md` and no `arch.md`. This review scores Spec against the ticket named above and [Workspace .md text format](plan/document-formats/workspace-format-md.md). This review scores Arch against [Markdown parse and write design](plan/document-formats/arch-md-parse-write.md). This review leaves the **Tables** section of Workspace .md text format unread.
 
-The latest source change is `headingHashCount` in [Md write](src/Shared/documents/MdWrite.fs). The file's first depth-1 heading writes `#`. Every later depth-1 heading writes `##`. A heading at depth d > 1 writes d+1 hashes. `SerializedLine.hasChildren` is gone.
-
 ## 1. Standards
 
-- **Judgement** — Argument Count. `outlineOf` in [Md outline](src/Shared/documents/MdOutline.fs) takes five positional arguments: `depth`, `text`, `kind`, `tableHeader`, and `hashCount`. Source: [Smell baseline](plan/context/SMELLS.md).
-- `python3 scripts/standards-scan.py --diff origin/staging` exits 0. The scan printed `headingOutlineDepth` at 3 lines and `headingHashCount` at 17 lines.
-- Md write is 415 lines. Md outline is 249 lines. [Md read](src/Shared/documents/MdRead.fs) is 366 lines. [Document format](src/Shared/documents/DocumentFormat.fs) is 278 lines.
-- `serializeLines` in Md write is 39 lines. `placeFileLine` in Md read is 28 lines. `splitLineSentences` in Md outline is 25 lines. `headingHashCount` in Md write is 16 lines.
+- No findings.
+- `python3 scripts/standards-scan.py --diff origin/staging` exits 0. The scan printed `headingOutlineDepth` at 3 lines, `takesNoChildren` at 3 lines, `outlineLine` at 6 lines, `mdParseRows` at 7 lines, `tailsForWrite` at 10 lines, `isDepth1Heading` at 3 lines, and `headingHashCount` at 12 lines.
+- [Md outline](src/Shared/documents/MdOutline.fs) is 250 lines. [Md read](src/Shared/documents/MdRead.fs) is 366 lines. [Md write](src/Shared/documents/MdWrite.fs) is 419 lines. [Document format](src/Shared/documents/DocumentFormat.fs) is 277 lines.
+- `classifyContent` in Md outline is 39 lines. `placeFileLine` in Md read is 29 lines. `serializeLines` in Md write is 37 lines. `splitLineSentences` in Md outline is 26 lines.
 - [F# source](.agents/rules/fsharp-source.md) sets a function at 40 lines or under, a file at 800 lines or under, and a source line at 100 characters or under.
 - The 110-character line in `classifyCodecForWrite` in Document format is already on `origin/staging`.
+- `outlineOf` is gone. `outlineLine` takes `depth`, `text`, and `kind`. A heading sets `hashCount`. A table header sets `tableHeader`.
 
 ## 2. Spec
 
 - `MdRead.read` of the Hierarchy example places `# level 1`, the line after it, and both `##` headings as File children. The first `##` keeps its deeper lines. A file that starts at `## title` keeps `body` under `title`.
-- `placeFileLine` in Md read pops the stack after a heading whose `hashCount` is 1, so a following line sits beside that `#` heading.
-- `classifyContent` in Md outline sets `active` to 0 after a `#` heading. `##` through `######` sit at hash count − 1.
+- `takesNoChildren` in Md outline names a `#` heading line. `classifyContent` sets `active` to 0 from that predicate. `placeFileLine` in Md read pops the stack from the same predicate.
+- `headingOutlineDepth` in Md outline sets `#` at depth 1. `##` through `######` sit at hash count − 1.
 - `MdRead.read` of `# One. Two.` yields one heading Node with text `One. Two.`, class `md-head`, and no children. ``heading body stays one node`` in [Md document tests](tests/Shared.Tests/MdDocumentTests.fs) checks that read.
-- `DocumentFormat.parseMdText` of `# One. Two.` yields one span Node with text `One. Two.` and no children. The Md `parse` arm of `coldHandlerFor` in Document format calls `parseMdText`.
+- `DocumentFormat.parseMdText` of `# One. Two.` yields one span Node with text `One. Two.` and no children. The Md `parse` arm of `coldHandlerFor` in Document format calls `parseMdText`. `mdParseRows` expands one flatten row through `MdOutline.splitLineSentences`.
 - `MdReconcile.handler.parse` of `# One. Two.` yields one span Node with text `One. Two.` and no children. `sentenceSpanLines` in [Md reconcile](src/Shared/documents/MdReconcile.fs) calls `MdOutline.splitLineSentences`.
-- `DocumentColdParse.planPasteOps` of `# One. Two.` then `body` emits `NewNode` text `One. Two.` and class `md-head`. Paste uses `MdRead.read`.
-- `headingHashCount` in Md write writes `#` for the first substantive depth-1 heading, `##` for every later depth-1 heading, and d+1 hashes at depth d > 1.
-- `serializeLines` in Md write leaves `plainTails` unused for a heading Node. Every child of that heading starts its own file line.
+- `isDepth1Heading` in Md write names a substantive depth-1 heading. `headingHashCount` writes `#` for the first such heading, `##` for every later depth-1 heading, and d+1 hashes at depth d > 1.
+- `tailsForWrite` in Md write leaves heading children on their own file lines and calls `plainTails` for every other kind.
 - Cold write and warm write of `# title` then `body` keep that text. Cold write and warm write of `intro` then `# Later` then `body` emit `# Later`, and write-read-write keeps that text.
-- Cold write and warm write of `intro` then `# A` then `x` then `# B` then `y` emit `# A` then `## B`. Write-read-write keeps that written text. Re-read of `## B` parents `y` under `B`.
-- Cold write and warm write of `## title` then `body` emit `# title` then `body`. Write-read-write keeps that written text.
+- Cold write and warm write of `intro` then `# A` then `x` then `# B` then `y` emit `# A` then `## B`. Write-read-write keeps that written text.
+- The refactor commit changes outline construction, the shared `#` predicate, write hash naming, parse row expansion, and test helpers. Observable read, parse, and write bytes stay the same as the pre-refactor branch.
+- **Accepted by Alan (2026-12-18)** — Read is flexible. A file that starts at `## title` keeps `body` under `title`.
+- **Accepted by Alan (2026-12-18)** — Write then read of a later depth-1 heading saved as `##` parents the following line under that heading.
 - **Accepted by Alan (2026-12-18)** — Write then read then write of `## title` then `### nested` then `body` changes the nested heading hash count. The first heading of a markdown file is `#`. Md that starts with `##` is outside the cases this ticket special-codes. The write rule stays: the first depth-1 heading writes `#`, every later depth-1 heading writes `##`, and a heading at depth d > 1 writes d+1 hashes.
-- Latest source edits stay in Md outline, Md read, Md write, Document format, Workspace .md text format, and the named tests.
 
 ## 3. Arch
 
@@ -51,18 +50,21 @@ The latest source change is `headingHashCount` in [Md write](src/Shared/document
 - ``heading body stays one node`` in that file checks that `MdRead.read` of `# One. Two.` keeps text `One. Two.` and no children.
 - ``heading list number does not end the sentence`` in that file checks that `## 1. Story paths. More.` stays one heading Node.
 - ``parse of a heading sentence line stays one span node`` in that file calls `DocumentFormat.parseMdText` and `MdReconcile.handler.parse` of `# One. Two.`
-- ``write of intro then two top-level headings uses one hash then two`` in that file checks warm write of `intro` then `# A` then `x` then `# B` then `y` emits `# A` then `## B`, and that warm and cold write-read-write keep that text.
+- ``write of intro then two top-level headings uses one hash then two`` in that file checks warm write of `intro` then `# A` then `x` then `# B` then `y` emits `# A` then `## B`, and that `assertWriteReadWriteStable` keeps the written text.
 - ``write cold emits headings and lists`` and ``write cold keeps plain siblings tight and pre-blanks heading`` in that file expect one hash on the first depth-1 heading.
-- ``write read write of a later heading sentence line then body keeps the text`` in that file checks cold and warm bytes of `intro` then `# One. Two.` then `body`.
+- ``write read write of a later heading sentence line then body keeps the text`` in that file calls `assertWriteReadWriteStable` on `intro` then `# One. Two.` then `body`.
+- Md document tests call `MdRead.read`, `MdWrite.write`, `MdWrite.writeWarm`, `DocumentFormat.parseMdText`, and `MdReconcile.handler.parse`. They hold no copy of `parseMdText`, `headingHashCount`, `takesNoChildren`, or `splitLineSentences`.
 - `requireOk`, `readDoc`, `kids`, `childTexts`, `coldText`, `warmText`, `withRead`, `graphWithDocument`, `shape`, `hierarchyExample`, and `assertWriteReadWriteStable` live in Md document tests.
-- `scripts/agent-test.sh --full` started pid 2999. `scripts/check-test.sh 2999` printed `DONE` and `/tmp/ambit-full-suite-20261218-215140.log`.
+- `requireOk` and `applyGraphOnly` live in [Import document tests](tests/Shared.Tests/ImportDocumentTests.fs) and [Parse apply helpers](tests/Shared.Tests/ParseApplyHelpers.fs).
+- `pasteNested`, `hasClass`, and `newTexts` live in [Document cold parse tests](tests/Shared.Tests/DocumentColdParseTests.fs).
+- `scripts/agent-test.sh --full` started pid 2919. `scripts/check-test.sh 2919` printed `DONE` and `/tmp/ambit-full-suite-20261218-220612.log`.
 - `tests/Server.Tests` passed 852, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``.
 - `tests/Shared.Tests` passed 1991, skipped 4, failed 0. The skips are ``recover silently drops a stale Replace and freezes the parent's children empty``, ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, and ``listForPush without git still returns walk``.
 - `scripts/agent-test.sh --full` runs Server.Tests and Shared.Tests.
 
 ## 5. Miss
 
-- **Accepted by Alan (2026-12-18)** — Write then read then write of a file whose first heading is `##` and that heading has a nested heading child. The first heading of a markdown file is `#`. Md that starts with `##` is outside the cases this ticket special-codes. The write rule stays: the first depth-1 heading writes `#`, every later depth-1 heading writes `##`, and a heading at depth d > 1 writes d+1 hashes.
+- No findings.
 
 ## 6. Found elsewhere
 
@@ -77,16 +79,10 @@ The latest source change is `headingHashCount` in [Md write](src/Shared/document
 
 ## 7. Judgement
 
+- The refactor keeps read, parse, and write behavior. `outlineOf` is gone. `outlineLine` builds `OutlineLine`. `takesNoChildren` is shared by `classifyContent` and `placeFileLine`. `isDepth1Heading` names the write heading that `headingHashCount` treats as depth 1. Md document tests reuse `assertWriteReadWriteStable`, `warmText`, and one parse assertion.
+- `takesNoChildren` names the Node status of a `#` heading. `isDepth1Heading` names the Node status of a substantive depth-1 heading on write.
+- Tests call `DocumentFormat.parseMdText`, `MdRead.read`, `MdWrite.write`, and `MdWrite.writeWarm`. They hold no test-side parse or hash-count copy.
 - Read, paste, Document format parse, and Md reconcile parse keep `# One. Two.` as one heading Node with text `One. Two.`
 - `splitLineSentences` holds the heading-line rule once. `placeFileLine`, `parseMdText`, and Md reconcile `sentenceSpanLines` call that function.
-- ``parse of a heading sentence line stays one span node`` calls `DocumentFormat.parseMdText`.
-- Write then read then write stayed byte-stable on the probed files whose first heading is `#`, and on `## title` then `body`.
-- Write then read of a later depth-1 heading saved as `##` parents the following line under that heading. Alan accepted that parentage change on 2026-12-18.
-- A file starting with `## title` then `body` writes `# title`. Alan accepted that write on 2026-12-18.
-- `OutlineLine.hashCount` in Md outline is queried by `placeFileLine` when a `#` heading pops the stack.
-- Next step: refactor. Alan accepted the Miss on a first `##` heading with a nested heading child on 2026-12-18.
-
-## Fix brief
-
-- Alan accepted the Miss on 2026-12-18. The first heading of a markdown file is `#`. Md that starts with `##` stays outside special-case write code.
-- The write rule stays: the first depth-1 heading writes `#`, every later depth-1 heading writes `##`, and a heading at depth d > 1 writes d+1 hashes.
+- Alan accepted on 2026-12-18 that read is flexible, that a later depth-1 heading saved as `##` takes following lines as children, and that md starting with `##` is not special-coded because the first heading of a markdown file is `#`.
+- Next step: doc. Miss is empty.
