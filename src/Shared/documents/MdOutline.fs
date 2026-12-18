@@ -24,6 +24,7 @@ module MdOutline =
         text: string
         kind: MdLineKind
         tableHeader: bool
+        takesChildren: bool
     }
 
     let private listIndentSteps (line: string) : int =
@@ -105,25 +106,15 @@ module MdOutline =
 
         find start
 
-    /// A leading `N. ` on a heading is a list number, not a sentence end.
-    let private sentenceScanStart (kind: MdLineKind) (text: string) =
-        match kind with
-        | MdLineKind.Head ->
-            match numberedBody text with
-            | Some body -> text.Length - body.Length
-            | None -> 0
-        | _ -> 0
-
     /// First piece stays on the file-line node. Later pieces are sentence tails.
     let splitLineSentences (kind: MdLineKind) (text: string) : (string * int) list =
         let splits =
             match kind with
-            | MdLineKind.Head
             | MdLineKind.ListItem
             | MdLineKind.StarItem
             | MdLineKind.NumberItem
             | MdLineKind.Plain -> true
-            | MdLineKind.Table | MdLineKind.Blank -> false
+            | MdLineKind.Head | MdLineKind.Table | MdLineKind.Blank -> false
 
         if not splits || text = "" then
             [ text, 0 ]
@@ -140,19 +131,21 @@ module MdOutline =
                     let sentence = text.Substring(prev, c - 1 - prev)
                     parts c rest ((sentence, prev) :: acc)
 
-            parts 0 (cuts (sentenceScanStart kind text) []) []
+            parts 0 (cuts 0 []) []
 
     let private outlineOf
         (depth: int)
         (text: string)
         (kind: MdLineKind)
         (tableHeader: bool)
+        (takesChildren: bool)
         =
         {
             depth = depth
             text = text
             kind = kind
             tableHeader = tableHeader
+            takesChildren = takesChildren
         }
 
     let private classifyContent
@@ -162,27 +155,29 @@ module MdOutline =
         (content: string)
         =
         match parseAtxHeading content with
+        | Some(1, body) ->
+            outlineOf 1 body MdLineKind.Head false false, 0, None
         | Some(hashDepth, body) ->
-            let depth = normalizeHeadingDepth active hashDepth
-            outlineOf depth body MdLineKind.Head false, depth, None
+            let depth = normalizeHeadingDepth active (hashDepth - 1)
+            outlineOf depth body MdLineKind.Head false true, depth, None
         | None ->
             match parseMarker content with
             | Some(kind, steps, body) ->
-                outlineOf (active + 1 + steps) body kind false, active, None
+                outlineOf (active + 1 + steps) body kind false true, active, None
             | None ->
                 let trimmed = content.TrimEnd()
 
                 if trimmed.StartsWith "|" then
                     match openTable with
                     | Some headerDepth when not afterBlank ->
-                        outlineOf (headerDepth + 1) trimmed MdLineKind.Table false,
+                        outlineOf (headerDepth + 1) trimmed MdLineKind.Table false true,
                         active,
                         openTable
                     | _ ->
                         let depth = active + 2
-                        outlineOf depth trimmed MdLineKind.Table true, active, Some depth
+                        outlineOf depth trimmed MdLineKind.Table true true, active, Some depth
                 else
-                    outlineOf (active + 1) content MdLineKind.Plain false, active, None
+                    outlineOf (active + 1) content MdLineKind.Plain false true, active, None
 
     let internal parseOutlineLines (text: string) : OutlineLine list =
         let contents =
@@ -206,6 +201,130 @@ module MdOutline =
     let flattenText (text: string) : (int * string * MdLineKind) list =
         parseOutlineLines text
         |> List.map (fun line -> line.depth, line.text, line.kind)
+
+    let private lineEndInArtifact
+        (spanned: (TextSpan * string) array)
+        (normalized: string)
+        (lineIndex: int)
+        =
+        if lineIndex + 1 < spanned.Length then
+            (fst spanned.[lineIndex + 1]).start
+        else
+            normalized.Length
+
+    let private absorbedSpan
+        (spanned: (TextSpan * string) array)
+        (normalized: string)
+        (substantiveFileIndices: int array)
+        (flatIndex: int)
+        : TextSpan =
+        let fileIndex = substantiveFileIndices.[flatIndex]
+        let isBlank i = String.IsNullOrWhiteSpace(snd spanned.[i])
+
+        let start =
+            if flatIndex = 0 then
+                (fst spanned.[0]).start
+            else
+                (fst spanned.[fileIndex]).start
+
+        let rec forward j end_ =
+            if j < spanned.Length && isBlank j then
+                forward (j + 1) (lineEndInArtifact spanned normalized j)
+            else
+                end_
+
+        let end_ =
+            forward
+                (fileIndex + 1)
+                (lineEndInArtifact spanned normalized fileIndex)
+
+        { TextSpan.start = start; end_ = end_ }
+
+    let private makeOutlineSpan
+        (line: OutlineLine)
+        (span: TextSpan)
+        (text: string)
+        (nodeId: NodeId option)
+        =
+        if line.takesChildren then
+            OutlineDocument.flatLine line.depth span text None nodeId
+        else
+            OutlineDocument.flatLeafLine line.depth span text None nodeId
+
+    let private sentenceSpanLines
+        (expand: bool)
+        (fileIndex: int)
+        (spanned: (TextSpan * string) array)
+        (line: OutlineLine)
+        (span: TextSpan)
+        (nodeId: NodeId option)
+        =
+        let parts = splitLineSentences line.kind line.text
+
+        match parts with
+        | (first, _) :: (_ :: _ as tails) when expand ->
+            let parent = makeOutlineSpan line span first nodeId
+            let contentStart = (fst spanned.[fileIndex]).start
+
+            let kids =
+                tails
+                |> List.map (fun (text, offset) ->
+                    let childSpan: TextSpan = {
+                        TextSpan.start = contentStart + offset
+                        end_ = contentStart + offset + text.Length
+                    }
+
+                    OutlineDocument.flatLine (line.depth + 1) childSpan text None None)
+
+            parent :: kids
+        | _ ->
+            [ makeOutlineSpan line span line.text nodeId ]
+
+    let private fileSpanLines
+        (expand: bool)
+        (normalized: string)
+        (spanned: (TextSpan * string) array)
+        (outline: OutlineLine list)
+        (nodeIds: NodeId option list)
+        =
+        let substantive =
+            spanned
+            |> Array.indexed
+            |> Array.choose (fun (i, (_, content)) ->
+                if String.IsNullOrWhiteSpace content then None else Some i)
+
+        let ids = nodeIds |> List.toArray
+
+        outline
+        |> List.mapi (fun i line ->
+            let fileIndex = substantive.[i]
+            let span = absorbedSpan spanned normalized substantive i
+
+            let nodeId =
+                match Array.tryItem i ids with
+                | Some id -> id
+                | None -> None
+
+            sentenceSpanLines expand fileIndex spanned line span nodeId)
+        |> List.collect id
+
+    /// Build a SpanNode tree matching MdRead nesting (Fable-safe).
+    let spanTree
+        (expandSentences: bool)
+        (text: string)
+        (nodeIds: NodeId option list)
+        : SpanNode =
+        let normalized = text.Replace("\r\n", "\n").Replace("\r", "\n")
+        let spanned = OutlineDocument.lineSpans normalized |> List.toArray
+        let outline = parseOutlineLines normalized
+        let lines = fileSpanLines expandSentences normalized spanned outline nodeIds
+
+        let rootSpan: TextSpan = {
+            TextSpan.start = 0
+            end_ = normalized.Length
+        }
+
+        OutlineDocument.nestByDepth rootSpan lines
 
     type internal PrevEntity = {
         line: OutlineReconcile.OutlineLine

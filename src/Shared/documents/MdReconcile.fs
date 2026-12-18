@@ -10,135 +10,11 @@ module MdReconcile =
     let private toNodesRead (r: MdReadResult) =
         OutlineDocument.nodesRead r.documentRootId r.nodes r.childMap
 
-    let private lineEndInArtifact
-        (spanned: (TextSpan * string) array)
-        (normalized: string)
-        (lineIndex: int)
-        =
-        if lineIndex + 1 < spanned.Length then
-            (fst spanned.[lineIndex + 1]).start
-        else
-            normalized.Length
-
-    let private absorbedSpan
-        (spanned: (TextSpan * string) array)
-        (normalized: string)
-        (substantiveFileIndices: int array)
-        (flatIndex: int)
-        : TextSpan =
-        let fileIndex = substantiveFileIndices.[flatIndex]
-        let isBlank i = String.IsNullOrWhiteSpace(snd spanned.[i])
-
-        let start =
-            if flatIndex = 0 then
-                (fst spanned.[0]).start
-            else
-                (fst spanned.[fileIndex]).start
-
-        let rec forward j end_ =
-            if j < spanned.Length && isBlank j then
-                forward (j + 1) (lineEndInArtifact spanned normalized j)
-            else
-                end_
-
-        let end_ =
-            forward
-                (fileIndex + 1)
-                (lineEndInArtifact spanned normalized fileIndex)
-
-        { TextSpan.start = start; end_ = end_ }
-
-    let private sentenceSpanLines
-        (expand: bool)
-        (fileIndex: int)
-        (spanned: (TextSpan * string) array)
-        (depth: int)
-        (span: TextSpan)
-        (body: string)
-        (kind: MdLineKind)
-        (nodeId: NodeId option)
-        =
-        let parts = MdOutline.splitLineSentences kind body
-
-        match parts with
-        | (first, _) :: (_ :: _ as tails) when expand ->
-            let parent =
-                OutlineDocument.flatLine depth span first None nodeId
-
-            let contentStart = (fst spanned.[fileIndex]).start
-
-            let kids =
-                tails
-                |> List.map (fun (text, offset) ->
-                    let childSpan: TextSpan = {
-                        TextSpan.start = contentStart + offset
-                        end_ = contentStart + offset + text.Length
-                    }
-
-                    OutlineDocument.flatLine (depth + 1) childSpan text None None)
-
-            parent :: kids
-        | _ ->
-            [ OutlineDocument.flatLine depth span body None nodeId ]
-
-    let private fileSpanLines
-        (expand: bool)
-        (normalized: string)
-        (spanned: (TextSpan * string) array)
-        (flats: (int * string * MdLineKind) list)
-        (nodeIds: NodeId option list)
-        =
-        let substantive =
-            spanned
-            |> Array.indexed
-            |> Array.choose (fun (i, (_, content)) ->
-                if String.IsNullOrWhiteSpace content then None else Some i)
-
-        let ids = nodeIds |> List.toArray
-
-        flats
-        |> List.mapi (fun i (depth, body, kind) ->
-            let fileIndex = substantive.[i]
-            let span = absorbedSpan spanned normalized substantive i
-
-            let nodeId =
-                match Array.tryItem i ids with
-                | Some id -> id
-                | None -> None
-
-            sentenceSpanLines
-                expand
-                fileIndex
-                spanned
-                depth
-                span
-                body
-                kind
-                nodeId)
-        |> List.collect id
-
-    let private spanTree
-        (expandSentences: bool)
-        (text: string)
-        (nodeIds: NodeId option list)
-        : SpanNode =
-        let normalized = text.Replace("\r\n", "\n").Replace("\r", "\n")
-        let spanned = OutlineDocument.lineSpans normalized |> List.toArray
-        let flats = MdOutline.flattenText normalized
-        let lines = fileSpanLines expandSentences normalized spanned flats nodeIds
-
-        let rootSpan: TextSpan = {
-            TextSpan.start = 0
-            end_ = normalized.Length
-        }
-
-        OutlineDocument.nestByDepth rootSpan lines
-
     let private toSpanTree text nodeIds =
-        spanTree true text nodeIds
+        MdOutline.spanTree true text nodeIds
 
     let private toAlignTree text nodeIds =
-        spanTree false text nodeIds
+        MdOutline.spanTree false text nodeIds
 
     let private finishNodes documentRootId contextGraph (nodes, childMap) =
         toNodesRead (
@@ -166,15 +42,16 @@ module MdReconcile =
     let private rebuildUnchanged previousText contextGraph documentRootId =
         MdWrite.previousOutlineIds previousText contextGraph documentRootId
         |> Result.bind (fun prevIds ->
-            let flats = MdOutline.flattenText previousText
+            let outline = MdOutline.parseOutlineLines previousText
 
-            if List.length flats <> List.length prevIds then
-                Error "previous outline id count does not match flatten"
+            if List.length outline <> List.length prevIds then
+                Error "previous outline id count does not match outline"
             else
                 let aligned =
                     List.map2
-                        (fun (depth, text, _) idOpt -> depth, text, idOpt)
-                        flats
+                        (fun (line: MdOutline.OutlineLine) idOpt ->
+                            line.depth, line.text, idOpt)
+                        outline
                         prevIds
 
                 fromAligned previousText contextGraph documentRootId aligned)
@@ -189,10 +66,10 @@ module MdReconcile =
         // Compare outlines (blanks omitted), not raw bytes. writeFresh may insert
         // blank separators so export≠disk even when the outline matches. Outline
         // inequality always takes LCS so a disk reorder cannot no-op.
-        let prevFlat = MdOutline.flattenText previousText
-        let editFlat = MdOutline.flattenText editedText
+        let prevOutline = MdOutline.parseOutlineLines previousText
+        let editOutline = MdOutline.parseOutlineLines editedText
 
-        if prevFlat = editFlat then
+        if prevOutline = editOutline then
             rebuildUnchanged previousText contextGraph documentRootId
         else
             MdWrite.previousOutlineIds previousText contextGraph documentRootId

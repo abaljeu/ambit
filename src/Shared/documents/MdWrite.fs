@@ -11,10 +11,13 @@ module MdWrite =
     type private SerializedLine = {
         nodeId: NodeId option
         depth: int
+        listIndent: int
         kind: MdLineKind
         content: string
         parentKind: MdLineKind
         numberIndex: int
+        hasSubstantiveDescendant: bool
+        hashCount: int
     }
 
     let private lineContent (graph: Graph) (child: ChildNode) =
@@ -94,19 +97,35 @@ module MdWrite =
         else
             active + 1, active, 0
 
+    let rec private hasSubstantiveDescendant (graph: Graph) (children: ChildNode list) =
+        children
+        |> List.exists (fun child ->
+            match lineContent graph child with
+            | None -> false
+            | Some text ->
+                not (String.IsNullOrWhiteSpace text)
+                || hasSubstantiveDescendant graph (GraphChildren.get graph child.id))
+
     let private serializeLines (graph: Graph) (documentRootId: NodeId) =
         let rec visit parentId active listDepth acc child =
             match lineContent graph child with
             | None -> acc
             | Some text ->
                 let kind = kindOfNode graph child.id
+                let children = GraphChildren.get graph child.id
                 let tails, rest =
-                    plainTails graph text (GraphChildren.get graph child.id)
+                    if kind = MdLineKind.Head then [], children
+                    else plainTails graph text children
                 let depth, active', listDepth' = lineDepth kind active listDepth
+                let hasSub =
+                    kind = MdLineKind.Head
+                    && depth = 1
+                    && hasSubstantiveDescendant graph rest
 
                 let line = {
                     nodeId = Some child.id
                     depth = depth
+                    listIndent = listDepth'
                     kind = kind
                     content = joinTailText graph text tails
                     parentKind = kindOfNode graph parentId
@@ -115,6 +134,8 @@ module MdWrite =
                             numberAmong graph parentId child.id
                         else
                             0
+                    hasSubstantiveDescendant = hasSub
+                    hashCount = 0
                 }
 
                 let nextList = if isListRun kind then listDepth' + 1 else 0
@@ -133,11 +154,46 @@ module MdWrite =
     let private isSubstantive (line: SerializedLine) =
         not (String.IsNullOrWhiteSpace line.content)
 
+    let private headingHashes
+        (isFirstDepth1Head: bool)
+        (nextLine: SerializedLine option)
+        (line: SerializedLine)
+        =
+        if line.depth > 1 then
+            min 6 (line.depth + 1)
+        elif line.hasSubstantiveDescendant then
+            2
+        elif isFirstDepth1Head then
+            1
+        else
+            match nextLine with
+            | Some next when next.kind <> MdLineKind.Head -> 1
+            | _ -> 2
+
+    let private assignHeadingHashes (lines: SerializedLine list) =
+        let rec loop seenDepth1 acc remaining =
+            match remaining with
+            | [] -> List.rev acc
+            | line :: rest ->
+                let nextLine = List.tryHead rest
+
+                if line.kind = MdLineKind.Head then
+                    let isFirst = not seenDepth1 && line.depth = 1
+                    let count = headingHashes isFirst nextLine line
+                    let seen' = seenDepth1 || line.depth = 1
+                    loop seen' ({ line with hashCount = count } :: acc) rest
+                else
+                    loop seenDepth1 (line :: acc) rest
+
+        loop false [] lines
+
+    let private substantiveLines (graph: Graph) (documentRootId: NodeId) =
+        serializeLines graph documentRootId
+        |> List.filter isSubstantive
+        |> assignHeadingHashes
+
     let private mapPreviousLines (previousText: string) (graph: Graph) (documentRootId: NodeId) =
-        let serialized =
-            serializeLines graph documentRootId
-            |> List.filter isSubstantive
-            |> List.toArray
+        let serialized = substantiveLines graph documentRootId |> List.toArray
 
         MdOutline.parseOutlineLines previousText
         |> List.mapi (fun i line ->
@@ -157,25 +213,16 @@ module MdWrite =
         |> List.map snd
         |> Ok
 
-    let private activeHeadingBefore (lines: SerializedLine list) (index: int) =
-        lines
-        |> List.take index
-        |> List.tryFindBack (fun line -> line.kind = MdLineKind.Head)
-        |> Option.map (fun line -> line.depth)
-        |> Option.defaultValue 0
+    let private indentPrefix (line: SerializedLine) =
+        String.replicate (line.listIndent * 2) " "
 
-    let private indentPrefix (line: SerializedLine) (lines: SerializedLine list) (index: int) =
-        let active = activeHeadingBefore lines index
-        let steps = max 0 (line.depth - active - 1)
-        String.replicate (steps * 2) " "
-
-    let private formatLine (line: SerializedLine) (lines: SerializedLine list) (index: int) =
+    let private formatLine (line: SerializedLine) =
         match line.kind with
-        | MdLineKind.Head -> String.replicate line.depth "#" + " " + line.content
-        | MdLineKind.ListItem -> indentPrefix line lines index + "- " + line.content
-        | MdLineKind.StarItem -> indentPrefix line lines index + "* " + line.content
+        | MdLineKind.Head -> String.replicate line.hashCount "#" + " " + line.content
+        | MdLineKind.ListItem -> indentPrefix line + "- " + line.content
+        | MdLineKind.StarItem -> indentPrefix line + "* " + line.content
         | MdLineKind.NumberItem ->
-            indentPrefix line lines index
+            indentPrefix line
             + string line.numberIndex
             + ". "
             + line.content
@@ -205,8 +252,7 @@ module MdWrite =
         | MdLineKind.NumberItem -> false
 
     let private writeFresh (graph: Graph) (documentRootId: NodeId) =
-        let allLines = serializeLines graph documentRootId
-        let lines = allLines |> List.filter isSubstantive
+        let lines = substantiveLines graph documentRootId
         let sb = StringBuilder()
 
         lines
@@ -215,10 +261,7 @@ module MdWrite =
                 if needsPreBlank prevKind line.kind line.parentKind then
                     sb.Append(nl) |> ignore
 
-                let idx =
-                    List.findIndex (fun l -> l.nodeId = line.nodeId) allLines
-
-                sb.Append(formatLine line allLines idx).Append(nl) |> ignore
+                sb.Append(formatLine line).Append(nl) |> ignore
                 Some line.kind)
             None
         |> ignore
@@ -226,27 +269,15 @@ module MdWrite =
         Ok(sb.ToString())
 
     type private WarmLines = {
-        allLines: SerializedLine list
         expected: SerializedLine list
-        byId: Map<NodeId, SerializedLine * int>
+        byId: Map<NodeId, SerializedLine>
         prevEntities: MdOutline.PrevEntity list
     }
 
-    let private indexOfNode
-        (allLines: SerializedLine list)
-        (nodeId: NodeId option)
-        =
-        List.findIndex (fun (l: SerializedLine) -> l.nodeId = nodeId) allLines
-
-    let private warmById
-        (allLines: SerializedLine list)
-        (expected: SerializedLine list)
-        =
+    let private warmById (expected: SerializedLine list) =
         expected
         |> List.choose (fun line ->
-            line.nodeId
-            |> Option.map (fun id ->
-                id, (line, indexOfNode allLines line.nodeId)))
+            line.nodeId |> Option.map (fun id -> id, line))
         |> Map.ofList
 
     let private editedLines (expected: SerializedLine list) =
@@ -279,13 +310,11 @@ module MdWrite =
         match edit.nodeId with
         | Some id ->
             match Map.tryFind id warm.byId with
-            | Some(line, idx) -> formatLine line warm.allLines idx
+            | Some line -> formatLine line
             | None -> edit.text
         | None ->
             match sameTextLine warm.expected edit with
-            | Some line ->
-                let idx = indexOfNode warm.allLines line.nodeId
-                formatLine line warm.allLines idx
+            | Some line -> formatLine line
             | None -> edit.text
 
     let private kindOfEdit
@@ -295,7 +324,7 @@ module MdWrite =
         match edit.nodeId with
         | Some id ->
             match Map.tryFind id warm.byId with
-            | Some(line, _) -> line.kind, line.parentKind
+            | Some line -> line.kind, line.parentKind
             | None -> MdLineKind.Plain, MdLineKind.Plain
         | None ->
             sameTextLine warm.expected edit
@@ -342,8 +371,7 @@ module MdWrite =
         (documentRootId: NodeId)
         (previousText: string)
         =
-        let allLines = serializeLines graph documentRootId
-        let expected = allLines |> List.filter isSubstantive
+        let expected = substantiveLines graph documentRootId
         let edited = editedLines expected
 
         let prevEntities =
@@ -351,9 +379,8 @@ module MdWrite =
             |> keyedPrevEntities edited
 
         let warm = {
-            allLines = allLines
             expected = expected
-            byId = warmById allLines expected
+            byId = warmById expected
             prevEntities = prevEntities
         }
 

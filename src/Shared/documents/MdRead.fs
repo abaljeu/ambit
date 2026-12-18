@@ -142,6 +142,7 @@ module MdRead =
         (kind: MdLineKind)
         (text: string)
         (nodeId: NodeId)
+        (keepOpen: bool)
         =
         let stack' = DocumentOutlineOps.popStack depth state.stack
         let parentId = snd stack'.Head
@@ -155,10 +156,13 @@ module MdRead =
                 (ChildNode.owner nodeId)
                 state.childMap
 
+        let nextStack =
+            if keepOpen then (depth, nodeId) :: stack' else stack'
+
         {
             nodes = nodes
             childMap = childMap
-            stack = (depth, nodeId) :: stack'
+            stack = nextStack
             used = Set.add nodeId state.used
         }
 
@@ -180,7 +184,7 @@ module MdRead =
                     | None -> NodeId.New()
 
                 let state' =
-                    pushNode contextGraph state (depth + 1) MdLineKind.Plain text id
+                    pushNode contextGraph state (depth + 1) MdLineKind.Plain text id true
 
                 loop state' rest
 
@@ -200,9 +204,19 @@ module MdRead =
             | [] -> line.text, []
 
         let placed =
-            pushNode contextGraph state line.depth line.kind first nodeId
+            pushNode
+                contextGraph
+                state
+                line.depth
+                line.kind
+                first
+                nodeId
+                line.takesChildren
 
-        addSentenceTails contextGraph placed line.depth tails
+        if List.isEmpty tails then
+            placed
+        else
+            addSentenceTails contextGraph placed line.depth tails
 
     let private placeTableHeader
         (contextGraph: Graph)
@@ -232,6 +246,7 @@ module MdRead =
                     MdLineKind.Plain
                     ""
                     carrierId
+                    true
 
             placeFileLine contextGraph withCarrier line nodeId
 

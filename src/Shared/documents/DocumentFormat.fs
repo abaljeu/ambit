@@ -37,96 +37,67 @@ module DocumentFormat =
     let private warmUnavailable _ _ _ _ =
         Error "warm reconcile requires DocumentWarm with Diff"
 
+    let private ambColdHandler () = {
+        DocumentHandler.parse =
+            fun text _graph _documentRootId ->
+                Ok(OutlineDocument.nestOutlineRows (AmbDocument.flattenText text) [])
+        DocumentHandler.readCold =
+            fun text graph documentRootId ->
+                AmbDocument.read text documentRootId graph
+                |> Result.map (fun r -> toNodesRead r.documentRootId r.nodes r.childMap)
+        DocumentHandler.readWarm = warmUnavailable
+        DocumentHandler.write =
+            fun graph documentRootId _previousText ->
+                AmbDocument.write graph documentRootId
+    }
+
+    let private plainColdHandler () = {
+        DocumentHandler.parse =
+            fun text _graph _documentRootId ->
+                let _, flat = PlainTextDocument.flattenText text
+                let rows = flat |> List.map (fun (depth, body) -> depth, body, None)
+                Ok(OutlineDocument.nestOutlineRows rows [])
+        DocumentHandler.readCold =
+            fun text graph documentRootId ->
+                PlainTextDocument.read text documentRootId graph
+                |> Result.map (fun r -> toNodesRead r.documentRootId r.nodes r.childMap)
+        DocumentHandler.readWarm = warmUnavailable
+        DocumentHandler.write = PlainTextDocument.writeArtifact
+    }
+
+    let private mdColdHandler () = {
+        DocumentHandler.parse =
+            fun text _graph _documentRootId ->
+                Ok(MdOutline.spanTree true text [])
+        DocumentHandler.readCold =
+            fun text graph documentRootId ->
+                MdRead.read text documentRootId graph
+                |> Result.map (fun r -> toNodesRead r.documentRootId r.nodes r.childMap)
+        DocumentHandler.readWarm = warmUnavailable
+        DocumentHandler.write = MdRead.writeArtifact
+    }
+
+    let private cStyleColdHandler () = {
+        DocumentHandler.parse =
+            fun text _graph _documentRootId ->
+                let _, flat = CStyleDocument.flattenText text
+                let rows = flat |> List.map (fun (depth, body, _) -> depth, body, None)
+                Ok(OutlineDocument.nestOutlineRows rows [])
+        DocumentHandler.readCold =
+            fun text graph documentRootId ->
+                CStyleDocument.read text documentRootId graph
+                |> Result.map (fun r -> toNodesRead r.documentRootId r.nodes r.childMap)
+        DocumentHandler.readWarm = warmUnavailable
+        DocumentHandler.write = CStyleDocument.writeArtifact
+    }
+
     /// Fable-safe cold handlers (no Diff). Warm handlers need injected Diff.
     let private coldHandlerFor =
         function
-        | DocumentCodec.Amb ->
-            {
-                DocumentHandler.parse =
-                    fun text _graph _documentRootId ->
-                        Ok(
-                            OutlineDocument.nestOutlineRows
-                                (AmbDocument.flattenText text)
-                                [])
-                DocumentHandler.readCold =
-                    fun text graph documentRootId ->
-                        AmbDocument.read text documentRootId graph
-                        |> Result.map (fun r ->
-                            toNodesRead r.documentRootId r.nodes r.childMap)
-                DocumentHandler.readWarm = warmUnavailable
-                DocumentHandler.write =
-                    fun graph documentRootId _previousText ->
-                        AmbDocument.write graph documentRootId
-            }
-        | DocumentCodec.Plain ->
-            {
-                DocumentHandler.parse =
-                    fun text _graph _documentRootId ->
-                        let _, flat = PlainTextDocument.flattenText text
-
-                        Ok(
-                            OutlineDocument.nestOutlineRows
-                                (flat
-                                 |> List.map (fun (depth, body) ->
-                                     depth, body, None))
-                                [])
-                DocumentHandler.readCold =
-                    fun text graph documentRootId ->
-                        PlainTextDocument.read text documentRootId graph
-                        |> Result.map (fun r ->
-                            toNodesRead r.documentRootId r.nodes r.childMap)
-                DocumentHandler.readWarm = warmUnavailable
-                DocumentHandler.write = PlainTextDocument.writeArtifact
-            }
-        | DocumentCodec.Md ->
-            {
-                DocumentHandler.parse =
-                    fun text _graph _documentRootId ->
-                        let normalized =
-                            text.Replace("\r\n", "\n").Replace("\r", "\n")
-
-                        let flats = MdOutline.flattenText normalized
-
-                        let rows =
-                            flats
-                            |> List.collect (fun (depth, body, kind) ->
-                                match MdOutline.splitLineSentences kind body with
-                                | (first, _) :: rest ->
-                                    (depth, first, None)
-                                    :: List.map
-                                        (fun (text, _) -> depth + 1, text, None)
-                                        rest
-                                | [] -> [ depth, body, None ])
-
-                        Ok(OutlineDocument.nestOutlineRows rows [])
-                DocumentHandler.readCold =
-                    fun text graph documentRootId ->
-                        MdRead.read text documentRootId graph
-                        |> Result.map (fun r ->
-                            toNodesRead r.documentRootId r.nodes r.childMap)
-                DocumentHandler.readWarm = warmUnavailable
-                DocumentHandler.write = MdRead.writeArtifact
-            }
-        | DocumentCodec.CStyle ->
-            {
-                DocumentHandler.parse =
-                    fun text _graph _documentRootId ->
-                        let _, flat = CStyleDocument.flattenText text
-
-                        Ok(
-                            OutlineDocument.nestOutlineRows
-                                (flat
-                                 |> List.map (fun (depth, body, _) ->
-                                     depth, body, None))
-                                [])
-                DocumentHandler.readCold =
-                    fun text graph documentRootId ->
-                        CStyleDocument.read text documentRootId graph
-                        |> Result.map (fun r ->
-                            toNodesRead r.documentRootId r.nodes r.childMap)
-                DocumentHandler.readWarm = warmUnavailable
-                DocumentHandler.write = CStyleDocument.writeArtifact
-            }
+        | DocumentCodec.Amb -> ambColdHandler ()
+        | DocumentCodec.Plain -> plainColdHandler ()
+        | DocumentCodec.Md -> mdColdHandler ()
+        | DocumentCodec.CStyle -> cStyleColdHandler ()
 
     let mergeReadResult
         (allowContentUpdate: bool)
