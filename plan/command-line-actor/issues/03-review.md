@@ -25,7 +25,7 @@ The range is the net diff against `staging`, build and refactor: `src/Shared/Exp
 
 ## 4. Tests
 
-1. **Suite.** `scripts/check-test.sh 40580` printed `DONE` and `/tmp/ambit-full-suite-20261218-015425.log`. The log ends `==> full suite finished`. `tests/Server.Tests` passed 851, failed 0, skipped 1. `tests/Shared.Tests` passed 1978, failed 0, skipped 4.
+1. **Suite.** `scripts/check-test.sh 62337` printed `DONE` and `/tmp/ambit-full-suite-20261218-021413.log`. The log ends `==> full suite finished`. `tests/Server.Tests` passed 851, failed 0, skipped 1. `tests/Shared.Tests` passed 1978, failed 0, skipped 4.
 2. **Named tests.** `tests/Server.Tests/CommandActorTests.fs`:
    - ``CommandActor replaces prior children with one plain owned child per stdout line`` checks Owner, `Normal`, no classes, and text per line, and that the seeded child is gone.
    - ``CommandActor clears prior children when stdout has no lines`` checks two seeded children become none.
