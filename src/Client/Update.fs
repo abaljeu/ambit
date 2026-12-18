@@ -121,8 +121,7 @@ let private finishAppliedSubmit
     let updated' = withLaunchResults response.events updated'
     let nextSync, pollEffects =
         if
-            applied.needsCatchUp
-            && applied.syncInfo.pending.IsEmpty
+            applied.syncInfo.pending.IsEmpty
             && applied.syncInfo.catchUp.IsSome
         then
             SyncPlanner.tryStartPoll model.eventId applied.syncInfo
@@ -497,27 +496,47 @@ type private SettledPoll =
       readyModel: VM
       idleSync: SyncInfo }
 
+let private installCatchUpBaselineWant
+    (response: SyncResponse)
+    (nextBaseline: CatchUpBaseline option)
+    : Result<CatchUpBaseline option, string> =
+    match nextBaseline with
+    | None -> Ok None
+    | Some baseline ->
+        match
+            ResidentProjection.installWantAnswer
+                response.childMap
+                response.nodes
+                baseline.graph
+        with
+        | Error msg -> Error msg
+        | Ok graph -> Ok (Some { baseline with graph = graph })
+
 let private applyCatchUpAnswer
     (poll: SettledPoll)
     (newState: ClientSyncState)
+    (nextBaseline: CatchUpBaseline option)
     : VM * Effect list =
     match SyncAnswer.apply poll.syncResponse newState with
     | Error msg -> applyFailure msg poll.readyModel poll.idleSync
     | Ok answeredState ->
-        consoleLog (
-            "[Gambol sync] PollDone catchUp applied="
-            + string poll.syncResponse.events.Length
-            + " newRev="
-            + string answeredState.eventId.Value)
-        let synced =
-            withAppliedResult
-                poll.syncResponse.events
-                answeredState
-                (poll.idleSync |> SyncInfo.clearCatchUp)
-                poll.readyModel
-            |> withSiteMapAfterServerSync
-            |> adjustModeAfterServerApply poll.readyModel.graph
-        downloadPolledOps poll.syncResponse.events poll.syncResponse synced
+        match installCatchUpBaselineWant poll.syncResponse nextBaseline with
+        | Error msg -> applyFailure msg poll.readyModel poll.idleSync
+        | Ok answeredBaseline ->
+            consoleLog (
+                "[Gambol sync] PollDone catchUp applied="
+                + string poll.syncResponse.events.Length
+                + " newRev="
+                + string answeredState.eventId.Value)
+            let synced =
+                withAppliedResult
+                    poll.syncResponse.events
+                    answeredState
+                    (poll.idleSync |> SyncInfo.withCatchUp answeredBaseline)
+                    poll.readyModel
+                |> withSiteMapAfterServerSync
+                |> adjustModeAfterServerApply poll.readyModel.graph
+            downloadPolledOps poll.syncResponse.events poll.syncResponse synced
 
 let private applyCatchUpEvents
     (baseline: CatchUpBaseline)
@@ -527,14 +546,15 @@ let private applyCatchUpEvents
     let serverRev =
         poll.responseEventId |> Option.defaultValue baseline.eventId
     match
-        SyncLogic.consumeCatchUpPoll
+        SyncLogic.consumeCatchUpPollRetainingBaseline
             baseline
             events
             serverRev
             (clientSyncState poll.readyModel)
     with
     | Error msg -> applyFailure msg poll.readyModel poll.idleSync
-    | Ok newState -> applyCatchUpAnswer poll newState
+    | Ok (newState, nextBaseline) ->
+        applyCatchUpAnswer poll newState nextBaseline
 
 let private applyEmptyCatchUp (poll: SettledPoll) : VM * Effect list =
     match

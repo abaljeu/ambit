@@ -559,3 +559,131 @@ let ``Arrow down on the last visible row moves the caret to the end`` () =
     let moved =
         UpdateEdit.moveEditDownAtClientX 0.0 model
     assertStaysEditingAt EditCaret.EndOfText model moved
+
+let private trashTwinWorkspace () =
+    let wsId = NodeId.New()
+    let firstId = NodeId.New()
+    let secondId = NodeId.New()
+    let previousId = NodeId.New()
+    let mkNode id kind name owner text =
+        Node.Create(
+            id,
+            text = text,
+            name = Filename.create name,
+            owner = owner,
+            kind = Special kind,
+            documentState = (if kind = Workspace then Current else Unparsed))
+    let place parentId childId graph =
+        let len = (Graph.children graph parentId).Length
+        Graph.replace parentId len [] [ ChildNode.owner childId ] graph
+        |> requireOk "place"
+    let serverGraph =
+        Graph.create ()
+        |> Graph.addDetachedNode (mkNode wsId Workspace "home" Graph.workspacesId "home")
+        |> Graph.addDetachedNode (mkNode firstId File "notes.txt" wsId "")
+        |> Graph.addDetachedNode (mkNode secondId File "other.txt" wsId "")
+        |> Graph.addDetachedNode (mkNode previousId File "notes.txt" Graph.trashId "")
+        |> place Graph.workspacesId wsId
+        |> place wsId firstId
+        |> place wsId secondId
+        |> place Graph.trashId previousId
+    serverGraph, wsId, firstId, secondId
+
+let private localDeleteAt (parentId: NodeId) (index: int) (model: VM) =
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan
+            model.graph parentId index (index + 1)
+    let ops = ViewModelDeleteOps.planDeleteChildSpan model.graph classified
+    let event = ClientHistory.mintChange "Delete" ops
+    let nextState, pending =
+        SyncLogic.applyLocalEvent event (UpdateHelpers.clientSyncState model)
+        |> requireOk "applyLocalEvent"
+    let nextSync, effects =
+        SyncPlanner.enqueuePending pending model.eventId model.syncInfo
+    let nextModel =
+        { model with
+            graph = nextState.graph
+            history = nextState.history
+            syncInfo = nextSync }
+        |> UpdateHelpers.withSiteMap
+    nextModel, pending, effects
+
+let private serverAmendDelete
+    (eventId: EventId)
+    (posted: Ev)
+    (serverState: GraphAtEvent)
+    =
+    let ops = Ev.ops posted |> Option.defaultValue []
+    let stamped = { posted with id = eventId }
+    match ChangeAmendment.applyPosted false eventId stamped ops serverState with
+    | ApplyResult.Changed next, amended, appliedOps ->
+        Assert.True(amended)
+        let stored = { stamped with body = EventBody.Change appliedOps }
+        { next with eventId = eventId }, stored
+    | other -> failwith $"server amend delete failed: {other}"
+
+let private ackFor (eventId: EventId) (stored: Ev) : ChangeSuccessResponse =
+    { eventId = eventId
+      buildEpochSec = 1
+      pageBuildEpochSec = 1
+      apiVersion = ApiVersion.current
+      isReady = true
+      externalChanges = true
+      events = [ stored ]
+      message = None
+      bootstrapHash = None
+      nodes = []
+      childMap = Map.empty }
+
+let private firstPollEffect (effects: Effect list) =
+    effects
+    |> List.tryPick (function
+        | PollServer id -> Some id
+        | _ -> None)
+
+[<Fact>]
+let ``consecutive Deletes across amended catch-up Poll converge without ServerRejected`` () =
+    let serverGraph0, wsId, firstId, secondId = trashTwinWorkspace ()
+    let browser0 = ResidentProjection.visibleClosureGraph (Some firstId) serverGraph0
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 browser0.root (Sid 0)
+    let model0 =
+        { modelFor browser0 siteMap0 nextId0 browser0.root with
+            syncInfo = { SyncInfo.initial with hasGraphAtEvent = true } }
+    let model1, del1, eff1 = localDeleteAt wsId 0 model0
+    Assert.True(submitsBatch eff1)
+    let id1 = EventIdFixtures.storedId 1
+    let server1, stored1 =
+        serverAmendDelete id1 del1 { graph = serverGraph0; eventId = EventId.zero }
+    let model2, eff2 =
+        Update.update (SysMsg (SubmitResponse ([ del1 ], ackFor id1 stored1))) model1
+    Assert.True(model2.syncInfo.catchUp.IsSome)
+    Assert.Equal(Some EventId.zero, firstPollEffect eff2)
+    let model3, del2, eff3 = localDeleteAt wsId 0 model2
+    Assert.False(submitsBatch eff3)
+    Assert.Equal<Ev list>([ del2 ], model3.syncInfo.pending)
+    let _, model4, eff4 = applyPoll (pollAt id1 [ stored1 ]) model3
+    Assert.True(submitsBatch eff4)
+    Assert.True(model4.syncInfo.catchUp.IsSome)
+    Assert.Equal(Some id1, model4.syncInfo.catchUp |> Option.map (fun c -> c.eventId))
+    let id2 = EventIdFixtures.storedId 2
+    let server2, stored2 = serverAmendDelete id2 del2 server1
+    let model5, eff5 =
+        Update.update (SysMsg (SubmitResponse ([ del2 ], ackFor id2 stored2))) model4
+    Assert.NotEqual(ServerRejected, model5.syncInfo.syncState)
+    Assert.Empty(model5.syncInfo.pending)
+    Assert.Equal(Some id1, firstPollEffect eff5)
+    let _, finalModel, _ = applyPoll (pollAt id2 [ stored2 ]) model5
+    Assert.Equal(Idle, finalModel.syncInfo.syncState)
+    Assert.Empty(finalModel.syncInfo.pending)
+    Assert.True(finalModel.syncInfo.catchUp.IsNone)
+    match finalModel.lastCmdResult with
+    | Some (CmdLastResult.Error (_, msg)) -> failwith $"unexpected error: {msg}"
+    | _ -> ()
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner firstId; ChildNode.owner secondId ],
+        Graph.children server2.graph Graph.trashId)
+    Assert.Equal<ChildNode list>(
+        Graph.children server2.graph Graph.trashId,
+        Graph.children finalModel.graph Graph.trashId)
+    Assert.Equal<ChildNode list>([], Graph.children finalModel.graph wsId)
+

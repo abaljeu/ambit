@@ -19,6 +19,12 @@ module ChangeAmendment =
     [<Literal>]
     let private oldSpanMismatch = "old span does not match"
 
+    [<Literal>]
+    let private oldSpanOutOfBounds = "old span out of bounds"
+
+    let private isSpanMismatch (message: string) =
+        message = oldSpanMismatch || message = oldSpanOutOfBounds
+
     let private ambConflictClasses =
         CssClass.ofList [ ambConflictClass ]
 
@@ -26,7 +32,7 @@ module ChangeAmendment =
         message = oldTextMismatch
         || message = oldNameMismatch
         || message = oldClassesMismatch
-        || message = oldSpanMismatch
+        || isSpanMismatch message
 
     let private isNameConflict (message: string) =
         message.StartsWith "name conflict:"
@@ -238,9 +244,9 @@ module ChangeAmendment =
         (message: string)
         =
         if span.parentId = Graph.trashId
-           && (isNameConflict message || message = oldSpanMismatch) then
+           && (isNameConflict message || isSpanMismatch message) then
             tryAmendTrashReplace graph span message
-        elif message = oldSpanMismatch then
+        elif isSpanMismatch message then
             resolveSpanMerge graph span
         else
             Error message

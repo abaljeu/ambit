@@ -88,7 +88,8 @@ module ResidentProjection =
             Some "can't change the text"
         elif message = "old classes do not match" then
             Some "can't change the classes"
-        elif message = "old span does not match" then
+        elif message = "old span does not match"
+             || message = "old span out of bounds" then
             Some "can't change the structure"
         else
             None

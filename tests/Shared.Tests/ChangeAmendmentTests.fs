@@ -595,4 +595,144 @@ let ``applyPosted purges TRASH twins of artifacts under a deleted Normal Node`` 
         Assert.Equal(Filename.Ok "docs", st.graph.nodes.[incomingDirId].name)
     | other -> failwith $"applyPosted: {other}"
 
+let private workspaceWithTwoFiles (firstName: string) (secondName: string) =
+    let wsId = NodeId.New()
+    let firstId = NodeId.New()
+    let secondId = NodeId.New()
+    let previousId = NodeId.New()
+    let graph =
+        Graph.create ()
+        |> addDetachedMany
+            [ namedNode wsId Workspace "home" Graph.workspacesId Current "home"
+              namedNode firstId File firstName wsId Unparsed ""
+              namedNode secondId File secondName wsId Unparsed ""
+              namedNode previousId File firstName Graph.trashId Unparsed "" ]
+        |> placeOwned Graph.workspacesId wsId
+        |> placeOwned wsId firstId
+        |> placeOwned wsId secondId
+        |> placeOwned Graph.trashId previousId
+    graph, wsId, firstId, secondId, previousId
 
+let private planDeleteAtIndex (graph: Graph) (parentId: NodeId) (index: int) =
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan graph parentId index (index + 1)
+    ViewModelDeleteOps.planDeleteChildSpan graph classified
+
+let private applyClientOps (ops: Op list) (graph: Graph) =
+    match ResidentProjection.applyOps ops { graph = graph; eventId = EventId.zero } with
+    | ApplyResult.Changed st -> st.graph
+    | other -> failwith $"client apply: {other}"
+
+[<Fact>]
+let ``applyPosted amends second Delete when TRASH anchor is out of bounds`` () =
+    let serverGraph, wsId, firstId, secondId, previousId =
+        workspaceWithTwoFiles "notes.txt" "second.txt"
+    let client0 = ResidentProjection.visibleClosureGraph (Some firstId) serverGraph
+    Assert.False(Map.containsKey previousId client0.nodes)
+    let delete1 = planDeleteAtIndex client0 wsId 0
+    let client1 = applyClientOps delete1 client0
+    let delete2 = planDeleteAtIndex client1 wsId 0
+    let _client2 = applyClientOps delete2 client1
+
+    let server0 = { graph = serverGraph; eventId = EventId.zero }
+    let res1, amended1, _, _ = applyPosted false "Delete" delete1 server0
+    Assert.True(amended1)
+    let server1 =
+        match res1 with
+        | ApplyResult.Changed st -> st
+        | other -> failwith $"delete1 applyPosted: {other}"
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner firstId ],
+        Graph.children server1.graph Graph.trashId)
+
+    match ChangeValidation.applyOps delete2 server1 with
+    | ApplyResult.Invalid (_, msg) -> Assert.Equal("old span out of bounds", msg)
+    | other -> failwith $"expected old span out of bounds, got {other}"
+
+    let res2, amended2, _, _ = applyPosted false "Delete" delete2 server1
+    Assert.True(amended2)
+    match res2 with
+    | ApplyResult.Changed st ->
+        Assert.False(Map.containsKey previousId st.graph.ownerParentByChild)
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner firstId; ChildNode.owner secondId ],
+            Graph.children st.graph Graph.trashId)
+    | other -> failwith $"delete2 applyPosted: {other}"
+
+[<Fact>]
+let ``applyPosted amends out-of-bounds TRASH twin collision and non-TRASH Replace`` () =
+    let wsId = NodeId.New()
+    let subId = NodeId.New()
+    let firstId = NodeId.New()
+    let secondId = NodeId.New()
+    let previousId = NodeId.New()
+    let serverGraph =
+        Graph.create ()
+        |> addDetachedMany
+            [ namedNode wsId Workspace "home" Graph.workspacesId Current "home"
+              namedNode subId Directory "sub" wsId Current "sub"
+              namedNode firstId File "notes.txt" wsId Unparsed ""
+              namedNode secondId File "notes.txt" subId Unparsed ""
+              namedNode previousId File "notes.txt" Graph.trashId Unparsed "" ]
+        |> placeOwned Graph.workspacesId wsId
+        |> placeOwned wsId firstId
+        |> placeOwned wsId subId
+        |> placeOwned subId secondId
+        |> placeOwned Graph.trashId previousId
+    let client0 = ResidentProjection.visibleClosureGraph (Some firstId) serverGraph
+    let client0 =
+        let edges, nodes = ResidentProjection.wantAnswer serverGraph [ subId ]
+        match ResidentProjection.installWantAnswer edges nodes client0 with
+        | Ok g -> g
+        | Error msg -> failwith msg
+    let delete1 = planDeleteAtIndex client0 wsId 0
+    let client1 = applyClientOps delete1 client0
+    let delete2 = planDeleteAtIndex client1 subId 0
+    let server0 = { graph = serverGraph; eventId = EventId.zero }
+    let server1 =
+        match applyPosted false "Delete" delete1 server0 with
+        | ApplyResult.Changed st, true, _, _ -> st
+        | other -> failwith $"delete1: {other}"
+
+    match ChangeValidation.applyOps delete2 server1 with
+    | ApplyResult.Invalid (_, msg) -> Assert.Equal("old span out of bounds", msg)
+    | other -> failwith $"expected old span out of bounds, got {other}"
+
+    let res2, amended2, _, _ = applyPosted false "Delete" delete2 server1
+    Assert.True(amended2)
+    match res2 with
+    | ApplyResult.Changed st ->
+        Assert.False(Map.containsKey firstId st.graph.ownerParentByChild)
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner secondId ],
+            Graph.children st.graph Graph.trashId)
+        Assert.Equal(Filename.Ok "notes.txt", st.graph.nodes.[secondId].name)
+    | other -> failwith $"trash twin delete2: {other}"
+
+    let pId = NodeId.New()
+    let childA = NodeId.New()
+    let childB = NodeId.New()
+    let nonTrashGraph =
+        Graph.create ()
+        |> addDetachedMany
+            [ Node.Create(pId, text = "p", owner = Graph.rootId)
+              Node.Create(childA, text = "a", owner = pId)
+              Node.Create(childB, text = "b", owner = pId) ]
+        |> placeOwned Graph.rootId pId
+        |> placeOwned pId childB
+    let nonTrashState = { graph = nonTrashGraph; eventId = EventId.zero }
+    let staleOps =
+        [ Op.Replace(
+              pId,
+              [ ChildNode.owner childA; ChildNode.owner childB ],
+              [ ChildNode.owner childA ]) ]
+    match ChangeValidation.applyOps staleOps nonTrashState with
+    | ApplyResult.Invalid (_, msg) -> Assert.Equal("old span out of bounds", msg)
+    | other -> failwith $"expected old span out of bounds, got {other}"
+
+    let ntRes, ntAmended, _, _ = applyPosted false "Delete" staleOps nonTrashState
+    Assert.True(ntAmended)
+    match ntRes with
+    | ApplyResult.Changed st ->
+        Assert.Equal<ChildNode list>([], Graph.children st.graph pId)
+    | other -> failwith $"non-trash applyPosted: {other}"

@@ -227,25 +227,34 @@ module SyncLogic =
         | ApplyResult.Changed projected
         | ApplyResult.Unchanged projected -> Ok projected.graph
 
-    let private applyPendingEvent (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
+    let private applyPendingEvent
+        ((state, skipped): GraphAtEvent * bool)
+        (event: Ev)
+        : GraphAtEvent * bool =
         let ops = Ev.ops event |> Option.defaultValue []
         match ResidentProjection.applyOps ops state with
         | ApplyResult.Changed next
-        | ApplyResult.Unchanged next -> next
-        | ApplyResult.Invalid _ -> state
+        | ApplyResult.Unchanged next -> next, skipped
+        | ApplyResult.Invalid _ -> state, true
+
+    let private reapplyLeftoverPendingTracked
+        (played: Ev list)
+        (state: ClientSyncState)
+        : ClientSyncState * bool =
+        let playedIds =
+            played |> List.map (fun event -> event.submissionId) |> Set.ofList
+        let next, skipped =
+            state.pending
+            |> List.filter (fun event ->
+                not (Set.contains event.submissionId playedIds))
+            |> List.fold applyPendingEvent (asProjectionState state, false)
+        { state with graph = next.graph }, skipped
 
     let private reapplyLeftoverPending
         (played: Ev list)
         (state: ClientSyncState)
         : ClientSyncState =
-        let playedIds =
-            played |> List.map (fun event -> event.submissionId) |> Set.ofList
-        let next =
-            state.pending
-            |> List.filter (fun event ->
-                not (Set.contains event.submissionId playedIds))
-            |> List.fold applyPendingEvent (asProjectionState state)
-        { state with graph = next.graph }
+        reapplyLeftoverPendingTracked played state |> fst
 
     /// Apply a Sync response atomically under Loaded rules.
     /// Event tail first. A failed Poll/sync apply precondition undoes
@@ -495,12 +504,12 @@ module SyncLogic =
 
     /// Rewind to the noted baseline, replay a Poll Ev list, then re-apply
     /// leftover pending so those edits stay visible. History is not cleared.
-    let consumeCatchUpPoll
+    let consumeCatchUpPollRetainingBaseline
         (baseline: CatchUpBaseline)
         (events: Ev list)
         (serverEventId: Gambol.Shared.EventId)
         (state: ClientSyncState)
-        : Result<ClientSyncState, string> =
+        : Result<ClientSyncState * CatchUpBaseline option, string> =
         let atBaseline =
             { state with
                 graph = baseline.graph
@@ -512,7 +521,24 @@ module SyncLogic =
                 { afterEvents with
                     eventId = serverEventId
                     history = ClientHistory.approve events state.history }
-            Ok (reapplyLeftoverPending events replayed)
+            let applied, skipped =
+                reapplyLeftoverPendingTracked events replayed
+            let nextBaseline =
+                if skipped then
+                    Some { eventId = serverEventId; graph = replayed.graph }
+                else
+                    None
+            Ok (applied, nextBaseline)
+
+    let consumeCatchUpPoll
+        (baseline: CatchUpBaseline)
+        (events: Ev list)
+        (serverEventId: Gambol.Shared.EventId)
+        (state: ClientSyncState)
+        : Result<ClientSyncState, string> =
+        consumeCatchUpPollRetainingBaseline
+            baseline events serverEventId state
+        |> Result.map fst
 
     let reconcileExternalAck
         (submitted: Ev list)

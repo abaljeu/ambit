@@ -561,8 +561,12 @@ let setInterval (f: unit -> unit) (ms: int) : float =
     window.setInterval ((fun _ -> f ()), ms)
 
 /// Browser devtools console (sync / revision diagnostics).
+#if FABLE_COMPILER
 [<Emit("console.log($0)")>]
 let consoleLog (line: string) : unit = jsNative
+#else
+let consoleLog (_line: string) : unit = ()
+#endif
 
 let setTimeout (f: unit -> unit) (ms: int) : float =
     window.setTimeout ((fun _ -> f ()), ms)
