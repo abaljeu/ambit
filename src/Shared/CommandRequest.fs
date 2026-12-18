@@ -115,18 +115,31 @@ module CommandRequest =
         else
             Error refusedRunTarget
 
+    let private matchesNodeText
+        (graph: Graph)
+        (id: NodeId)
+        (predicate: string -> bool)
+        : bool =
+        match nodeText graph id with
+        | Some text -> predicate text
+        | None -> false
+
+    let private isAllowedMatchingNode
+        (graph: Graph)
+        (focusId: NodeId)
+        (predicate: string -> bool)
+        : bool =
+        isAllowedRunTarget graph focusId
+        && matchesNodeText graph focusId predicate
+
     /// Actor node id: scan-stop whose text starts with `?`. `=` is not one.
     let actorNodeOnOwnerPath
         (graph: Graph)
         (focusId: NodeId)
         (zoomId: NodeId)
         : NodeId option =
-        match scanStopOnOwnerPath graph focusId zoomId with
-        | Some id ->
-            match nodeText graph id with
-            | Some text when isCommandText text -> Some id
-            | _ -> None
-        | None -> None
+        scanStopOnOwnerPath graph focusId zoomId
+        |> Option.filter (fun id -> matchesNodeText graph id isCommandText)
 
     /// Command-line node id: Focus when it starts with `>`, else a `>` stop.
     let commandLineNodeOnOwnerPath
@@ -134,15 +147,12 @@ module CommandRequest =
         (focusId: NodeId)
         (zoomId: NodeId)
         : NodeId option =
-        match nodeText graph focusId with
-        | Some text when isCommandLineText text -> Some focusId
-        | _ ->
-            match scanStopOnOwnerPath graph focusId zoomId with
-            | Some id ->
-                match nodeText graph id with
-                | Some text when isCommandLineText text -> Some id
-                | _ -> None
-            | None -> None
+        if matchesNodeText graph focusId isCommandLineText then
+            Some focusId
+        else
+            scanStopOnOwnerPath graph focusId zoomId
+            |> Option.filter (fun id ->
+                matchesNodeText graph id isCommandLineText)
 
     /// Scan-stop is an Amble `=` line, not a `?` command or a `>` command line.
     let isAmbleScanStop
@@ -150,12 +160,8 @@ module CommandRequest =
         (focusId: NodeId)
         (zoomId: NodeId)
         : bool =
-        match scanStopOnOwnerPath graph focusId zoomId with
-        | None -> false
-        | Some id ->
-            match nodeText graph id with
-            | Some text -> isQueryText text
-            | None -> false
+        scanStopOnOwnerPath graph focusId zoomId
+        |> Option.exists (fun id -> matchesNodeText graph id isQueryText)
 
     /// ActorStart. graphIds are the Included expand of Zoom.
     let actorStart
@@ -214,15 +220,10 @@ module CommandRequest =
         (focusId: NodeId)
         (eventId: EventId)
         : ActorStart option =
-        if not (isAllowedRunTarget graph focusId) then
-            None
+        if isAllowedMatchingNode graph focusId isQueryText then
+            Some (actorStart graph siteMap zoomId focusId focusId eventId)
         else
-            match Map.tryFind focusId graph.nodes with
-            | Some node when isQueryText node.text ->
-                Some
-                    (actorStart
-                        graph siteMap zoomId focusId focusId eventId)
-            | _ -> None
+            None
 
     let private firstWord (body: string) =
         let length =
@@ -253,15 +254,15 @@ module CommandRequest =
         (focusId: NodeId)
         (eventId: EventId)
         : ActorStart option =
-        if not (isAllowedRunTarget graph focusId) then
-            None
+        if
+            isAllowedMatchingNode
+                graph
+                focusId
+                (tryCommandLine >> Option.isSome)
+        then
+            Some (actorStart graph siteMap zoomId focusId focusId eventId)
         else
-            match Map.tryFind focusId graph.nodes with
-            | Some node when Option.isSome (tryCommandLine node.text) ->
-                Some
-                    (actorStart
-                        graph siteMap zoomId focusId focusId eventId)
-            | _ -> None
+            None
 
     /// True when `id` has no Header. Copy, Cut, Edit classes, and Exec need that text.
     let nodeHeaderIsAbsent (graph: Graph) (id: NodeId) : bool =
