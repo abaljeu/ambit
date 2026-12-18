@@ -189,6 +189,22 @@ module internal CoreMailboxActors =
                     request
             postBuiltOrder context caller reply submissionId order
 
+    /// Admitted `>` command Run. `actorNodeId` is the focus id.
+    let private queueAdmittedCommand
+        (context: MailboxContext)
+        (caller: Caller)
+        (request: Gambol.Shared.ActorStart)
+        (reply: PostedReply)
+        (submissionId: System.Guid)
+        =
+        match context.pool.bootActors with
+        | None -> reply.Reply(Error "command actor is not installed")
+        | Some install ->
+            queueAdmittedFocus
+                install.command
+                "command"
+                context caller request reply submissionId
+
     /// Admitted caller queues an ActorOrder. A refusal stores no lifecycle row.
     let private whenAdmitted
         (context: MailboxContext)
@@ -214,14 +230,8 @@ module internal CoreMailboxActors =
                     context caller request reply submissionId)
         | _ when CommandActor.isCommandRequest graph request ->
             Some (fun () ->
-                match context.pool.bootActors with
-                | None ->
-                    reply.Reply(Error "command actor is not installed")
-                | Some install ->
-                    queueAdmittedFocus
-                        install.command
-                        "command"
-                        context caller request reply submissionId)
+                queueAdmittedCommand
+                    context caller request reply submissionId)
         | _ when SearchActor.isQueryRequest graph request ->
             Some (fun () ->
                 queueAdmittedQuery

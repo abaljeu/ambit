@@ -1,5 +1,5 @@
 # 02 — The actor runs the command in the node directory
-**Status**: refactor
+**Status**: review
 One job: `CommandActor` starts the program named by the first word after the `>`, with the rest of the line as arguments and no shell, in the focus node's enclosing directory on the server, returning `Error` (with no exceptions) on missing directories, launch failures, or unparsed documents. The job comes from the Command and Directory criteria in [spec](../spec.md).
 
 Type: coding

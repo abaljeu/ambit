@@ -133,12 +133,9 @@ module CommandActor =
         (runDefinitionId: NodeId)
         (focusId: NodeId)
         : CommandPrep =
-        if
-            DocumentPartition.isMemberOfInaccessibleDocument graph focusId
-            || DocumentPartition.isMemberOfInaccessibleDocument
-                graph
-                runDefinitionId
-        then
+        let isInaccessible =
+            DocumentPartition.isMemberOfInaccessibleDocument graph
+        if isInaccessible focusId || isInaccessible runDefinitionId then
             PrepFailedNoMark unparsedError
         else
             match
