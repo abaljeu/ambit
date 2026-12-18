@@ -92,7 +92,9 @@ module ExprRun =
             Op.NewNode(id, text) :: ops, ChildNode.owner id :: kids
         | _ -> ops, kids
 
-    let private materialise graph focusId answers : Plan =
+    /// Replaces `focusId`'s children with one child per Answer:
+    /// an owned new Node for Text, a Ref for an existing Node.
+    let materialise (graph: Graph) (focusId: NodeId) (answers: ExprAnswer list) : Plan =
         let ops, kids = List.fold (addAnswer graph) ([], []) answers
         { ops =
             List.rev ops

@@ -35,8 +35,11 @@ let private commandStartEvent
           eventId = eventId }
     posted "Run" (EventBody.ActorStart request)
 
-let private createCommandHost (dataDir: string) (runner: CommandRunner) =
-    let stopped = TaskCompletionSource<ActorResult>()
+let private createCommandHostWith
+    (dataDir: string)
+    (runner: CommandRunner)
+    (onStop: ActorResult -> unit)
+    =
     let wrappedCommand runDefId focusId : Gambol.Shared.ActorFunction =
         fun run changes ->
             async {
@@ -48,7 +51,7 @@ let private createCommandHost (dataDir: string) (runner: CommandRunner) =
                         focusId
                         run
                         changes
-                stopped.TrySetResult result |> ignore
+                onStop result
                 return result
             }
     let install: BootActors =
@@ -61,11 +64,15 @@ let private createCommandHost (dataDir: string) (runner: CommandRunner) =
     let deps =
         { FileAgent.defaultDependencies dataDir with
             persistNode = fun _ _ _ -> Ok DateTime.UtcNow }
+    CoreMailbox.host
+        pool
+        (FileAgent.persist (FileAgent.createWithDependencies deps dataDir))
+        admittedCredentials
+
+let private createCommandHost (dataDir: string) (runner: CommandRunner) =
+    let stopped = TaskCompletionSource<ActorResult>()
     let host =
-        CoreMailbox.host
-            pool
-            (FileAgent.persist (FileAgent.createWithDependencies deps dataDir))
-            admittedCredentials
+        createCommandHostWith dataDir runner (stopped.TrySetResult >> ignore)
     host, stopped
 
 let private seedCommandTree (host: MailboxHost) = task {
@@ -327,6 +334,149 @@ let ``CommandActor fails with no launch and no SetClasses on an Unparsed documen
                             | _ -> false)
                     | _ -> false)
             Assert.False(setClassesPosted, "SetClasses posted on unparsed doc")
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+let private linesRunner (lines: string list) : CommandRunner =
+    fun _ -> async.Return(Ok { lines = lines; truncated = false; exitCode = 0 })
+
+/// Seeds `text` as a Normal child of ROOT with owned children reading `prior`.
+let private seedRootCommand (host: MailboxHost) (text: string) (prior: string list) =
+    task {
+        let! state = CoreMailboxApi.graphAtEvent host |> Async.StartAsTask
+        let rootKids = Graph.children (requireOk "initial" state).graph Graph.rootId
+        let cmdId = NodeId.New()
+        let priorIds = prior |> List.map (fun _ -> NodeId.New())
+        let ops =
+            [ Op.NewNode(cmdId, text)
+              Op.Replace(Graph.rootId, rootKids, rootKids @ [ ChildNode.owner cmdId ]) ]
+            @ List.map2 (fun id t -> Op.NewNode(id, t)) priorIds prior
+            @ (if List.isEmpty prior then []
+               else [ Op.Replace(cmdId, [], ChildNode.owners priorIds) ])
+        let! seeded =
+            CoreMailboxApi.postEvents host testCaller [ posted "seed" (EventBody.Change ops) ]
+            |> Async.StartAsTask
+        requireOk "seed" seeded |> ignore
+        return cmdId, priorIds
+    }
+
+let private startCommand (host: MailboxHost) (cmdId: NodeId) =
+    task {
+        let! state = CoreMailboxApi.graphAtEvent host |> Async.StartAsTask
+        let eventId = (requireOk "graph" state).eventId
+        let! res =
+            CoreMailboxApi.postEvents
+                host testCaller [ commandStartEvent Graph.rootId cmdId eventId ]
+            |> Async.StartAsTask
+        requireOk "post start" res |> ignore
+    }
+
+/// The children of `nodeId` as (ownership, kind, classes, text).
+let private childRows (host: MailboxHost) (nodeId: NodeId) =
+    task {
+        let! state = CoreMailboxApi.graphAtEvent host |> Async.StartAsTask
+        let graph = (requireOk "graph" state).graph
+        return
+            Graph.children graph nodeId
+            |> List.map (fun kid ->
+                let node = graph.nodes.[kid.id]
+                kid.ref, node.kind, CssClass.toList node.cssClasses, node.text)
+    }
+
+let private newCommandDataDir () =
+    let dataDir = newTempDir ()
+    Directory.CreateDirectory(DocumentPersistPath.dataDirBase dataDir) |> ignore
+    dataDir
+
+[<Fact>]
+let ``CommandActor replaces prior children with one plain owned child per stdout line`` () =
+    task {
+        let runner = linesRunner [ "alpha"; "beta"; "gamma" ]
+        let host, stopped = createCommandHost (newCommandDataDir ()) runner
+        try
+            let! cmdId, priorIds = seedRootCommand host "> ls" [ "old" ]
+            do! startCommand host cmdId
+            let! actorResult = stopped.Task
+            Assert.Equal(ActorSucceeded, actorResult)
+            let! rows = childRows host cmdId
+            let plain text = Ownership.Owner, Normal, ([]: string list), text
+            Assert.Equal<(Ownership * NodeKind * string list * string) list>(
+                [ plain "alpha"; plain "beta"; plain "gamma" ], rows)
+            let! state = CoreMailboxApi.graphAtEvent host |> Async.StartAsTask
+            let kids = Graph.children (requireOk "graph" state).graph cmdId
+            Assert.DoesNotContain(kids, fun kid -> List.contains kid.id priorIds)
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+[<Fact>]
+let ``CommandActor clears prior children when stdout has no lines`` () =
+    task {
+        let host, stopped = createCommandHost (newCommandDataDir ()) (linesRunner [])
+        try
+            let! cmdId, _ = seedRootCommand host "> true" [ "old one"; "old two" ]
+            do! startCommand host cmdId
+            let! actorResult = stopped.Task
+            Assert.Equal(ActorSucceeded, actorResult)
+            let! rows = childRows host cmdId
+            Assert.Empty(rows)
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+[<Fact>]
+let ``CommandActor re-run replaces the children of the first run`` () =
+    task {
+        let outputs = ConcurrentQueue([ [ "first a"; "first b" ]; [ "second" ] ])
+        let runner: CommandRunner =
+            fun spec ->
+                let _, lines = outputs.TryDequeue()
+                linesRunner lines spec
+        let stops = Channels.Channel.CreateUnbounded<ActorResult>()
+        let host =
+            createCommandHostWith
+                (newCommandDataDir ()) runner (stops.Writer.TryWrite >> ignore)
+        try
+            let! cmdId, _ = seedRootCommand host "> date" []
+            do! startCommand host cmdId
+            let! first = stops.Reader.ReadAsync()
+            Assert.Equal(ActorSucceeded, first)
+            let! firstRows = childRows host cmdId
+            Assert.Equal(2, firstRows.Length)
+            do! startCommand host cmdId
+            let! second = stops.Reader.ReadAsync()
+            Assert.Equal(ActorSucceeded, second)
+            let! rows = childRows host cmdId
+            Assert.Equal<string list>(
+                [ "second" ], rows |> List.map (fun (_, _, _, text) -> text))
+        finally
+            CoreMailboxApi.dispose host
+    }
+
+/// Prints 1..20000, well past the cap and past an OS pipe buffer,
+/// so the process exits only when the actor keeps draining stdout.
+let private manyLinesCommand =
+    if OperatingSystem.IsWindows() then
+        "> cmd /c for /L %i in (1,1,20000) do @echo %i"
+    else
+        "> seq 1 20000"
+
+[<Fact>]
+let ``CommandActor keeps 1000 stdout lines then output truncated and drains to exit`` () =
+    task {
+        let host, stopped =
+            createCommandHost (newCommandDataDir ()) CommandActor.productionRunner
+        try
+            let! cmdId, _ = seedRootCommand host manyLinesCommand [ "old" ]
+            do! startCommand host cmdId
+            let! actorResult = stopped.Task
+            Assert.Equal(ActorSucceeded, actorResult)
+            let! rows = childRows host cmdId
+            let expected =
+                [ for n in 1..1000 -> string n ] @ [ "output truncated" ]
+            Assert.Equal<string list>(
+                expected, rows |> List.map (fun (_, _, _, text) -> text))
         finally
             CoreMailboxApi.dispose host
     }
