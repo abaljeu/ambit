@@ -1,5 +1,5 @@
 # 05 — A top-level heading takes no children
-**Status**: build
+**Status**: doc
 One job: A person Parses a markdown File, and a top-level `#` heading takes no children. The lines after it sit at the File level beside it. `##` through `######` sit one level shallower than their `#` count and keep today's nesting. The job is Alan's ask on 2026-12-18.
 
 Write: md write emits `#` for the file's first depth-1 heading (the first heading Node at depth 1 in the file, whether or not it is the first line, whether or not it has children), and `##` for every later depth-1 heading. A heading at depth d > 1 writes d+1 hashes. Write → read → write gives the same text. Read is unchanged.
