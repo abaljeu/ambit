@@ -24,6 +24,7 @@ module MdOutline =
         text: string
         kind: MdLineKind
         tableHeader: bool
+        hashCount: int
     }
 
     let private listIndentSteps (line: string) : int =
@@ -89,6 +90,10 @@ module MdOutline =
     let private normalizeHeadingDepth (activeHeading: int) (depth: int) =
         if depth > activeHeading + 1 then activeHeading + 1 else depth
 
+    /// `#` is depth 1. `##` through `######` sit at hash count − 1.
+    let private headingOutlineDepth (hashCount: int) =
+        if hashCount = 1 then 1 else hashCount - 1
+
     let private isSentenceStop (text: string) (i: int) =
         let ch = text.[i]
 
@@ -147,12 +152,14 @@ module MdOutline =
         (text: string)
         (kind: MdLineKind)
         (tableHeader: bool)
+        (hashCount: int)
         =
         {
             depth = depth
             text = text
             kind = kind
             tableHeader = tableHeader
+            hashCount = hashCount
         }
 
     let private classifyContent
@@ -162,27 +169,33 @@ module MdOutline =
         (content: string)
         =
         match parseAtxHeading content with
-        | Some(hashDepth, body) ->
-            let depth = normalizeHeadingDepth active hashDepth
-            outlineOf depth body MdLineKind.Head false, depth, None
+        | Some(hashCount, body) ->
+            let depth =
+                normalizeHeadingDepth active (headingOutlineDepth hashCount)
+            let active' = if hashCount = 1 then 0 else depth
+            outlineOf depth body MdLineKind.Head false hashCount, active', None
         | None ->
             match parseMarker content with
             | Some(kind, steps, body) ->
-                outlineOf (active + 1 + steps) body kind false, active, None
+                outlineOf (active + 1 + steps) body kind false 0, active, None
             | None ->
                 let trimmed = content.TrimEnd()
 
                 if trimmed.StartsWith "|" then
                     match openTable with
                     | Some headerDepth when not afterBlank ->
-                        outlineOf (headerDepth + 1) trimmed MdLineKind.Table false,
+                        outlineOf (headerDepth + 1) trimmed MdLineKind.Table false 0,
                         active,
                         openTable
                     | _ ->
                         let depth = active + 2
-                        outlineOf depth trimmed MdLineKind.Table true, active, Some depth
+                        outlineOf depth trimmed MdLineKind.Table true 0,
+                        active,
+                        Some depth
                 else
-                    outlineOf (active + 1) content MdLineKind.Plain false, active, None
+                    outlineOf (active + 1) content MdLineKind.Plain false 0,
+                    active,
+                    None
 
     let internal parseOutlineLines (text: string) : OutlineLine list =
         let contents =

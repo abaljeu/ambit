@@ -202,7 +202,17 @@ module MdRead =
         let placed =
             pushNode contextGraph state line.depth line.kind first nodeId
 
-        addSentenceTails contextGraph placed line.depth tails
+        let withTails =
+            addSentenceTails contextGraph placed line.depth tails
+
+        if line.kind = MdLineKind.Head && line.hashCount = 1 then
+            {
+                withTails with
+                    stack =
+                        DocumentOutlineOps.popStack line.depth withTails.stack
+            }
+        else
+            withTails
 
     let private placeTableHeader
         (contextGraph: Graph)
