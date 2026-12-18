@@ -28,24 +28,24 @@ Example (labels show outline depth):
 
 ```markdown
 # level 1
+level 1
+## level 1
 level 2
-## level 2
-level 3
-level 3
-level 3
-- level 3
-  - level 4
-  - level 4
-    - level 5
-level 3
-### level 3
-## level 2
-level 3
+level 2
+level 2
+- level 2
+  - level 3
+  - level 3
+    - level 4
+level 2
+### level 2
+## level 1
+level 2
 ```
 
 Rules:
 
-- **Heading** — ATX heading: `#` count is outline depth (1–6), then a space before heading text, **or** two or more `#` with no space required before text. Opens a node at that depth; pop the stack to that depth first. May pop to any shallower depth (or equal, for a sibling). When going **deeper** than the active heading, depth must be active + 1. If the source skips levels (e.g. `## hello` then `#### world`), import **flags** it and treats the heading as depth active + 1 (`### world`); projection writes the corrected level. A lone `#tag` (single `#` with no following space) is **not** a heading — see **Tags**.
+- **Heading** — ATX heading: `#` takes no children; it sits at depth 1 and the lines after it stay at depth 1. `##` through `######` sit at depth `#` count − 1 and take children as usual. The `#` count is followed by a space before heading text, **or** two or more `#` with no space required before text. Opens a node at that depth; pop the stack to that depth first. May pop to any shallower depth (or equal, for a sibling). When going **deeper** than the active heading, depth must be active + 1. If the source skips levels (e.g. `## hello` then `#### world`), import **flags** it and treats the heading as depth active + 1 (`### world`); projection writes the corrected level. A lone `#tag` (single `#` with no following space) is **not** a heading — see **Tags**.
 - **Plain line** — first sentence at depth = active heading + 1. Later sentences are children. See **Sentences**. Consecutive plain lines are siblings, not joined onto the heading. Tag-only lines and horizontal rules stay one Node with the full line text and no structural class.
 
 ```markdown
