@@ -37,6 +37,15 @@ An Actor is a thread from the .NET thread pool. It runs an actor function.
 ## Pool
 
 [x] `CoreActorPool` keeps the live table: public Actor identity, secret, termination handle, and Focus. The mailbox is the only thread that reads or writes that table.
-[x] `BootActors` is the boot install record: `keys`, `repos`, `grok`, and `search`. The pool stores that record on `bootActors`.
+[x] `BootActors` is the boot install record: `keys`, `repos`, `grok`, `search`, and `command`. The pool stores that record on `bootActors`.
 [o] The pool keeps a name table for `startActor` and a second name table for `startPeerActor`.
 [x] Persist thread: a thread. Detail: Parse and persist.
+
+## Command Actor
+
+[x] `CommandActor` in `src/Server/CommandActor.fs` runs a Focus `>` command directly through `ProcessExec.runCapture` with no shell.
+[x] `AmbitApp.CreateBoot` in `src/Server/RouteRegistration.fs` binds `BootActors.command` via `CommandActor.functionActorAt dataDir CommandActor.productionRunner`.
+[x] `resolveWorkingDirectory` walks enclosing Nodes via `GraphQuery.enclosing` to the first `NodeKind.container`.
+[x] `ROOT` resolves to `DataDir`; `Special` Workspace or Directory Nodes map via `DocumentPartition.artifactDirectoryRelative` and `DocumentPersistPath.resolveUnderDataDir`.
+[x] Missing directory (`Directory.Exists` false) or process launch failure posts `Op.SetClasses` adding `error` (styled red in `src/Server/wwwroot/style.css`), makes no child change, and returns `ActorFailed`.
+[x] `DocumentPartition.isMemberOfInaccessibleDocument` (`Unparsed` or `PullingFile`) fails before launch and before `Op.SetClasses` with `ActorFailed`.
