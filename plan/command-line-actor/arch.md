@@ -82,7 +82,7 @@ type CommandRunner = CommandRunSpec -> Async<Result<CommandRunOutput, string>>
 
 ### AMBLE child materialisation
 
-[ ] `ExprRun.materialise : Graph -> NodeId -> ExprAnswer list -> Plan` (`src/Shared/ExprRun.fs`) — promoted from `private` to public so `CommandActor` converts `ExprAnswer.Text` lines to owned child nodes and replaces the target node's children using the AMBLE processor code.
+[x] `ExprRun.materialise : Graph -> NodeId -> ExprAnswer list -> Plan` (`src/Shared/ExprRun.fs`) — promoted from `private` to public so `CommandActor` converts `ExprAnswer.Text` lines to owned child nodes and replaces the target node's children using the AMBLE processor code.
 
 ### Error styling
 
@@ -101,7 +101,7 @@ type CommandRunner = CommandRunSpec -> Async<Result<CommandRunOutput, string>>
 [x] Actor start and pool. Files: `src/Server/Core/CoreActorPool.fs` (`startFunction`, `BootActors`), `src/Server/GrokBotSettings.fs` (`BootActors`), `src/Server/RouteRegistration.fs` (`AmbitApp.CreateBoot`). [ ] Add `BootActors.command` curried with `dataDir` and the production `CommandRunner`. Actor pattern reference: [Actors](../../doc/current/actors.md).
 [x] Admitted actor queue. File: `src/Server/Core/CoreMailboxActors.fs` (`admittedQueue`, `queueAdmittedFocus`). [ ] Add a `>` branch beside `SearchActor.isQueryRequest` checking `CommandRequest.isCommandLineText` and `CommandRequest.isAllowedRunTarget`, calling `queueAdmittedFocus install.command "command"`. Pattern: [Query Actor](../../doc/current/query-actor.md).
 [ ] `CommandActor`, Directory lookup, Process run, Exit mark. File: `src/Server/CommandActor.fs`. Uses: `CommandRequest`, `DocumentPartition.isMemberOfInaccessibleDocument`, `DocumentPartition.artifactDirectoryRelative`, `GraphQuery.enclosing`, `DocumentPersistPath.resolveUnderDataDir`, `ProcessExec.startInfo`, `ExprRun.materialise`, `CssClass`.
-[x] AMBLE child materialisation. File: `src/Shared/ExprRun.fs`. [ ] Make `materialise` public.
+[x] AMBLE child materialisation. File: `src/Shared/ExprRun.fs`. [x] Make `materialise` public.
 [ ] Error styling. File: `src/Server/wwwroot/style.css` (`.redletter, .error { color: #f00; }`).
 
 ## 6. Seams

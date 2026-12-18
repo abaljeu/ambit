@@ -17,6 +17,8 @@ What it does: Starts the focused node, or the nearest `?`, `>`, or `=` owner abo
 [x] First character `>` (no leading space): command-line [Actor](doc/user/guide/actor.md), with the first word as program and the rest as arguments.
 [x] Bare `>` or `>` with only spaces: does nothing.
 [x] Runs in the node's enclosing folder (`ROOT` uses the data directory) with no shell.
+[x] When the command ends, each output line becomes one child, replacing the node's children.
+[x] After 1000 lines the last child reads `output truncated`.
 [x] A missing folder or launch error marks the node `error` (red) and keeps existing children.
 [x] An unparsed document fails without running the command or changing the node.
 [x] First character `?`: named Actor.

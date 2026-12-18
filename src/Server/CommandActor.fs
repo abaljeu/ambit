@@ -1,6 +1,7 @@
 namespace Gambol.Server
 
 open System
+open System.Diagnostics
 open System.IO
 open System.Threading
 open Gambol.Shared
@@ -80,22 +81,51 @@ module CommandActor =
                     else
                         Error $"working directory does not exist: {fullPath}"
 
-    /// Runs the command with Process.Start and no shell.
+    /// Reads every line to end of stream; keeps the first `maxLines`.
+    let rec private readCapped
+        (reader: StreamReader)
+        (maxLines: int)
+        (kept: string list, count: int, truncated: bool)
+        : Async<string list * bool> =
+        async {
+            let! line = reader.ReadLineAsync() |> Async.AwaitTask
+            match line with
+            | null -> return List.rev kept, truncated
+            | text when count < maxLines ->
+                return! readCapped reader maxLines (text :: kept, count + 1, truncated)
+            | _ -> return! readCapped reader maxLines (kept, count, true)
+        }
+
+    let private captureOutput (spec: CommandRunSpec) (proc: Process) =
+        async {
+            let stderrTask = proc.StandardError.ReadToEndAsync()
+            let! lines, truncated =
+                readCapped proc.StandardOutput spec.maxOutputLines ([], 0, false)
+            do! proc.WaitForExitAsync() |> Async.AwaitTask
+            let! _ = Async.AwaitTask stderrTask
+            return
+                { lines = lines
+                  truncated = truncated
+                  exitCode = proc.ExitCode }
+        }
+
+    /// Runs the command with Process.Start and no shell. Stdout drains to exit.
     let productionRunner : CommandRunner =
         fun spec ->
             async {
-                let result =
-                    ProcessExec.runCapture
-                        spec.program
-                        spec.arguments
-                        (ProcessExec.withWorkingDirectory spec.workingDirectory)
-                        None
-                return
-                    result
-                    |> Result.map (fun (exitCode, _stdout, _stderr) ->
-                        { lines = []
-                          truncated = false
-                          exitCode = exitCode })
+                try
+                    use proc =
+                        ProcessExec.start
+                            spec.program
+                            spec.arguments
+                            (ProcessExec.withWorkingDirectory spec.workingDirectory)
+                    if isNull proc then
+                        return Error "failed to start process"
+                    else
+                        let! output = captureOutput spec proc
+                        return Ok output
+                with ex ->
+                    return Error ex.Message
             }
 
     let private addErrorClassOps (graph: Graph) (nodeId: NodeId) : Op list =
@@ -108,6 +138,17 @@ module CommandActor =
                 |> CssClass.ofList
             [ Op.SetClasses(nodeId, node.cssClasses, next) ]
 
+    /// Posts `ops` as one atomic Actor Change.
+    let private postOps (changes: ActorChanges) (ops: Op list) =
+        let event: Ev =
+            { id = EventId.zero
+              submissionId = Guid.NewGuid()
+              authority = Authority "Actor"
+              commandName = "Run"
+              body = EventBody.Change ops }
+        changes.postChanges [ event ]
+
+    /// The run already fails with its own message, so a refused mark adds none.
     let private postErrorClass
         (graph: Graph)
         (nodeId: NodeId)
@@ -117,15 +158,19 @@ module CommandActor =
             match addErrorClassOps graph nodeId with
             | [] -> ()
             | ops ->
-                let event: Ev =
-                    { id = EventId.zero
-                      submissionId = Guid.NewGuid()
-                      authority = Authority "Actor"
-                      commandName = "Run"
-                      body = EventBody.Change ops }
-                let! _ = changes.postChanges [ event ]
+                let! _ = postOps changes ops
                 ()
         }
+
+    /// Child text that follows the kept lines when output passed the cap.
+    [<Literal>]
+    let private truncatedLine = "output truncated"
+
+    /// Replaces the focus node's children with one plain child per line.
+    let private outputChildOps (graph: Graph) (focusId: NodeId) (output: CommandRunOutput) =
+        let lines =
+            if output.truncated then output.lines @ [ truncatedLine ] else output.lines
+        (ExprRun.materialise graph focusId (List.map ExprAnswer.Text lines)).ops
 
     let private prepareRun
         (dataDir: string)
@@ -177,6 +222,9 @@ module CommandActor =
                     | Error msg ->
                         do! postErrorClass graph focusId changes
                         return ActorFailed msg
-                    | Ok _ ->
-                        return ActorSucceeded
+                    | Ok output ->
+                        let atExit = run.getGraph ()
+                        match! postOps changes (outputChildOps atExit focusId output) with
+                        | Ok () -> return ActorSucceeded
+                        | Error msg -> return ActorFailed msg
             }
