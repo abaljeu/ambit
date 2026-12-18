@@ -4,25 +4,27 @@ Ticket: [05 — A top-level heading takes no children](05-top-level-heading-take
 
 ## Edit
 
-`parseMdText` in [Document format](src/Shared/documents/DocumentFormat.fs) holds the Md cold-parse body: newline normalize, `MdOutline.flattenText`, `MdOutline.splitLineSentences`, and `OutlineDocument.nestOutlineRows`. The Md `parse` arm of private `coldHandlerFor` calls `parseMdText`.
+`headingHashCount` in [Md write](src/Shared/documents/MdWrite.fs) writes `#` for the file's first depth-1 heading Node, whether or not that heading is the first line and whether or not it has children. Every later depth-1 heading writes `##`. A heading at depth d > 1 writes d+1 hashes. The children condition and the first-file-line condition are gone. `SerializedLine.hasChildren` is gone.
 
-``parse of a heading sentence line stays one span node`` in [Md document tests](tests/Shared.Tests/MdDocumentTests.fs) calls `DocumentFormat.parseMdText` on `# One. Two.` and still calls `(MdReconcile.handler OutlineLcs.diffTexts).parse` on that same text. `documentFormatMdParse` is gone.
+``write cold emits headings and lists`` in [Md document tests](tests/Shared.Tests/MdDocumentTests.fs) expects `# section`. ``write cold keeps plain siblings tight and pre-blanks heading`` expects `# Next`. ``write of intro then two top-level headings uses one hash then two`` warm-writes `intro` then `# A` then `x` then `# B` then `y` as `intro` then `# A` then `x` then `## B` then `y`, and warm write-read-write keeps that text.
 
-This run leaves `headingHashCount` and later `#` write-read parentage unchanged. That Miss waits on Alan.
+[Workspace .md text format](plan/document-formats/workspace-format-md.md) states that write rule on **Heading**, **Heading text**, and the heading export row. **Tables** is unchanged. Md read, class, line parse, and re-parse stay unchanged.
 
 ## Test
 
 `scripts/agent-test.sh --filter "FullyQualifiedName~MdDocumentTests|FullyQualifiedName~ImportDocumentTests|FullyQualifiedName~DocumentColdParseTests|FullyQualifiedName~ImportTextTests|FullyQualifiedName~OutlineReconcileTests|FullyQualifiedName~DocumentAssemblyTests" shared`
 
-Passed 133, failed 0, skipped 0.
+Passed 134, failed 0, skipped 0.
 
-``parse of a heading sentence line stays one span node`` passed. Document format parse and Md reconcile parse of `# One. Two.` each keep one span Node with text `One. Two.` and no children.
+``write of intro then two top-level headings uses one hash then two`` failed before the hash-count change: cold write emitted `## A` after `intro`. It passed after the change.
 
 ## Side effects
 
-- Md parse still yields the same span tree. The handler still ignores graph and document root id.
-- `parseMdText` returns `Result<SpanNode, string>` and always wraps `Ok`, matching the prior Md `parse` arm.
-- Later `#` heading write still emits `##` when that heading is not the first substantive line.
+- Cold write still inserts a blank line before a heading that is not the first line. Warm write of the named intro file keeps the source blanks and changes only `# B` to `## B`.
+- A later depth-1 heading writes `##`, so re-read of that write parents the following line under that heading. Alan accepted that parentage change on 2026-12-18. Write then read then write keeps the written text.
+- A file whose first heading is `## title` then `body` writes `# title` then `body`, including when `body` was a child of `title`. Re-read then places `body` beside `title`.
+- `intro` then `# Later` then `body` writes `# Later`, because that heading is the file's first depth-1 heading. Re-read keeps `body` beside it.
+- [Markdown parse and write design](plan/document-formats/arch-md-parse-write.md) still says `md-head` writes `#` repeated to the heading depth.
 
 ## Check
 

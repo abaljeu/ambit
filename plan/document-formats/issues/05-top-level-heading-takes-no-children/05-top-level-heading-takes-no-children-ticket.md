@@ -2,11 +2,11 @@
 **Status**: build
 One job: A person Parses a markdown File, and a top-level `#` heading takes no children. The lines after it sit at the File level beside it. `##` through `######` sit one level shallower than their `#` count and keep today's nesting. The job is Alan's ask on 2026-12-18.
 
-Write: a heading Node at depth d writes d+1 hashes, except a depth-1 heading that is the file's first line and has no children, which writes `#`.
+Write: md write emits `#` for the file's first depth-1 heading (the first heading Node at depth 1 in the file, whether or not it is the first line, whether or not it has children), and `##` for every later depth-1 heading. A heading at depth d > 1 writes d+1 hashes. Write → read → write gives the same text. Read is unchanged.
 
-Scope: Md read keeps a heading line as one Node, so `# One. Two.` stays one heading Node with that text.
+Scope: Md write emits `#` for the file's first depth-1 heading (the first heading Node at depth 1 in the file, whether or not it is the first line, whether or not it has children), and `##` for every later depth-1 heading. A heading at depth d > 1 writes d+1 hashes. Write → read → write gives the same text. Md read keeps a heading line as one Node, so `# One. Two.` stays one heading Node with that text.
 
-**Review-fix ([05-review](05-review.md) Miss 1 — test-side parse copy):** Lift the Document format Md `parse` body out of private `coldHandlerFor` so ``parse of a heading sentence line stays one span node`` calls one shared source definition; no test-side copy. This implement pass does not take the `headingHashCount` Miss.
+**Review-fix ([05-review](05-review.md) Miss 1 — test-side parse copy):** landed. This implement pass takes [05-review](05-review.md) Miss 2 — `headingHashCount` — write only.
 
 Type: coding
 Blockers: none
@@ -31,8 +31,8 @@ Blockers: none
 [x] `placeFileLine` in `src/Shared/documents/MdRead.fs` calls `MdOutline.splitLineSentences line.kind line.text`, places the first piece on the file-line node id, and calls `addSentenceTails` for the remaining pieces at `line.depth + 1`.
 [x] `plainTails` in `src/Shared/documents/MdWrite.fs` folds childless plain children into the parent line when `endsSentence parentText` holds.
 [ ] `serializeLines` in `src/Shared/documents/MdWrite.fs` sets `hasChildren` to `not (List.isEmpty rest)` after `plainTails`, and sets `content` with `joinTailText graph text tails`. — `hasChildren` is `not (List.isEmpty kids)`; headings set `tails` to `[]` and `content` from `joinTailText graph text []` without folding `plainTails`.
-[x] `headingHashCount` in `src/Shared/documents/MdWrite.fs` returns `1` when `line.depth = 1`, the line is the first substantive serialized line, and `not line.hasChildren`; its comment names sentence tails as non-children.
-[x] After read stops heading sentence tails, `plainTails` no longer joins plain sentence-tail nodes under a heading because read does not create them; `headingHashCount` still uses `hasChildren` only, so the comment is the sole mention of ignoring heading sentence tails for the one-`#` rule.
+[ ] `headingHashCount` in `src/Shared/documents/MdWrite.fs` returns `1` when `line.depth = 1`, the line is the first substantive serialized line, and `not line.hasChildren`; its comment names sentence tails as non-children. — returns `1` when `line.depth = 1`, every prior serialized line is non-substantive, and `not line.hasChildren`; else `line.depth + 1`. The comment says childless depth-1 heading on the first line; it does not mention sentence tails.
+[ ] After read stops heading sentence tails, `plainTails` no longer joins plain sentence-tail nodes under a heading because read does not create them; `headingHashCount` still uses `hasChildren` only, so the comment is the sole mention of ignoring heading sentence tails for the one-`#` rule. — `headingHashCount` still gates on `line.hasChildren` from the full graph child list; the comment does not mention sentence tails.
 [ ] ``heading body splits and keeps md-head on the first sentence`` in `tests/Shared.Tests/MdDocumentTests.fs` checks `MdRead.read` of `# One. Two.` yields head text `One.`, class `md-head`, and one child text `Two.`. — ``heading body stays one node`` checks head text `One. Two.`, class `md-head`, and no children.
 [ ] ``heading list number does not end the sentence`` in `tests/Shared.Tests/MdDocumentTests.fs` checks `## 1. Story paths. More.` yields head text `1. Story paths.` and child `More.`. — the test keeps `1. Story paths. More.` as one heading Node with no children.
 [x] ``heading line before a table stays one node`` in `tests/Shared.Tests/MdDocumentTests.fs` checks read and cold write-read-write of `# One. Two.` + `| a |` keep one heading Node and stable bytes.
@@ -48,6 +48,22 @@ Blockers: none
 [x] ``parse of a heading sentence line stays one span node`` in `tests/Shared.Tests/MdDocumentTests.fs` calls `DocumentFormat.parseMdText text`, then `(MdReconcile.handler OutlineLcs.diffTexts).parse` on `# One. Two.`
 [x] Public seam after the lift: `DocumentFormat.parseMdText` with signature `string -> Result<SpanNode, string>`, called from the Md `DocumentHandler.parse` arm as `fun text _ _ -> parseMdText text` and from ``parse of a heading sentence line stays one span node`` for the format tree assertion.
 
+### Follow-up — Alan's write rule (2026-12-18)
+
+[x] Alan (2026-12-18): md write emits `#` for the file's first depth-1 heading and `##` for every later depth-1 heading; depth d > 1 writes d+1 hashes; drop the children condition from `headingHashCount`; read unchanged; write → read → write stable.
+[x] This slice changes md write and Workspace .md heading export wording only; md read, parse, and re-parse stay unchanged.
+[x] [Workspace .md text format](plan/document-formats/workspace-format-md.md) **Heading** rule matches Alan's write rule.
+[x] **Heading text** in Workspace .md text format matches Alan's write rule.
+[x] The heading export row in **Text to outline / outline to text** in Workspace .md text format matches Alan's write rule.
+[x] `SerializedLine` in `src/Shared/documents/MdWrite.fs` has no `hasChildren` field; `serializeLines` still walks the full graph child list.
+[x] `headingHashCount` in `src/Shared/documents/MdWrite.fs` returns `1` for the first substantive depth-1 heading in the serialized lines, and `line.depth + 1` otherwise.
+[x] ``write with md-head emits hash line`` in `tests/Shared.Tests/MdDocumentTests.fs` expects cold `MdWrite.write` of one root `md-head` to emit `# Title` (first depth-1 heading).
+[x] ``write cold emits headings and lists`` in `tests/Shared.Tests/MdDocumentTests.fs` expects the file's first depth-1 `md-head` with list children to cold-write `# section`.
+[x] ``write cold keeps plain siblings tight and pre-blanks heading`` in `tests/Shared.Tests/MdDocumentTests.fs` expects the file's first depth-1 `md-head` after two plain root siblings to cold-write `# Next`.
+[x] ``write read write of a first-line heading sentence tail keeps the input`` in `tests/Shared.Tests/MdDocumentTests.fs` asserts cold bytes equal `source` for `# One. Two.` then `body` (compatible with both rules today).
+[x] ``write read write of a later heading sentence line then body keeps the text`` in `tests/Shared.Tests/MdDocumentTests.fs` pins write-read-write byte stability; `intro` then `# One. Two.` is the first depth-1 heading, so warm write keeps `# One. Two.`.
+[x] ``write read write of a later heading sentence line then a pipe line keeps the text`` in `tests/Shared.Tests/MdDocumentTests.fs` pins write-read-write byte stability for `intro` then `# One. Two.` then `| a |`.
+
 ### Reference
 
 [ ] [Ticket rules](plan/context/ticket-rules.md).
@@ -56,7 +72,7 @@ Blockers: none
 ## Do not load
 
 [ ] Closed: re-parse and Node identity.
-[ ] Closed: write.
+[x] Closed: write — reopened for Alan's write rule (2026-12-18); this slice is write-only.
 [ ] Closed: list marker grammar, sentence split marks and pipe-table carrier rules, except where parentage under a `#` heading changes.
 [ ] Closed: other Document formats tickets.
 
@@ -68,6 +84,9 @@ Blockers: none
 4. [x] Add the four tests named in Outputs. Adjust whichever existing tests pin the old nesting under `#`.
 5. [x] Lift the Md `parse` body from `coldHandlerFor` in `src/Shared/documents/DocumentFormat.fs` into one named function; call it from the Md `DocumentHandler.parse` arm.
 6. [x] In `tests/Shared.Tests/MdDocumentTests.fs`, call that function from ``parse of a heading sentence line stays one span node`` and remove `documentFormatMdParse`.
+7. [x] Change `headingHashCount` in `src/Shared/documents/MdWrite.fs` to Alan's write rule; leave read paths unchanged.
+8. [x] Update **Heading**, **Heading text**, and the heading export row in [Workspace .md text format](plan/document-formats/workspace-format-md.md); do not load **Tables**.
+9. [x] Adjust write tests that pin the old first-line-and-childless hash rule; add Tests named in Outputs for first versus later depth-1 headings.
 
 ## Outputs
 
@@ -87,6 +106,12 @@ Blockers: none
 [x] `src/Shared/documents/DocumentFormat.fs` — `parseMdText` holds the Md cold-parse row composition and returns `Result<SpanNode, string>`; the Md arm of private `coldHandlerFor` calls it. No behavior change.
 [x] `tests/Shared.Tests/MdDocumentTests.fs` — ``parse of a heading sentence line stays one span node``; remove `documentFormatMdParse`.
 [x] Seam: ``parse of a heading sentence line stays one span node`` — call `DocumentFormat.parseMdText` on `# One. Two.` and assert one child span with text `One. Two.` and no grandchildren; keep `(MdReconcile.handler OutlineLcs.diffTexts).parse` on the same text for the reconcile tree half.
+
+[x] `src/Shared/documents/MdWrite.fs` — `headingHashCount` emits one hash for the serialized file's first depth-1 heading and two hashes for each later depth-1 heading; depth d > 1 still emits d+1 hashes; `hasChildren` and first-file-line gating are gone from that rule.
+[x] `plan/document-formats/workspace-format-md.md` — **Heading**, **Heading text**, and the heading export row state first depth-1 heading versus later depth-1 heading.
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``write cold emits headings and lists`` and ``write cold keeps plain siblings tight and pre-blanks heading`` expect one hash on the first depth-1 heading.
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``write of intro then two top-level headings uses one hash then two``.
+[x] Seam: ``write of intro then two top-level headings uses one hash then two`` — `MdRead.read` of `intro` then `# A` then `x` then `# B` then `y`, warm `MdWrite.writeWarm` emits `intro` then `# A` then `x` then `## B` then `y`, and warm write-read-write keeps that text. Cold write keeps the same heading hashes and still inserts a blank line before each heading that is not the first line.
 
 ## Stop when
 

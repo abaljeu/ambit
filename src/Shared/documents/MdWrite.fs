@@ -15,7 +15,6 @@ module MdWrite =
         content: string
         parentKind: MdLineKind
         numberIndex: int
-        hasChildren: bool
     }
 
     let private lineContent (graph: Graph) (child: ChildNode) =
@@ -121,7 +120,6 @@ module MdWrite =
                             numberAmong graph parentId child.id
                         else
                             0
-                    hasChildren = not (List.isEmpty kids)
                 }
 
                 let nextList = if isListRun kind then listDepth' + 1 else 0
@@ -176,18 +174,21 @@ module MdWrite =
         let steps = max 0 (line.depth - active - 1)
         String.replicate (steps * 2) " "
 
-    /// Depth d writes d+1 hashes, except a childless depth-1 heading on the first line.
+    /// First depth-1 heading writes `#`. Later depth-1 headings write `##`.
+    /// Depth d > 1 writes d+1 hashes.
     let private headingHashCount
         (line: SerializedLine)
         (lines: SerializedLine list)
         (index: int)
         =
-        let firstLine =
+        let firstDepth1 =
             lines
-            |> List.take index
-            |> List.forall (fun prev -> not (isSubstantive prev))
+            |> List.tryFindIndex (fun prev ->
+                prev.kind = MdLineKind.Head
+                && prev.depth = 1
+                && isSubstantive prev)
 
-        if line.depth = 1 && firstLine && not line.hasChildren then
+        if line.depth = 1 && firstDepth1 = Some index then
             1
         else
             line.depth + 1

@@ -210,7 +210,7 @@ let ``write cold emits headings and lists`` () =
         MdWrite.write graph' docId emptyComplement None
         |> requireOk "write"
     Assert.Equal(
-        "## section"
+        "# section"
         + Environment.NewLine
         + Environment.NewLine
         + "- item"
@@ -256,7 +256,7 @@ let ``write cold keeps plain siblings tight and pre-blanks heading`` () =
         |> requireOk "write"
     let nl = Environment.NewLine
     Assert.Equal(
-        "Read this." + nl + "hello" + nl + nl + "## Next" + nl,
+        "Read this." + nl + "hello" + nl + nl + "# Next" + nl,
         text)
 
 [<Fact>]
@@ -850,6 +850,22 @@ let ``write read write of a later heading sentence line then body keeps the text
 [<Fact>]
 let ``write read write of a later heading sentence line then a pipe line keeps the text`` () =
     assertWriteReadWriteStable ("intro" + nl + "# One. Two." + nl + "| a |" + nl)
+
+[<Fact>]
+let ``write of intro then two top-level headings uses one hash then two`` () =
+    let source = "intro" + nl + "# A" + nl + "x" + nl + "# B" + nl + "y" + nl
+    let written = "intro" + nl + "# A" + nl + "x" + nl + "## B" + nl + "y" + nl
+    let coldWritten =
+        "intro" + nl + nl + "# A" + nl + "x" + nl + nl + "## B" + nl + "y" + nl
+    let graph, docId, result = readDoc source
+    let firstWarm = warmText source graph docId result
+    Assert.Equal(written, firstWarm)
+    let graph2, docId2, again = readDoc firstWarm
+    Assert.Equal(written, warmText firstWarm graph2 docId2 again)
+    let firstCold = coldText graph docId result
+    Assert.Equal(coldWritten, firstCold)
+    let graph3, docId3, coldAgain = readDoc firstCold
+    Assert.Equal(coldWritten, coldText graph3 docId3 coldAgain)
 
 [<Fact>]
 let ``warm write keeps a joined sentence line`` () =
