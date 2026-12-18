@@ -37,11 +37,31 @@ The Browser is the spoken name for Gambol.Client.
 [x] A File node does not fall back to link search.
 [x] A Workspace node or a Directory node does nothing. A dot in the name is not an extension. A File node inside that Workspace or Directory still opens.
 [x] Any other node opens a link from the node text, then the first Child, in a new tab.
-[x] Run (`Ctrl+Enter`, `Alt+Enter`) calls `execRunOp` in `src/Client/Commands.fs`. `execCommandLine` runs before `submitQuery`.
-[x] `CommandRequest.isCommandLineText` in `src/Shared/CommandRequest.fs` matches a literal first-character `>` with no leading-whitespace trim. `CommandRequest.tryCommandLine` parses the first word after optional whitespace as `program` and the rest as `arguments`, returning `None` for a bare `>` or `>` followed only by whitespace.
-[x] `CommandRequest.isScanStopText` stops owner scans on `?`, `>`, or `=`. `CommandRequest.isQueryText` excludes `?` and `>` lines, so `>` wins over `=`.
-[x] `CommandRequest.tryCommandLineStart` builds an `ActorStart` for any Node kind (normal, File, Directory, Workspace) when `tryCommandLine` returns a program. `execCommandLine` posts through `queueRun` and posts nothing when there is no program.
-[x] `AmbleRun.shouldExec` and `AmbleRun.runPlan` in `src/Shared/AmbleRun.fs` skip first-character `>` lines.
+
+## Run
+
+### Sources
+
+[x] `src/Client/Commands.fs`: `execRunOp`, `execCommandLine`, `submitQuery`, `execRunAfterCommand`
+[x] `src/Shared/CommandRequest.fs`: `CommandRequest`
+[x] `src/Shared/AmbleRun.fs`: `AmbleRun`
+
+### Dispatch
+
+[x] `execRunOp` tries `execCommandLine`, `submitQuery`, then `execRunAfterCommand`.
+[x] `scanStopOnOwnerPath` stops on the first `?`, first-character `>`, or `=` from Focus to Zoom.
+[x] `commandLineNodeOnOwnerPath` picks a `>` Focus, else a `>` scan-stop.
+[x] `tryCommandLine` splits first-character `>` (no leading space) into `program` and `arguments`.
+[x] Bare `>` or whitespace-only `>`: `tryCommandLine` returns `None`. `execCommandLine` posts nothing.
+[x] `isQueryText` excludes `?` and `>`.
+[x] `AmbleRun.shouldExec` and `AmbleRun.runPlan` skip first-character `>`.
+
+### Target guard
+
+[x] `isAllowedRunTarget` negates `GraphQuery.isWorkspaceOrSystemNode` ([Workspace graph](graph.md)).
+[x] `runTargetError` returns `Error "cannot run on a workspace or system folder"`.
+[x] `tryCommandLineStart`, `tryQueryStart`, and `tryStart` reject disallowed targets.
+[x] `execRunOp`, `execCommandLine`, and `execRunAfterCommand` store `CmdLastResult.Error (Some "Run", msg)` on a rejected Focus or scan-stop and post nothing.
 
 ## First GraphAtEvent
 

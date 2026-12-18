@@ -541,7 +541,7 @@ body {
 
 .b { font-weight: bold; }
 .i { font-style: italic; }
-.redletter { color: #f00; }
+.redletter, .error { color: #f00; }
 .blueletter { color:#00f; }
 .check { text-decoration: line-through; }
 .blue { background-color: #0af8; }

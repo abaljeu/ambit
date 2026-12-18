@@ -66,6 +66,7 @@
     <Compile Include="Core\CoreActorPool.fs" />
     <Compile Include="TestActor.fs" />
     <Compile Include="SearchActor.fs" />
+    <Compile Include="CommandActor.fs" />
     <Compile Include="RunAgentActor.fs" />
     <Compile Include="Core\CoreEventDispatch.fs" />
     <Compile Include="Core\DeskLoadPush.fs" />
