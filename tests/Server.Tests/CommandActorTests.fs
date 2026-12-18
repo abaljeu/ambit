@@ -384,6 +384,8 @@ let private childRows (host: MailboxHost) (nodeId: NodeId) =
                 kid.ref, node.kind, CssClass.toList node.cssClasses, node.text)
     }
 
+let private textsOf rows = rows |> List.map (fun (_, _, _, text) -> text)
+
 let private newCommandDataDir () =
     let dataDir = newTempDir ()
     Directory.CreateDirectory(DocumentPersistPath.dataDirBase dataDir) |> ignore
@@ -449,7 +451,7 @@ let ``CommandActor re-run replaces the children of the first run`` () =
             Assert.Equal(ActorSucceeded, second)
             let! rows = childRows host cmdId
             Assert.Equal<string list>(
-                [ "second" ], rows |> List.map (fun (_, _, _, text) -> text))
+                [ "second" ], textsOf rows)
         finally
             CoreMailboxApi.dispose host
     }
@@ -476,7 +478,7 @@ let ``CommandActor keeps 1000 stdout lines then output truncated and drains to e
             let expected =
                 [ for n in 1..1000 -> string n ] @ [ "output truncated" ]
             Assert.Equal<string list>(
-                expected, rows |> List.map (fun (_, _, _, text) -> text))
+                expected, textsOf rows)
         finally
             CoreMailboxApi.dispose host
     }

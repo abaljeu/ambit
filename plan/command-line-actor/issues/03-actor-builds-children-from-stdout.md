@@ -1,5 +1,5 @@
 # 03 — The actor builds children from stdout
-**Status**: refactor
+**Status**: review
 One job: `CommandActor` captures stdout lines and, on process exit, replaces the focus node's children with one plain child node per line via public `ExprRun.materialise`, up to 1000 lines plus one final child reading `output truncated`. The job comes from the Output criteria in [spec](../spec.md).
 
 Type: coding

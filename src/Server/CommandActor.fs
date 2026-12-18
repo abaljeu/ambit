@@ -164,7 +164,7 @@ module CommandActor =
 
     /// Child text that follows the kept lines when output passed the cap.
     [<Literal>]
-    let truncatedLine = "output truncated"
+    let private truncatedLine = "output truncated"
 
     /// Replaces the focus node's children with one plain child per line.
     let private outputChildOps (graph: Graph) (focusId: NodeId) (output: CommandRunOutput) =
