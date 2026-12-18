@@ -77,7 +77,11 @@ let private createHost keys repos grok =
         { keys = keys
           repos = repos
           grok = grok
-          search = SearchActor.searchActorAt }
+          search = SearchActor.searchActorAt
+          command =
+            CommandActor.functionActorAt
+                dataDir
+                CommandActor.productionRunner }
     let pool = CoreActorPool.createWithInstall install
     pool.register (ActorName "test") TestActor.actorFn
     let host =

@@ -34,7 +34,11 @@ module RouteRegistration =
                           repos = AiRepos.fromConfig this.Config
                           grok =
                             GrokBotSettings.fromConfigBinding this.Config
-                          search = SearchActor.searchActorAt }
+                          search = SearchActor.searchActorAt
+                          command =
+                            CommandActor.functionActorAt
+                                dataDir
+                                CommandActor.productionRunner }
             }
 
     let private errorTemplate (message: string) =

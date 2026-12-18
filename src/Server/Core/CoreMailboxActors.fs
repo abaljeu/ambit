@@ -202,6 +202,7 @@ module internal CoreMailboxActors =
 
     let private admittedQueue
         context caller request reply submissionId =
+        let graph = CoreMailboxEvents.graphNow context
         match actorNameOn context request.runDefinitionId with
         | Some "test" ->
             Some (fun () ->
@@ -211,10 +212,17 @@ module internal CoreMailboxActors =
             Some (fun () ->
                 queueAdmittedAi
                     context caller request reply submissionId)
-        | _ when
-            SearchActor.isQueryRequest
-                (CoreMailboxEvents.graphNow context)
-                request ->
+        | _ when CommandActor.isCommandRequest graph request ->
+            Some (fun () ->
+                match context.pool.bootActors with
+                | None ->
+                    reply.Reply(Error "command actor is not installed")
+                | Some install ->
+                    queueAdmittedFocus
+                        install.command
+                        "command"
+                        context caller request reply submissionId)
+        | _ when SearchActor.isQueryRequest graph request ->
             Some (fun () ->
                 queueAdmittedQuery
                     context caller request reply submissionId)
@@ -230,7 +238,7 @@ module internal CoreMailboxActors =
         | Ok () ->
             CommandRequest.runTargetError graph request.runDefinitionId
 
-    /// `?test`, `?ai`, and a query are placed as Order.StartActor.
+    /// `?test`, `?ai`, `>`, and queries place Order.StartActor.
     /// Workspace and system targets reply Error. Any other name replies
     /// Error "unknown actor".
     let replyClientRequest

@@ -1,0 +1,185 @@
+namespace Gambol.Server
+
+open System
+open System.IO
+open System.Threading
+open Gambol.Shared
+
+/// Process invocation parameters for the command-line Actor.
+type CommandRunSpec =
+    { program: string
+      arguments: string
+      workingDirectory: string
+      maxOutputLines: int
+      cancelToken: CancellationToken }
+
+/// Captured process output and exit code.
+type CommandRunOutput =
+    { lines: string list
+      truncated: bool
+      exitCode: int }
+
+/// Result-based process execution seam; no exceptions escape.
+type CommandRunner = CommandRunSpec -> Async<Result<CommandRunOutput, string>>
+
+[<RequireQualifiedAccess>]
+module CommandActor =
+
+    let defaultMaxOutputLines = 1000
+
+    [<Literal>]
+    let private errorCssClass = "error"
+
+    [<Literal>]
+    let private unparsedError =
+        "operation cannot modify an unparsed document; parse it first"
+
+    type private CommandPrep =
+        | PrepFailedNoMark of string
+        | PrepFailedMark of string
+        | PrepReady of CommandRequest.CommandLine * string
+
+    /// The command Node on the server Graph is a `>` line with a program.
+    let isCommandRequest (graph: Graph) (request: ActorStart) : bool =
+        match Map.tryFind request.runDefinitionId graph.nodes with
+        | None -> false
+        | Some node -> Option.isSome (CommandRequest.tryCommandLine node.text)
+
+    let private resolveContainerPath
+        (dataDir: string)
+        (graph: Graph)
+        (containerId: NodeId)
+        : Result<string, string> =
+        if containerId = Graph.rootId then
+            Ok (DocumentPersistPath.dataDirBase dataDir)
+        else
+            match DocumentPartition.artifactDirectoryRelative graph containerId with
+            | None -> Error "no artifact path for enclosing directory"
+            | Some relativePath ->
+                DocumentPersistPath.resolveUnderDataDir dataDir relativePath
+
+    /// Resolves the enclosing container directory on disk for `nodeId`,
+    /// skipping Normal and File Nodes, and verifies that it exists.
+    let resolveWorkingDirectory
+        (dataDir: string)
+        (graph: Graph)
+        (nodeId: NodeId)
+        : Result<string, string> =
+        if String.IsNullOrWhiteSpace dataDir then
+            Error "data directory is not configured"
+        else
+            let isContainer (node: Node) = NodeKind.container node.kind
+            match GraphQuery.enclosing graph isContainer nodeId with
+            | None -> Error "no enclosing directory for node"
+            | Some containerId ->
+                match resolveContainerPath dataDir graph containerId with
+                | Error err -> Error err
+                | Ok fullPath ->
+                    if Directory.Exists fullPath then
+                        Ok fullPath
+                    else
+                        Error $"working directory does not exist: {fullPath}"
+
+    /// Runs the command with Process.Start and no shell.
+    let productionRunner : CommandRunner =
+        fun spec ->
+            async {
+                let result =
+                    ProcessExec.runCapture
+                        spec.program
+                        spec.arguments
+                        (ProcessExec.withWorkingDirectory spec.workingDirectory)
+                        None
+                return
+                    result
+                    |> Result.map (fun (exitCode, _stdout, _stderr) ->
+                        { lines = []
+                          truncated = false
+                          exitCode = exitCode })
+            }
+
+    let private addErrorClassOps (graph: Graph) (nodeId: NodeId) : Op list =
+        match Map.tryFind nodeId graph.nodes with
+        | None -> []
+        | Some node when CssClass.contains errorCssClass node.cssClasses -> []
+        | Some node ->
+            let next =
+                CssClass.toList node.cssClasses @ [ errorCssClass ]
+                |> CssClass.ofList
+            [ Op.SetClasses(nodeId, node.cssClasses, next) ]
+
+    let private postErrorClass
+        (graph: Graph)
+        (nodeId: NodeId)
+        (changes: ActorChanges)
+        : Async<unit> =
+        async {
+            match addErrorClassOps graph nodeId with
+            | [] -> ()
+            | ops ->
+                let event: Ev =
+                    { id = EventId.zero
+                      submissionId = Guid.NewGuid()
+                      authority = Authority "Actor"
+                      commandName = "Run"
+                      body = EventBody.Change ops }
+                let! _ = changes.postChanges [ event ]
+                ()
+        }
+
+    let private prepareRun
+        (dataDir: string)
+        (graph: Graph)
+        (runDefinitionId: NodeId)
+        (focusId: NodeId)
+        : CommandPrep =
+        if
+            DocumentPartition.isMemberOfInaccessibleDocument graph focusId
+            || DocumentPartition.isMemberOfInaccessibleDocument
+                graph
+                runDefinitionId
+        then
+            PrepFailedNoMark unparsedError
+        else
+            match
+                Map.tryFind runDefinitionId graph.nodes
+                |> Option.bind (fun node ->
+                    CommandRequest.tryCommandLine node.text)
+            with
+            | None -> PrepFailedNoMark "no command found"
+            | Some cmd ->
+                match resolveWorkingDirectory dataDir graph focusId with
+                | Error err -> PrepFailedMark err
+                | Ok workDir -> PrepReady(cmd, workDir)
+
+    /// Command-line Actor function. `runDefinitionId` holds `> program args`.
+    let functionActorAt
+        (dataDir: string)
+        (runner: CommandRunner)
+        (runDefinitionId: NodeId)
+        (focusId: NodeId)
+        : Gambol.Shared.ActorFunction =
+        fun run changes ->
+            async {
+                let graph = run.getGraph ()
+                match prepareRun dataDir graph runDefinitionId focusId with
+                | PrepFailedNoMark msg ->
+                    return ActorFailed msg
+                | PrepFailedMark msg ->
+                    do! postErrorClass graph focusId changes
+                    return ActorFailed msg
+                | PrepReady (cmd, workDir) ->
+                    let! cancelToken = Async.CancellationToken
+                    let spec =
+                        { program = cmd.program
+                          arguments = cmd.arguments
+                          workingDirectory = workDir
+                          maxOutputLines = defaultMaxOutputLines
+                          cancelToken = cancelToken }
+                    match! runner spec with
+                    | Error msg ->
+                        do! postErrorClass graph focusId changes
+                        return ActorFailed msg
+                    | Ok _ ->
+                        return ActorSucceeded
+            }
