@@ -110,25 +110,16 @@ module MdOutline =
 
         find start
 
-    /// A leading `N. ` on a heading is a list number, not a sentence end.
-    let private sentenceScanStart (kind: MdLineKind) (text: string) =
-        match kind with
-        | MdLineKind.Head ->
-            match numberedBody text with
-            | Some body -> text.Length - body.Length
-            | None -> 0
-        | _ -> 0
-
     /// First piece stays on the file-line node. Later pieces are sentence tails.
+    /// A heading line stays one piece.
     let splitLineSentences (kind: MdLineKind) (text: string) : (string * int) list =
         let splits =
             match kind with
-            | MdLineKind.Head
             | MdLineKind.ListItem
             | MdLineKind.StarItem
             | MdLineKind.NumberItem
             | MdLineKind.Plain -> true
-            | MdLineKind.Table | MdLineKind.Blank -> false
+            | MdLineKind.Head | MdLineKind.Table | MdLineKind.Blank -> false
 
         if not splits || text = "" then
             [ text, 0 ]
@@ -145,7 +136,7 @@ module MdOutline =
                     let sentence = text.Substring(prev, c - 1 - prev)
                     parts c rest ((sentence, prev) :: acc)
 
-            parts 0 (cuts (sentenceScanStart kind text) []) []
+            parts 0 (cuts 0 []) []
 
     let private outlineOf
         (depth: int)
