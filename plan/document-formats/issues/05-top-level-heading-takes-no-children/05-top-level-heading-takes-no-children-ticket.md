@@ -6,6 +6,8 @@ Write: a heading Node at depth d writes d+1 hashes, except a depth-1 heading tha
 
 Scope: Md read keeps a heading line as one Node, so `# One. Two.` stays one heading Node with that text.
 
+**Review-fix ([05-review](05-review.md) Miss 1 — test-side parse copy):** Lift the Document format Md `parse` body out of private `coldHandlerFor` so ``parse of a heading sentence line stays one span node`` calls one shared source definition; no test-side copy. This implement pass does not take the `headingHashCount` Miss.
+
 Type: coding
 Blockers: none
 
@@ -18,24 +20,33 @@ Blockers: none
 [x] `classifyContent` in `src/Shared/documents/MdOutline.fs` sets a heading's depth with `normalizeHeadingDepth`, then sets `active` to that depth. A plain line takes depth `active + 1`. A list marker takes depth `active + 1 + steps`. A first pipe line takes depth `active + 2`.
 [x] `parseOutlineLines` in `src/Shared/documents/MdOutline.fs` starts `active` at 0 and threads `active` from each heading.
 [x] `pushNode` in `src/Shared/documents/MdRead.fs` parents each Node under the open stack head at the line depth. `foldOutline` starts the stack at `(-1, documentRootId)`.
-[ ] `serializeLines` in `src/Shared/documents/MdWrite.fs` sets `SerializedLine.depth` from `lineDepth` during the document-root DFS; `formatLine` for `MdLineKind.Head` uses `headingHashCount` (`String.replicate (headingHashCount line lines index) "#"`), not `line.depth` alone.
+[x] `serializeLines` in `src/Shared/documents/MdWrite.fs` visits document-root children with `lineDepth`, sets each `SerializedLine.depth`, and sets `hasChildren` to `not (List.isEmpty kids)`; for `MdLineKind.Head` it skips `plainTails` and uses the full graph child list. `formatLine` for `MdLineKind.Head` uses `headingHashCount` (`String.replicate (headingHashCount line lines index) "#"`), not `line.depth` alone.
 [x] `tests/Shared.Tests/MdDocumentTests.fs` calls `MdRead.read` and `MdWrite.write`.
 
 ### Follow-up — heading line stays one Node (2026-12-18)
 
 [x] Alan (2026-12-18): heading text stays one Node; md read does not split a heading line into sentences; `# One. Two.` is one heading Node with text `One. Two.` and no sentence-tail children.
 [x] This slice stops sentence splitting for heading lines in md read only; class, line parse, re-parse, and write stay unchanged in scope.
-[x] `splitLineSentences` in `src/Shared/documents/MdOutline.fs` sets `splits` true for `MdLineKind.Head` and returns multiple `(string * int)` pieces when `nextSentenceCut` finds `. `, `? `, or `! ` after `sentenceScanStart`.
+[ ] `splitLineSentences` in `src/Shared/documents/MdOutline.fs` sets `splits` true for `MdLineKind.Head` and returns multiple `(string * int)` pieces when `nextSentenceCut` finds `. `, `? `, or `! ` after `sentenceScanStart`. — `splits` is false for `MdLineKind.Head`; a heading line returns `[ text, 0 ]` only.
 [x] `placeFileLine` in `src/Shared/documents/MdRead.fs` calls `MdOutline.splitLineSentences line.kind line.text`, places the first piece on the file-line node id, and calls `addSentenceTails` for the remaining pieces at `line.depth + 1`.
 [x] `plainTails` in `src/Shared/documents/MdWrite.fs` folds childless plain children into the parent line when `endsSentence parentText` holds.
-[x] `serializeLines` in `src/Shared/documents/MdWrite.fs` sets `hasChildren` to `not (List.isEmpty rest)` after `plainTails`, and sets `content` with `joinTailText graph text tails`.
+[ ] `serializeLines` in `src/Shared/documents/MdWrite.fs` sets `hasChildren` to `not (List.isEmpty rest)` after `plainTails`, and sets `content` with `joinTailText graph text tails`. — `hasChildren` is `not (List.isEmpty kids)`; headings set `tails` to `[]` and `content` from `joinTailText graph text []` without folding `plainTails`.
 [x] `headingHashCount` in `src/Shared/documents/MdWrite.fs` returns `1` when `line.depth = 1`, the line is the first substantive serialized line, and `not line.hasChildren`; its comment names sentence tails as non-children.
 [x] After read stops heading sentence tails, `plainTails` no longer joins plain sentence-tail nodes under a heading because read does not create them; `headingHashCount` still uses `hasChildren` only, so the comment is the sole mention of ignoring heading sentence tails for the one-`#` rule.
-[x] ``heading body splits and keeps md-head on the first sentence`` in `tests/Shared.Tests/MdDocumentTests.fs` checks `MdRead.read` of `# One. Two.` yields head text `One.`, class `md-head`, and one child text `Two.`.
-[x] ``heading list number does not end the sentence`` in `tests/Shared.Tests/MdDocumentTests.fs` checks `## 1. Story paths. More.` yields head text `1. Story paths.` and child `More.`.
-[x] ``sentence tail that owns a table writes on its own line`` in `tests/Shared.Tests/MdDocumentTests.fs` checks read of `# One. Two.` + a pipe line lists child `Two.` under the head before cold write-read-write.
+[ ] ``heading body splits and keeps md-head on the first sentence`` in `tests/Shared.Tests/MdDocumentTests.fs` checks `MdRead.read` of `# One. Two.` yields head text `One.`, class `md-head`, and one child text `Two.`. — ``heading body stays one node`` checks head text `One. Two.`, class `md-head`, and no children.
+[ ] ``heading list number does not end the sentence`` in `tests/Shared.Tests/MdDocumentTests.fs` checks `## 1. Story paths. More.` yields head text `1. Story paths.` and child `More.`. — the test keeps `1. Story paths. More.` as one heading Node with no children.
+[x] ``heading line before a table stays one node`` in `tests/Shared.Tests/MdDocumentTests.fs` checks read and cold write-read-write of `# One. Two.` + `| a |` keep one heading Node and stable bytes.
 [x] ``write read write of a first-line heading sentence tail keeps the input`` in `tests/Shared.Tests/MdDocumentTests.fs` cold write-read-writes `# One. Two.` + `body` and asserts both passes equal `source` bytes.
-[x] ``sentence tail that owns a table writes on its own line`` in `tests/Shared.Tests/MdDocumentTests.fs` cold write-read-writes `# One. Two.` + `| a |` and asserts shape and bytes match across read passes.
+
+### Follow-up — lift Document format Md parse (05-review Miss 1)
+
+[x] Alan (2026-12-18): a test that needs production logic calls one shared definition in the source, not a test-side copy; this slice lifts the Md `parse` composition accordingly.
+[x] `coldHandlerFor` in `src/Shared/documents/DocumentFormat.fs` is `let private coldHandlerFor = function`; the `DocumentCodec.Md` arm sets `DocumentHandler.parse = fun text _graph _documentRootId -> parseMdText text`.
+[x] `parseMdText` replaces `\r\n` and `\r` with `\n`, calls `MdOutline.flattenText`, `List.collect` with `MdOutline.splitLineSentences` (first row at line depth, tails at `depth + 1`), and returns `Ok (OutlineDocument.nestOutlineRows rows [])`.
+[x] `DocumentFormat.parseMdText` is the public Md cold-parse function; other public members remain `classifyCodec`, `mergeReadResult`, `classifyCodecForWrite`, `classifyCodecForRead`, `readArtifactCold`, `readArtifact`, and `writeArtifact`.
+[x] `documentFormatMdParse` is gone from `tests/Shared.Tests/MdDocumentTests.fs`.
+[x] ``parse of a heading sentence line stays one span node`` in `tests/Shared.Tests/MdDocumentTests.fs` calls `DocumentFormat.parseMdText text`, then `(MdReconcile.handler OutlineLcs.diffTexts).parse` on `# One. Two.`
+[x] Public seam after the lift: `DocumentFormat.parseMdText` with signature `string -> Result<SpanNode, string>`, called from the Md `DocumentHandler.parse` arm as `fun text _ _ -> parseMdText text` and from ``parse of a heading sentence line stays one span node`` for the format tree assertion.
 
 ### Reference
 
@@ -55,6 +66,8 @@ Blockers: none
 2. [x] Change `classifyContent` and `parseOutlineLines` in `src/Shared/documents/MdOutline.fs` so the outline depths match the **Hierarchy** example in Workspace .md text format.
 3. [x] Change `MdRead.fs` only when fold parentage needs it after the new depths.
 4. [x] Add the four tests named in Outputs. Adjust whichever existing tests pin the old nesting under `#`.
+5. [x] Lift the Md `parse` body from `coldHandlerFor` in `src/Shared/documents/DocumentFormat.fs` into one named function; call it from the Md `DocumentHandler.parse` arm.
+6. [x] In `tests/Shared.Tests/MdDocumentTests.fs`, call that function from ``parse of a heading sentence line stays one span node`` and remove `documentFormatMdParse`.
 
 ## Outputs
 
@@ -71,6 +84,9 @@ Blockers: none
 [x] `tests/Shared.Tests/MdDocumentTests.fs` — ``read of a file that starts at level 2 keeps body under that heading``. `MdRead.read` of `## title` then `body` places `body` as a child of `title`.
 [x] Seam: ``read of a file that starts at level 2 keeps body under that heading`` — `MdRead.read` of `## title` + newline + `body` yields `title` as the sole `documentRootId` child heading and `childTexts` under `title` is `[ "body" ]`.
 [x] Existing tests that pin body, list, table, reconcile, or section order under a `#` parent today: ``read heading nesting creates hierarchy``, ``read list and nested list``, ``read plain line under heading is sibling depth``, ``unchanged export reconciles with same node ids``, ``reconcile line text edit keeps ids``, ``reconcile sibling reorder updates child order``, ``reconcile section reorder updates outline under h1``, ``unchanged bytes still rebuild outline from file not graph copy``, ``numbered lists share dash depth and indent``, ``atx heading whose title starts with a number stays md-head`` (the `# 1. Opening item` block), ``heading with no paragraph inserts a table carrier``, ``paragraph is the table parent and no carrier is invented``, and round-trip read of `# head` + body in ``round trip preserves blank lines in previous text``.
+[x] `src/Shared/documents/DocumentFormat.fs` — `parseMdText` holds the Md cold-parse row composition and returns `Result<SpanNode, string>`; the Md arm of private `coldHandlerFor` calls it. No behavior change.
+[x] `tests/Shared.Tests/MdDocumentTests.fs` — ``parse of a heading sentence line stays one span node``; remove `documentFormatMdParse`.
+[x] Seam: ``parse of a heading sentence line stays one span node`` — call `DocumentFormat.parseMdText` on `# One. Two.` and assert one child span with text `One. Two.` and no grandchildren; keep `(MdReconcile.handler OutlineLcs.diffTexts).parse` on the same text for the reconcile tree half.
 
 ## Stop when
 

@@ -37,6 +37,26 @@ module DocumentFormat =
     let private warmUnavailable _ _ _ _ =
         Error "warm reconcile requires DocumentWarm with Diff"
 
+    /// Md cold parse: flatten lines, expand sentence pieces, nest outline rows.
+    let parseMdText (text: string) : Result<SpanNode, string> =
+        let normalized =
+            text.Replace("\r\n", "\n").Replace("\r", "\n")
+
+        let flats = MdOutline.flattenText normalized
+
+        let rows =
+            flats
+            |> List.collect (fun (depth, body, kind) ->
+                match MdOutline.splitLineSentences kind body with
+                | (first, _) :: rest ->
+                    (depth, first, None)
+                    :: List.map
+                        (fun (piece, _) -> depth + 1, piece, None)
+                        rest
+                | [] -> [ depth, body, None ])
+
+        Ok(OutlineDocument.nestOutlineRows rows [])
+
     /// Fable-safe cold handlers (no Diff). Warm handlers need injected Diff.
     let private coldHandlerFor =
         function
@@ -81,24 +101,7 @@ module DocumentFormat =
         | DocumentCodec.Md ->
             {
                 DocumentHandler.parse =
-                    fun text _graph _documentRootId ->
-                        let normalized =
-                            text.Replace("\r\n", "\n").Replace("\r", "\n")
-
-                        let flats = MdOutline.flattenText normalized
-
-                        let rows =
-                            flats
-                            |> List.collect (fun (depth, body, kind) ->
-                                match MdOutline.splitLineSentences kind body with
-                                | (first, _) :: rest ->
-                                    (depth, first, None)
-                                    :: List.map
-                                        (fun (text, _) -> depth + 1, text, None)
-                                        rest
-                                | [] -> [ depth, body, None ])
-
-                        Ok(OutlineDocument.nestOutlineRows rows [])
+                    fun text _graph _documentRootId -> parseMdText text
                 DocumentHandler.readCold =
                     fun text graph documentRootId ->
                         MdRead.read text documentRootId graph

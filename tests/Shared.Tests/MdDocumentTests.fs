@@ -896,25 +896,12 @@ let ``parse span of two sentences yields two span nodes`` () =
     Assert.Equal("One.", tree.children.Head.text)
     Assert.Equal("Two.", tree.children.Head.children.Head.text)
 
-let private documentFormatMdParse (text: string) : SpanNode =
-    let normalized = text.Replace("\r\n", "\n").Replace("\r", "\n")
-    let flats = MdOutline.flattenText normalized
-
-    let rows =
-        flats
-        |> List.collect (fun (depth, body, kind) ->
-            match MdOutline.splitLineSentences kind body with
-            | (first, _) :: rest ->
-                (depth, first, None)
-                :: List.map (fun (piece, _) -> depth + 1, piece, None) rest
-            | [] -> [ depth, body, None ])
-
-    OutlineDocument.nestOutlineRows rows []
-
 [<Fact>]
 let ``parse of a heading sentence line stays one span node`` () =
     let text = "# One. Two."
-    let formatTree = documentFormatMdParse text
+    let formatTree =
+        DocumentFormat.parseMdText text
+        |> requireOk "parse"
     let formatHead = formatTree.children.Head
     Assert.Equal("One. Two.", formatHead.text)
     Assert.Empty(formatHead.children)
