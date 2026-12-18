@@ -1,5 +1,5 @@
 # 08 — Run refuses a Workspace Node or system folder
-**Status**: review
+**Status**: document
 One job: Run on the Browser and the Server a priori refuses a Workspace Node (including `ROOT`), the Workspaces Node, `SYSTEM`, `TRASH`, or a Special child of `SYSTEM`, while keeping Normal Nodes (including Normal children under `ROOT` or a Workspace Node), File Nodes, and Directory Nodes (outside `SYSTEM` and `TRASH`) runnable. The job comes from the Pick criteria in [spec](../spec.md).
 
 Type: coding
