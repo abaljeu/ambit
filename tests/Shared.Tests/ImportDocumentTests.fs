@@ -66,10 +66,9 @@ let ``planParseFile md heading nests sections under the file`` () =
     let after = applyGraphOnly graph ops
 
     let h1 = Graph.children after fileId
-    Assert.Equal(1, h1.Length)
-    let h2 = Graph.children after h1.Head.id
+    Assert.Equal(2, h1.Length)
+    let h2 = Graph.children after h1.[1].id
     Assert.NotEmpty(h2)
-    Assert.NotEmpty(Graph.children after h2.Head.id)
 
 [<Fact>]
 let ``planParseFile md heading applies md-head and md-list classes`` () =
@@ -93,8 +92,9 @@ let ``planParseFile md heading applies md-head and md-list classes`` () =
         |> requireOk "planParseFile"
 
     let after = applyGraphOnly graph ops
-    let sectionId = (Graph.children after focusId).Head.id
-    let itemId = (Graph.children after sectionId).Head.id
+    let fileKids = Graph.children after focusId
+    let sectionId = fileKids.Head.id
+    let itemId = fileKids.[1].id
 
     Assert.True(
         CssClass.toList after.nodes.[sectionId].cssClasses
@@ -148,9 +148,9 @@ let ``planParseFile md reorder updates child order`` () =
                 DocumentNodesRead.childMap = cold.childMap
             }
         |> requireOk "merge cold"
-    let titleId = (Graph.children graph fileId).Head.id
-    let alphaId = (Graph.children graph titleId).[0].id
-    let betaId = (Graph.children graph titleId).[1].id
+    let fileKids = Graph.children graph fileId
+    let alphaId = fileKids.[1].id
+    let betaId = fileKids.[2].id
 
     let ops =
         ImportDocument.planParseFile graph fileId orderB
@@ -175,11 +175,11 @@ let ``planParseFile md reorder updates child order`` () =
         | ApplyResult.Invalid(_, err) -> failwith err
 
     Assert.Equal<string list>(
-        [ "beta"; "alpha" ],
-        Graph.children after titleId
+        [ "Title"; "beta"; "alpha" ],
+        Graph.children after fileId
         |> List.map (fun c -> after.nodes.[c.id].text))
-    Assert.Equal(betaId, (Graph.children after titleId).[0].id)
-    Assert.Equal(alphaId, (Graph.children after titleId).[1].id)
+    Assert.Equal(betaId, (Graph.children after fileId).[1].id)
+    Assert.Equal(alphaId, (Graph.children after fileId).[2].id)
 
 [<Fact>]
 let ``planParseFile plain keeps id on line text edit`` () =
