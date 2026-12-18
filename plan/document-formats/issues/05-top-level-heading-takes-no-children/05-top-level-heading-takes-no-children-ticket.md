@@ -5,13 +5,6 @@ One job: A person Parses a markdown File, and a top-level `#` heading takes no c
 Type: coding
 Blockers: none
 
-## Decisions
-
-1. Alan, 2026-12-18: re-parse needs no change. The existing code already handles changes to structure.
-2. Alan, 2026-12-18: there is no change to how a line is parsed. There is exactly one change to how lines get organized in hierarchy: nothing under `#`. A sentence tail, a list, a table, a `##` or any other line that today would become a child of a `#` heading sits at the `#` heading's own level instead. Everything else about the hierarchy stays as today.
-3. Alan, 2026-12-18: no new class and no special code for malformed markdown; let it work however it works. Every heading stays `md-head`, with no level distinction. Code issues go to refactoring.
-4. Alan, 2026-12-18: write is unchanged. It still writes `#` repeated to the tree depth.
-
 ## Inputs
 
 ### Working
@@ -21,7 +14,7 @@ Blockers: none
 [x] `classifyContent` in `src/Shared/documents/MdOutline.fs` sets a heading's depth with `normalizeHeadingDepth`, then sets `active` to that depth. A plain line takes depth `active + 1`. A list marker takes depth `active + 1 + steps`. A first pipe line takes depth `active + 2`.
 [x] `parseOutlineLines` in `src/Shared/documents/MdOutline.fs` starts `active` at 0 and threads `active` from each heading.
 [x] `pushNode` in `src/Shared/documents/MdRead.fs` parents each Node under the open stack head at the line depth. `foldOutline` starts the stack at `(-1, documentRootId)`.
-[x] `serializeLines` in `src/Shared/documents/MdWrite.fs` writes `#` repeated to the tree depth (Decision 4).
+[x] `serializeLines` in `src/Shared/documents/MdWrite.fs` writes `#` repeated to the tree depth.
 [x] `tests/Shared.Tests/MdDocumentTests.fs` calls `MdRead.read` and `MdWrite.write`.
 
 ### Reference
@@ -31,8 +24,8 @@ Blockers: none
 
 ## Do not load
 
-[ ] Closed: re-parse and Node identity (Decision 1).
-[ ] Closed: write (Decision 4).
+[ ] Closed: re-parse and Node identity.
+[ ] Closed: write.
 [ ] Closed: list marker grammar, sentence split marks and pipe-table carrier rules, except where parentage under a `#` heading changes.
 [ ] Closed: other Document formats tickets.
 
