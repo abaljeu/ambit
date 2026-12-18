@@ -802,21 +802,24 @@ let ``sentence round-trip writes one file line`` () =
 [<Fact>]
 let ``sentence tail that owns a table writes on its own line`` () =
     let source = "# One. Two." + nl + "| a |" + nl
-    let writtenExpect = "## One. Two." + nl + "| a |" + nl
+    let writtenExpect = "# One. Two." + nl + "| a |" + nl
     let graph, docId, result = readDoc source
     let head = (kids result.childMap docId).Head.id
     Assert.Equal<string list>([ "Two." ], childTexts result.childMap result.nodes head)
-    Assert.Equal(writtenExpect, coldText graph docId result)
-    let _, docId2, again = readDoc writtenExpect
-    let againHead = (kids again.childMap docId2).Head.id
-    Assert.Equal("One.", again.nodes.[againHead].text)
-    Assert.Equal<string list>(
-        [ "Two." ],
-        childTexts again.childMap again.nodes againHead)
-    let tail = (kids again.childMap againHead).Head.id
-    Assert.Equal<string list>(
-        [ "| a |" ],
-        childTexts again.childMap again.nodes tail)
+    let firstWrite = coldText graph docId result
+    Assert.Equal(writtenExpect, firstWrite)
+    let graph2, docId2, again = readDoc firstWrite
+    Assert.Equal<string list>(shape result docId, shape again docId2)
+    Assert.Equal(firstWrite, coldText graph2 docId2 again)
+
+[<Fact>]
+let ``write read write of a first-line heading sentence tail keeps the input`` () =
+    let source = "# One. Two." + nl + "body" + nl
+    let graph, docId, result = readDoc source
+    let firstWrite = coldText graph docId result
+    Assert.Equal(source, firstWrite)
+    let graph2, docId2, again = readDoc firstWrite
+    Assert.Equal(source, coldText graph2 docId2 again)
 
 [<Fact>]
 let ``warm write keeps a joined sentence line`` () =
