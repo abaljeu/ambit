@@ -486,6 +486,15 @@ let private coldText (graph: Graph) docId (result: MdReadResult) =
         None
     |> requireOk "write"
 
+let private warmText previous (graph: Graph) docId (result: MdReadResult) =
+    MdWrite.writeWarm
+        OutlineLcs.diffTexts
+        (withRead graph result.nodes result.childMap)
+        docId
+        result.complement
+        previous
+    |> requireOk "write"
+
 let private structuralNames = [
     "md-head"
     "md-list"
@@ -588,13 +597,12 @@ let ``list and number bodies keep the marker on the first sentence`` () =
         childTexts result.childMap result.nodes ids.[1])
 
 [<Fact>]
-let ``heading body splits and keeps md-head on the first sentence`` () =
+let ``heading body stays one node`` () =
     let _, docId, result = readDoc ("# One. Two." + nl)
     let head = (kids result.childMap docId).Head.id
-    Assert.Equal("One.", result.nodes.[head].text)
+    Assert.Equal("One. Two.", result.nodes.[head].text)
     Assert.Equal<string list>([ "md-head" ], structuralOf result.nodes head)
-    Assert.Equal<string list>([ "Two." ], childTexts result.childMap result.nodes head)
-    Assert.Empty(structuralOf result.nodes (kids result.childMap head).Head.id)
+    Assert.Empty(kids result.childMap head)
 
 [<Fact>]
 let ``heading list number does not end the sentence`` () =
@@ -610,13 +618,11 @@ let ``heading list number does not end the sentence`` () =
     Assert.Empty(kids deeper.childMap h2)
     let _, docId3, continued = readDoc ("## 1. Story paths. More." + nl)
     let h3 = (kids continued.childMap docId3).Head.id
-    Assert.Equal("1. Story paths.", continued.nodes.[h3].text)
+    Assert.Equal("1. Story paths. More.", continued.nodes.[h3].text)
     Assert.Equal<string list>(
         [ "md-head" ],
         structuralOf continued.nodes h3)
-    Assert.Equal<string list>(
-        [ "More." ],
-        childTexts continued.childMap continued.nodes h3)
+    Assert.Empty(kids continued.childMap h3)
 
 [<Fact>]
 let ``atx heading whose title starts with a number stays md-head`` () =
@@ -800,12 +806,13 @@ let ``sentence round-trip writes one file line`` () =
     Assert.Equal<string list>(shape result docId, shape again docId2)
 
 [<Fact>]
-let ``sentence tail that owns a table writes on its own line`` () =
+let ``heading line before a table stays one node`` () =
     let source = "# One. Two." + nl + "| a |" + nl
     let writtenExpect = "# One. Two." + nl + "| a |" + nl
     let graph, docId, result = readDoc source
     let head = (kids result.childMap docId).Head.id
-    Assert.Equal<string list>([ "Two." ], childTexts result.childMap result.nodes head)
+    Assert.Equal("One. Two.", result.nodes.[head].text)
+    Assert.Empty(kids result.childMap head)
     let firstWrite = coldText graph docId result
     Assert.Equal(writtenExpect, firstWrite)
     let graph2, docId2, again = readDoc firstWrite
@@ -820,6 +827,29 @@ let ``write read write of a first-line heading sentence tail keeps the input`` (
     Assert.Equal(source, firstWrite)
     let graph2, docId2, again = readDoc firstWrite
     Assert.Equal(source, coldText graph2 docId2 again)
+
+let private assertWriteReadWriteStable source =
+    let graph, docId, result = readDoc source
+    let firstCold = coldText graph docId result
+    let graph2, docId2, again = readDoc firstCold
+    let secondCold = coldText graph2 docId2 again
+    Assert.Equal(firstCold, secondCold)
+    let graph3, docId3, third = readDoc secondCold
+    Assert.Equal(secondCold, coldText graph3 docId3 third)
+    let firstWarm = warmText source graph docId result
+    let graph4, docId4, warmAgain = readDoc firstWarm
+    let secondWarm = warmText firstWarm graph4 docId4 warmAgain
+    Assert.Equal(firstWarm, secondWarm)
+    let graph5, docId5, warmThird = readDoc secondWarm
+    Assert.Equal(secondWarm, warmText secondWarm graph5 docId5 warmThird)
+
+[<Fact>]
+let ``write read write of a later heading sentence line then body keeps the text`` () =
+    assertWriteReadWriteStable ("intro" + nl + "# One. Two." + nl + "body" + nl)
+
+[<Fact>]
+let ``write read write of a later heading sentence line then a pipe line keeps the text`` () =
+    assertWriteReadWriteStable ("intro" + nl + "# One. Two." + nl + "| a |" + nl)
 
 [<Fact>]
 let ``warm write keeps a joined sentence line`` () =

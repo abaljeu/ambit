@@ -192,7 +192,11 @@ module MdRead =
         (line: MdOutline.OutlineLine)
         (nodeId: NodeId)
         =
-        let parts = MdOutline.splitLineSentences line.kind line.text |> List.map fst
+        let parts =
+            if line.kind = MdLineKind.Head then
+                [ line.text ]
+            else
+                MdOutline.splitLineSentences line.kind line.text |> List.map fst
 
         let first, tails =
             match parts with
