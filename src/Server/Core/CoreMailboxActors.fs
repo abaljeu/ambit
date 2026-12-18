@@ -220,8 +220,19 @@ module internal CoreMailboxActors =
                     context caller request reply submissionId)
         | _ -> None
 
+    let private requestTargetError
+        (context: MailboxContext)
+        (request: Gambol.Shared.ActorStart)
+        : Result<unit, string> =
+        let graph = CoreMailboxEvents.graphNow context
+        match CommandRequest.runTargetError graph request.focusId with
+        | Error err -> Error err
+        | Ok () ->
+            CommandRequest.runTargetError graph request.runDefinitionId
+
     /// `?test`, `?ai`, and a query are placed as Order.StartActor.
-    /// Any other name replies Error "unknown actor".
+    /// Workspace and system targets reply Error. Any other name replies
+    /// Error "unknown actor".
     let replyClientRequest
         (context: MailboxContext)
         (placed: PlacedOrder)
@@ -231,13 +242,18 @@ module internal CoreMailboxActors =
         =
         let submissionId = placed.orderId.Value
         replyStoredOr context reply submissionId (fun () ->
-            match
-                admittedQueue
-                    context caller request reply submissionId
-            with
-            | Some queue ->
-                whenAdmitted context caller reply queue
-            | None -> reply.Reply(Error "unknown actor"))
+            match requestTargetError context request with
+            | Error err ->
+                whenAdmitted context caller reply (fun () ->
+                    reply.Reply(Error err))
+            | Ok () ->
+                match
+                    admittedQueue
+                        context caller request reply submissionId
+                with
+                | Some queue ->
+                    whenAdmitted context caller reply queue
+                | None -> reply.Reply(Error "unknown actor"))
 
     /// A fresh cancel replies the stored stop, or EventId.zero.
     let replyPlacedCancel

@@ -126,71 +126,78 @@ let private submitQuery
         committed.eventId
     |> queueRunOption committed commitEffects
 
-let private textAt (graph: Graph) (id: NodeId) =
-    match Map.tryFind id graph.nodes with
-    | Some node -> node.text
-    | None -> ""
+let private runError
+    (committed: VM)
+    (commitEffects: Effect list)
+    (msg: string)
+    : VM * Effect list =
+    { committed with
+        lastCmdResult = Some (CmdLastResult.Error (Some "Run", msg)) },
+    commitEffects
 
 let private queueCommandLine
     (committed: VM)
     (commitEffects: Effect list)
-    (zoomId: NodeId)
     (nodeId: NodeId)
     : (VM * Effect list) option =
     CommandRequest.tryCommandLineStart
         committed.graph
         committed.siteMap
-        zoomId
+        committed.zoomRoot
         nodeId
         committed.eventId
     |> queueRunOption committed commitEffects
 
-let private commandLineNode
-    (graph: Graph)
-    (focusId: NodeId)
-    (zoomId: NodeId)
-    : NodeId option =
-    if CommandRequest.isCommandLineText (textAt graph focusId) then
-        Some focusId
-    else
-        match CommandRequest.scanStopOnOwnerPath graph focusId zoomId with
-        | Some id when
-            CommandRequest.isCommandLineText (textAt graph id) ->
-            Some id
-        | _ -> None
-
-/// `>` before `=`. A `>` line with no program posts nothing.
+/// `>` before `=`. Refused targets error; bare `>` posts nothing.
 let private execCommandLine
     (committed: VM)
     (commitEffects: Effect list)
     (focusId: NodeId)
-    (zoomId: NodeId)
     : (VM * Effect list) option =
-    match commandLineNode committed.graph focusId zoomId with
+    match
+        CommandRequest.commandLineNodeOnOwnerPath
+            committed.graph focusId committed.zoomRoot
+    with
     | None -> None
     | Some id ->
-        match queueCommandLine committed commitEffects zoomId id with
-        | Some ran -> Some ran
-        | None -> Some (committed, commitEffects)
+        match CommandRequest.runTargetError committed.graph id with
+        | Error msg -> Some (runError committed commitEffects msg)
+        | Ok () ->
+            match queueCommandLine committed commitEffects id with
+            | Some ran -> Some ran
+            | None -> Some (committed, commitEffects)
+
+let private scanStopTargetError
+    (committed: VM)
+    (focusId: NodeId)
+    : string option =
+    CommandRequest.scanStopOnOwnerPath
+        committed.graph focusId committed.zoomRoot
+    |> Option.bind (fun scanId ->
+        match CommandRequest.runTargetError committed.graph scanId with
+        | Error msg -> Some msg
+        | Ok () -> None)
 
 let private execRunAfterCommand
     (committed: VM)
     (commitEffects: Effect list)
     (focusId: NodeId)
-    (zoomId: NodeId)
     : VM * Effect list =
     match submitQuery committed commitEffects focusId with
     | Some ran -> ran
     | None ->
-        if CommandRequest.isAmbleScanStop
-            committed.graph focusId zoomId then
+        match scanStopTargetError committed focusId with
+        | Some msg -> runError committed commitEffects msg
+        | None when
+            CommandRequest.isAmbleScanStop
+                committed.graph focusId committed.zoomRoot ->
             execAmbleRunOp committed commitEffects focusId
-        else
+        | None ->
             match
                 CommandRequest.tryStart
                     committed.graph
                     committed.siteMap
-                    zoomId
+                    committed.zoomRoot
                     focusId
                     committed.eventId with
             | Ok request ->
@@ -199,10 +206,7 @@ let private execRunAfterCommand
                 if AmbleRun.shouldExec committed.graph focusId then
                     execAmbleRunOp committed commitEffects focusId
                 else
-                    { committed with
-                        lastCmdResult =
-                            Some (CmdLastResult.Error (Some "Run", msg)) },
-                    commitEffects
+                    runError committed commitEffects msg
 
 let private execRunOp (model: VM) : VM * Effect list =
     match model.selectedNodes with
@@ -217,14 +221,12 @@ let private execRunOp (model: VM) : VM * Effect list =
             | None -> committed, commitEffects
             | Some sel ->
                 let focusId = focusedNodeId committed.graph sel
-                let zoomId = committed.zoomRoot
-                match
-                    execCommandLine
-                        committed commitEffects focusId zoomId with
-                | Some ran -> ran
-                | None ->
-                    execRunAfterCommand
-                        committed commitEffects focusId zoomId)
+                match CommandRequest.runTargetError committed.graph focusId with
+                | Error msg -> runError committed commitEffects msg
+                | Ok () ->
+                    match execCommandLine committed commitEffects focusId with
+                    | Some ran -> ran
+                    | None -> execRunAfterCommand committed commitEffects focusId)
 
 let private splitAtCursor () : Updater option =
     let text = readEditInputValue ()

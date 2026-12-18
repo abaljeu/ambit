@@ -293,3 +293,62 @@ let ``posted gate start replies unknown actor`` () =
         finally
             CoreMailboxApi.dispose host
     }
+
+[<Fact>]
+let ``posted ActorStart on Workspace or SYSTEM is refused with no lifecycle row`` () =
+    task {
+        let host = hostNow ()
+        try
+            let wsId = NodeId.New()
+            let sysFileId = NodeId.New()
+            let seed =
+                posted
+                    "seed"
+                    (EventBody.Change
+                        [ Op.NewSpecialNode(wsId, Workspace, "home")
+                          Op.Replace(
+                              Graph.workspacesId,
+                              [],
+                              [ ChildNode.owner wsId ])
+                          Op.SetText(wsId, "home", "?test hello")
+                          Op.NewSpecialNode(sysFileId, File, "config.md")
+                          Op.Replace(
+                              Graph.systemId,
+                              [],
+                              [ ChildNode.owner sysFileId ]) ])
+            let! seeded =
+                CoreMailboxApi.postEvents host testCaller [ seed ]
+                |> Async.StartAsTask
+            requireOk "seed" seeded |> ignore
+            let! eventId =
+                CoreMailboxApi.getEventId host |> Async.StartAsTask
+            let refusedTargets =
+                [ Graph.rootId
+                  wsId
+                  Graph.workspacesId
+                  Graph.systemId
+                  Graph.trashId
+                  sysFileId ]
+            for targetId in refusedTargets do
+                let! result =
+                    CoreMailboxApi.postEvents
+                        host testCaller [ queryStart Graph.rootId targetId eventId ]
+                    |> Async.StartAsTask
+                Assert.Equal(
+                    Error "cannot run on a workspace or system folder",
+                    result)
+            let! history =
+                CoreMailboxApi.eventsSince host EventId.zero
+                |> Async.StartAsTask
+            let lifecycleOrOrder =
+                history.events
+                |> List.exists (fun event ->
+                    match event.body with
+                    | EventBody.ActorStart _
+                    | EventBody.ActorStop _
+                    | EventBody.Order (Order.StartActor _) -> true
+                    | _ -> false)
+            Assert.False(lifecycleOrOrder, "refused ActorStart logged lifecycle or order")
+        finally
+            CoreMailboxApi.dispose host
+    }

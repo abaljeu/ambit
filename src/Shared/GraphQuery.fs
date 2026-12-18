@@ -395,6 +395,16 @@ module GraphQuery =
     let owner (graph: Graph) (id: NodeId option) : NodeId option =
         id |> Option.bind (fun nid -> Map.tryFind nid graph.ownerParentByChild)
 
+    /// True for ROOT, Workspaces, SYSTEM, TRASH, a Special child of SYSTEM,
+    /// or any Special Workspace node.
+    let isWorkspaceOrSystemNode (graph: Graph) (nodeId: NodeId) : bool =
+        nodeId = GraphBuild.rootId
+        || GraphBuild.isSystemFolderNode nodeId
+        || GraphBuild.isSpecialSystemDirectoryMember graph nodeId
+        || match Map.tryFind nodeId graph.nodes with
+           | Some { kind = Special Workspace } -> true
+           | _ -> false
+
     let private isEnclosingWorkspaceNode (node: Node) : bool =
         match node.kind with
            | Special Workspace -> true

@@ -376,7 +376,11 @@ let ``owner scan stops at a > line and that line starts the command`` () =
         CommandRequest.scanStopOnOwnerPath bareGraph bareIds.[1] bareIds.[0])
     Assert.Equal(None, commandStart bareGraph bareMap bareIds.[0] bareIds.[0])
 
-    for kind in [ File; Directory; Workspace ] do
+    Assert.Equal(
+        Some commandId,
+        CommandRequest.commandLineNodeOnOwnerPath graph focusId commandId)
+
+    for kind in [ File; Directory ] do
         let node = graph.nodes.[commandId]
         let special =
             { graph with
@@ -384,6 +388,8 @@ let ``owner scan stops at a > line and that line starts the command`` () =
                     graph.nodes
                     |> Map.add commandId { node with kind = Special kind } }
         Assert.Equal(Special kind, special.nodes.[commandId].kind)
+        Assert.True(CommandRequest.isAllowedRunTarget special commandId)
+        Assert.Equal(Ok (), CommandRequest.runTargetError special commandId)
         match commandStart special siteMap commandId commandId with
         | None -> failwith "expected command start on a special node"
         | Some request ->
@@ -391,3 +397,116 @@ let ``owner scan stops at a > line and that line starts the command`` () =
         Assert.Equal(
             Some commandId,
             CommandRequest.scanStopOnOwnerPath special focusId commandId)
+
+    let wsNode = graph.nodes.[commandId]
+    let workspaceGraph =
+        { graph with
+            nodes =
+                graph.nodes
+                |> Map.add commandId { wsNode with kind = Special Workspace } }
+    Assert.False(CommandRequest.isAllowedRunTarget workspaceGraph commandId)
+    Assert.Equal(
+        Error "cannot run on a workspace or system folder",
+        CommandRequest.runTargetError workspaceGraph commandId)
+    Assert.Equal(None, commandStart workspaceGraph siteMap commandId commandId)
+    Assert.Equal(
+        Some commandId,
+        CommandRequest.scanStopOnOwnerPath workspaceGraph focusId commandId)
+
+[<Fact>]
+let ``runTargetError refuses Workspace and system folders and allows Normal, File, and Directory``
+    ()
+    =
+    let g0 = Graph.create ()
+    let sysFileId = NodeId.New()
+    let wsId = NodeId.New()
+    let dirId = NodeId.New()
+    let fileId = NodeId.New()
+    let sysFile =
+        Node.Create(
+            sysFileId,
+            text = "> git",
+            name = Filename.Ok "sys.md",
+            owner = Graph.systemId,
+            kind = Special File)
+    let wsNode =
+        Node.Create(
+            wsId,
+            text = "> git",
+            name = Filename.Ok "home",
+            owner = Graph.workspacesId,
+            kind = Special Workspace)
+    let dirNode =
+        Node.Create(
+            dirId,
+            text = "> git",
+            name = Filename.Ok "docs",
+            owner = wsId,
+            kind = Special Directory)
+    let fileNode =
+        Node.Create(
+            fileId,
+            text = "> git",
+            name = Filename.Ok "note.md",
+            owner = dirId,
+            kind = Special File)
+    let g1 =
+        g0
+        |> Graph.addDetachedNode sysFile
+        |> Graph.addDetachedNode wsNode
+        |> Graph.addDetachedNode dirNode
+        |> Graph.addDetachedNode fileNode
+    let g2, rootNormalId = Graph.newNode "> git" g1
+    let g3, wsNormalId = Graph.newNode "> git" g2
+    let rootKids = Graph.children g3 Graph.rootId
+    let g4 =
+        Graph.replace Graph.systemId 0 [] (owned [ sysFileId ]) g3
+        |> requireOk "system->file"
+        |> Graph.replace Graph.workspacesId 0 [] (owned [ wsId ])
+        |> requireOk "workspaces->ws"
+        |> Graph.replace Graph.rootId rootKids.Length [] (owned [ rootNormalId ])
+        |> requireOk "root->normal"
+        |> Graph.replace wsId 0 [] (owned [ wsNormalId; dirId ])
+        |> requireOk "ws->children"
+        |> Graph.replace dirId 0 [] (owned [ fileId ])
+        |> requireOk "dir->file"
+    let setCommandText (id: NodeId) (g: Graph) =
+        let node = g.nodes.[id]
+        { g with nodes = Map.add id { node with text = "> git" } g.nodes }
+    let graph =
+        [ Graph.rootId; Graph.workspacesId; Graph.systemId; Graph.trashId ]
+        |> List.fold (fun acc id -> setCommandText id acc) g4
+    let siteMap, _ = buildSiteMapFrom graph Graph.rootId (Sid 0)
+    let refused =
+        [ Graph.rootId
+          Graph.workspacesId
+          Graph.systemId
+          Graph.trashId
+          sysFileId
+          wsId ]
+    for id in refused do
+        Assert.False(CommandRequest.isAllowedRunTarget graph id)
+        Assert.Equal(
+            Error "cannot run on a workspace or system folder",
+            CommandRequest.runTargetError graph id)
+        Assert.Equal(None, commandStart graph siteMap Graph.rootId id)
+        Assert.Equal(
+            None,
+            CommandRequest.tryQueryStart
+                graph siteMap Graph.rootId id EventId.zero)
+        Assert.Equal(
+            Error "cannot run on a workspace or system folder",
+            CommandRequest.tryStart
+                graph siteMap Graph.rootId id EventId.zero)
+    let allowed = [ rootNormalId; wsNormalId; dirId; fileId ]
+    for id in allowed do
+        Assert.True(CommandRequest.isAllowedRunTarget graph id)
+        Assert.Equal(Ok (), CommandRequest.runTargetError graph id)
+        match commandStart graph siteMap id id with
+        | None -> failwith "expected command start for allowed node"
+        | Some request ->
+            Assert.Equal(id, request.focusId)
+            Assert.Equal(id, request.runDefinitionId)
+    let absentId = NodeId.New()
+    Assert.True(CommandRequest.isAllowedRunTarget graph absentId)
+    Assert.Equal(Ok (), CommandRequest.runTargetError graph absentId)
