@@ -8,6 +8,7 @@ Actual: 4h10m
 
 ## Notes
 
+- 2026-12-18 — [05 — A top-level heading takes no children](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-top-level-heading-takes-no-children-ticket.md) Status `build`. Review Miss names heading sentence split on Document format parse and Md reconcile parse. Cold read, paste, import, and Md reconcile read keep `# One. Two.` as one Node. Full suite passed. Stage stays `build`.
 - 2026-12-18 — [05 — A top-level heading takes no children](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-top-level-heading-takes-no-children-ticket.md) Status `refactor`. Review Miss is empty. Five Shared tests now find body, list, and `##` nodes as File children beside `#`. Full suite passed. Stage stays `build`.
 - 2026-12-18 — [05 — A top-level heading takes no children](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-top-level-heading-takes-no-children-ticket.md) Status `build`. Review Miss names five failing tests and sentence tails under `#`. Parse places lines after `#` beside that heading. `##` through `######` sit at depth `#` count − 1. Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `try`. [04 — Doc](plan/document-formats/issues/04-markdown-parse-handles-tables/04-doc.md) records the module map and the table header id on a re-parse. Stage stays `build`.
