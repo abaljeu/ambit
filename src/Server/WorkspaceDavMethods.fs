@@ -140,7 +140,7 @@ module WorkspaceDavMethods =
                 Error ex.Message
 
     let internal handlePut
-        (land: WorkspaceDavPath.WorkspaceFileLand)
+        (landFile: WorkspaceDavPath.WorkspaceFileLand)
         (resolved: WorkspaceDavPath.Resolved)
         (req: HttpRequest)
         =
@@ -159,7 +159,7 @@ module WorkspaceDavMethods =
                 let! bytes = readAllBytes req
                 let existed = File.Exists resolved.fullPath
                 let written =
-                    land resolved.label resolved.relative (fun () ->
+                    landFile resolved.label resolved.relative (fun () ->
                         writeLandedFile
                             resolved.fullPath
                             bytes

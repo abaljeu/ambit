@@ -14,7 +14,7 @@ open Gambol.Shared
 module WorkspaceWebDav =
 
     type private DavCall = {
-        land: WorkspaceDavPath.WorkspaceFileLand
+        landFile: WorkspaceDavPath.WorkspaceFileLand
         isAuthenticated: HttpRequest -> bool
         dataDir: string
     }
@@ -39,7 +39,7 @@ module WorkspaceWebDav =
                         return WorkspaceDavMethods.handlePropfind resolved ctx.Request
                     | "GET" -> return WorkspaceDavMethods.handleGet resolved
                     | "PUT" ->
-                        return! WorkspaceDavMethods.handlePut call.land resolved ctx.Request
+                        return! WorkspaceDavMethods.handlePut call.landFile resolved ctx.Request
                     | "MKCOL" -> return WorkspaceDavMethods.handleMkcol resolved
                     | _ -> return Results.StatusCode(405)
         }
@@ -268,7 +268,7 @@ module WorkspaceWebDav =
         let host = {
             app = this
             call = {
-                land = landFile
+                landFile = landFile
                 isAuthenticated = this.Auth.IsAuthenticated
                 dataDir = this.DataDir
             }
