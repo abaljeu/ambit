@@ -111,7 +111,7 @@ The graph is the central data structure of the outliner.  There are rules for wo
 [ ] F2 rename is `Op.SetName` for a directory or a file. A normal node rename changes `Node.name` only. Workspace rename stays refused. Edit node keeps Enter only.
 [x] Named workspaces and Root-owned Files and Directories share one `DataDir` top-level namespace. Comparison ignores case. `Graph.replace` and `Graph.setName` reject a collision. Create planners auto-rename with the unused-name helpers.
 [x] Nested File and Directory names collide only inside the same artifact directory. That directory is the nearest Workspace or Directory on the owner chain.
-[x] The canonical `Workspaces`, `Trash`, and `ROOT` ids cannot be renamed.
+[x] `GraphQuery.isWorkspaceOrSystemNode` in `src/Shared/GraphQuery.fs` matches `ROOT`, `Workspaces`, `SYSTEM`, `TRASH`, a Special child of `SYSTEM`, and any `Special Workspace` Node. `NodeRenameOps.isRenameAllowed` in `src/Shared/DocumentPathMove.fs` and `CommandRequest.isAllowedRunTarget` in `src/Shared/CommandRequest.fs` share this check.
 [x] No dedicated workspace-removal op.
 [x] Soft delete reparents the owner under `trashId` (`MoveToTrash`).
 [x] Tests: [Workspace ops tests](tests/Shared.Tests/WorkspaceOpsTests.fs).

@@ -37,14 +37,15 @@ The Browser is the spoken name for Gambol.Client.
 [x] A File node does not fall back to link search.
 [x] A Workspace node or a Directory node does nothing. A dot in the name is not an extension. A File node inside that Workspace or Directory still opens.
 [x] Any other node opens a link from the node text, then the first Child, in a new tab.
-[x] Run (`Ctrl+Enter`, `Alt+Enter`) calls `execRunOp` in `src/Client/Commands.fs`. `execCommandLine` runs before `submitQuery`.
-[x] `CommandRequest.isCommandLineText` in `src/Shared/CommandRequest.fs` matches a literal first-character `>` with no leading-whitespace trim. `CommandRequest.tryCommandLine` parses the first word after optional whitespace as `program` and the rest as `arguments`, returning `None` for a bare `>` or `>` followed only by whitespace.
-[x] `CommandRequest.isScanStopText` stops owner scans on `?`, `>`, or `=`. `CommandRequest.isQueryText` excludes `?` and `>` lines, so `>` wins over `=`.
-[x] `GraphQuery.isWorkspaceOrSystemNode` in `src/Shared/GraphQuery.fs` matches `ROOT`, `Workspaces`, `SYSTEM`, `TRASH`, a Special child of `SYSTEM`, and any `Special Workspace` Node; `NodeRenameOps.isRenameAllowed` in `src/Shared/DocumentPathMove.fs` and `CommandRequest.isAllowedRunTarget` in `src/Shared/CommandRequest.fs` share this predicate.
-[x] `CommandRequest.runTargetError` returns `"cannot run on a workspace or system folder"` for disallowed targets, and `CommandRequest.commandLineNodeOnOwnerPath` resolves a `>` Focus Node or owner-scan stop.
-[x] `CommandRequest.tryCommandLineStart` builds an `ActorStart` for Normal Nodes (including Normal children under `ROOT` or a Workspace Node), File Nodes, and Directory Nodes outside `SYSTEM` and `TRASH` when `tryCommandLine` returns a program, returning `None` for a Workspace Node (including `ROOT`), the Workspaces Node, `SYSTEM`, `TRASH`, or a Special child of `SYSTEM`. `execCommandLine` posts through `queueRun`, posts nothing when an allowed `>` line has no program, and refuses Workspace and system-folder targets before posting.
-[x] `execRunOp` and `execRunAfterCommand` in `src/Client/Commands.fs` refuse disallowed Focus or scan-stop targets with `CmdLastResult.Error (Some "Run", "cannot run on a workspace or system folder")`, and `CoreMailboxActors.replyClientRequest` in `src/Server/Core/CoreMailboxActors.fs` refuses those targets with `Error "cannot run on a workspace or system folder"` and stores no lifecycle row.
-[x] `AmbleRun.shouldExec` and `AmbleRun.runPlan` in `src/Shared/AmbleRun.fs` skip first-character `>` lines.
+
+## Run
+
+[x] Run (`Ctrl+Enter`, `Alt+Enter`) calls `execRunOp` in `src/Client/Commands.fs`, which checks `execCommandLine` before `submitQuery`.
+[x] `CommandRequest.isScanStopText` in `src/Shared/CommandRequest.fs` stops owner scans from Focus to Zoom on `?`, first-character `>`, or `=`.
+[x] `CommandRequest.isCommandLineText` matches a first-character `>` with no leading-whitespace trim; `CommandRequest.tryCommandLine` splits the first word as `program` and the rest as `arguments`, returning `None` when no program follows.
+[x] `CommandRequest.isQueryText` matches `=` excluding `?` and `>`; `AmbleRun.shouldExec` and `AmbleRun.runPlan` in `src/Shared/AmbleRun.fs` skip first-character `>` lines.
+[x] `CommandRequest.runTargetError` rejects `GraphQuery.isWorkspaceOrSystemNode` targets with `"cannot run on a workspace or system folder"`; `tryCommandLineStart`, `tryQueryStart`, and `tryStart` refuse those targets.
+[x] `execRunOp`, `execCommandLine` (via `CommandRequest.commandLineNodeOnOwnerPath`), and `execRunAfterCommand` store `CmdLastResult.Error (Some "Run", msg)` on a rejected Focus or scan-stop target and post nothing; a bare `>` on an allowed target posts nothing with no error.
 
 ## First GraphAtEvent
 
