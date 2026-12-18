@@ -1741,3 +1741,180 @@ let ``creation undo in the Poll reconcile`` () =
     Assert.Equal(
         1,
         children |> List.filter (fun child -> child.id = createdId) |> List.length)
+
+[<Fact>]
+let ``applySyncResponse unwinds pending when Server Replace old span is out of bounds`` () =
+    let graph0 = Graph.create ()
+    let graphP, parentId = Graph.newNode "parent" graph0
+    let graphA, nodeA = Graph.newNode "a" graphP
+    let graphB, nodeB = Graph.newNode "b" graphA
+    let graphC, nodeC = Graph.newNode "c" graphB
+    let baseGraph =
+        match
+            Graph.replace
+                graph0.root
+                0
+                []
+                [ ChildNode.owner parentId ]
+                graphC
+        with
+        | Error msg -> failwith msg
+        | Ok rooted ->
+            match
+                Graph.replace
+                    parentId
+                    0
+                    []
+                    [ ChildNode.owner nodeA; ChildNode.owner nodeB ]
+                    rooted
+            with
+            | Error msg -> failwith msg
+            | Ok parented -> parented
+    let del1Ops =
+        [ Op.Replace(
+              parentId,
+              [ ChildNode.owner nodeA; ChildNode.owner nodeB ],
+              [ ChildNode.owner nodeB ]) ]
+    let del2Ops = [ Op.Replace(parentId, [ ChildNode.owner nodeB ], []) ]
+    let del1 = pendingChange (System.Guid.NewGuid()) del1Ops
+    let del2 = pendingChange (System.Guid.NewGuid()) del2Ops
+    let optimistic =
+        baseGraph
+        |> fun g -> graphAfterOps g del1Ops
+        |> fun g -> graphAfterOps g del2Ops
+    let state =
+        { ClientSyncState.create
+            optimistic
+            EventId.zero
+            (ClientHistory.clear ()) with
+            pending = [ del1; del2 ] }
+    let serverEdit =
+        pendingChange
+            (System.Guid.NewGuid())
+            [ Op.Replace(
+                  parentId,
+                  [ ChildNode.owner nodeA; ChildNode.owner nodeB ],
+                  [ ChildNode.owner nodeA
+                    ChildNode.owner nodeB
+                    ChildNode.owner nodeC ]) ]
+        |> fun event -> { event with id = EventIdFixtures.storedId 1 }
+    let result =
+        requireSync
+            "out-of-bounds server replace"
+            { events = [ serverEdit ]; nodes = []; childMap = Map.empty }
+            state
+    Assert.Equal(EventIdFixtures.storedId 1, result.eventId)
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner nodeC ],
+        Graph.children result.graph parentId)
+
+let private namedFile (id: NodeId) (name: string) (owner: NodeId) =
+    Node.Create(
+        id,
+        text = name,
+        name = Filename.create name,
+        owner = owner,
+        kind = Special File,
+        documentState = Unparsed)
+
+let private workspaceWithTrashTwinAndSecond () =
+    let wsId = NodeId.New()
+    let firstId = NodeId.New()
+    let secondId = NodeId.New()
+    let previousId = NodeId.New()
+    let ws =
+        Node.Create(
+            wsId,
+            text = "home",
+            name = Filename.create "home",
+            owner = Graph.workspacesId,
+            kind = Special Workspace,
+            documentState = Current)
+    let nodes =
+        [ ws
+          namedFile firstId "notes.txt" wsId
+          namedFile secondId "second.txt" wsId
+          namedFile previousId "notes.txt" Graph.trashId ]
+    let place parentId childId graph =
+        let len = (Graph.children graph parentId).Length
+        Graph.replace parentId len [] [ ChildNode.owner childId ] graph
+        |> ModelBuilder.requireOk "place"
+    let serverGraph =
+        Graph.create ()
+        |> addDetachedMany nodes
+        |> place Graph.workspacesId wsId
+        |> place wsId firstId
+        |> place wsId secondId
+        |> place Graph.trashId previousId
+    serverGraph, wsId, firstId, secondId, previousId
+
+let private deleteAtIndexOps (graph: Graph) (parentId: NodeId) (index: int) =
+    let classified =
+        ViewModelDeleteOps.classifyDeleteForChildSpan graph parentId index (index + 1)
+    ViewModelDeleteOps.planDeleteChildSpan graph classified
+
+[<Fact>]
+let ``consumeCatchUpPollRetainingBaseline keeps baseline when pending fails to reapply`` () =
+    let serverGraph, wsId, firstId, secondId, previousId =
+        workspaceWithTrashTwinAndSecond ()
+    let client0 = ResidentProjection.visibleClosureGraph (Some firstId) serverGraph
+    let del1Ops = deleteAtIndexOps client0 wsId 0
+    let client1 = graphAfterOps client0 del1Ops
+    let del2Ops = deleteAtIndexOps client1 wsId 0
+    let del2 = pendingChange (System.Guid.NewGuid()) del2Ops
+    let del1Id = EventIdFixtures.storedId 1
+    let del1Event =
+        { pendingChange (System.Guid.NewGuid()) del1Ops with id = del1Id }
+    let amendedDel1Ops =
+        match ChangeAmendment.applyPosted false del1Id del1Event del1Ops
+                  { graph = serverGraph; eventId = EventId.zero } with
+        | ApplyResult.Changed _, true, ops -> ops
+        | other -> failwith $"expected amended delete1, got {other}"
+    let amendedDel1 = { del1Event with body = EventBody.Change amendedDel1Ops }
+    let baseline : CatchUpBaseline =
+        { eventId = EventId.zero; graph = client0 }
+    let state =
+        { ClientSyncState.create
+            (graphAfterOps client1 del2Ops)
+            EventId.zero
+            (ClientHistory.clear ()) with
+            pending = [ del2 ] }
+    match
+        SyncLogic.consumeCatchUpPollRetainingBaseline
+            baseline [ amendedDel1 ] del1Id state
+    with
+    | Error msg -> failwith msg
+    | Ok (next, Some retained) ->
+        Assert.Equal(del1Id, retained.eventId)
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner firstId ],
+            Graph.children retained.graph Graph.trashId)
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner firstId ],
+            Graph.children next.graph Graph.trashId)
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner secondId ],
+            Graph.children next.graph wsId)
+        Assert.False(Map.containsKey previousId retained.graph.ownerParentByChild)
+    | Ok (_, None) -> failwith "expected retained baseline"
+
+    let independent =
+        pendingChange
+            (System.Guid.NewGuid())
+            [ Op.SetText(wsId, "home", "renamed") ]
+    let independentState =
+        { ClientSyncState.create
+            (graphAfterOps client1 [ Op.SetText(wsId, "home", "renamed") ])
+            EventId.zero
+            (ClientHistory.clear ()) with
+            pending = [ independent ] }
+    match
+        SyncLogic.consumeCatchUpPollRetainingBaseline
+            baseline [ amendedDel1 ] del1Id independentState
+    with
+    | Error msg -> failwith msg
+    | Ok (next, None) ->
+        Assert.Equal("renamed", next.graph.nodes.[wsId].text)
+    | Ok (_, Some _) -> failwith "expected cleared baseline when all pending reapplied"
+
+
