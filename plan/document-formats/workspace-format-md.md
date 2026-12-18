@@ -133,7 +133,7 @@ This stays one Node. The period inside `AGENTS.md` is not followed by a space.
 
 This stays one Node. The class is `md-table`. Pipe text is not sentence-split.
 
-On write, take the parent's direct children that are childless and have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts onto the parent file line with one space. A plain child that has children is its own plain file line.
+On write, take the parent's direct children that are childless and have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts onto the parent file line with one space. A heading Node writes each child on its own file line. A plain child that has children is its own plain file line.
 
 ```markdown
 One. Two.

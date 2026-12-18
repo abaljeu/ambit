@@ -4,34 +4,33 @@ Ticket: [05 — A top-level heading takes no children](05-top-level-heading-take
 
 ## Edit
 
-`placeFileLine` in [Md read](src/Shared/documents/MdRead.fs) keeps a heading line as one Node. `# One. Two.` has text `One. Two.` and no sentence-tail children.
+`serializeLines` in [Md write](src/Shared/documents/MdWrite.fs) leaves `plainTails` unused for a heading Node. Every child of that heading starts its own file line. `plainTails` still joins childless plain children onto a parent whose text ends a sentence, for a parent that is not a heading.
 
-`headingHashCount` in [Md write](src/Shared/documents/MdWrite.fs) still writes `#` for a childless first-line depth-1 heading. `serializeLines` records `hasChildren` from the heading's children. The sentence-tail ignore is gone.
+[Workspace .md text format](plan/document-formats/workspace-format-md.md) **Sentences** adds that a heading Node writes each child on its own file line. **Tables** stays as it was.
 
-[Md document tests](tests/Shared.Tests/MdDocumentTests.fs) now check that a heading line stays one Node. ``write read write of a later heading sentence line then body keeps the text`` and ``write read write of a later heading sentence line then a pipe line keeps the text`` run cold write and warm write.
-
-[Workspace .md text format](plan/document-formats/workspace-format-md.md) states that a heading line is not split into sentences.
+Read, class assignment, line parse, and re-parse stay as the previous build left them. [Md document tests](tests/Shared.Tests/MdDocumentTests.fs) needed no edit. ``write read write of a later heading sentence line then body keeps the text`` now passes.
 
 ## Test
 
 `scripts/agent-test.sh --filter "FullyQualifiedName~MdDocumentTests|FullyQualifiedName~ImportDocumentTests|FullyQualifiedName~DocumentColdParseTests|FullyQualifiedName~ImportTextTests" shared`
 
-Passed 94, failed 1, skipped 0.
+Passed 95, failed 0, skipped 0.
 
-``heading body stays one node``, ``heading list number does not end the sentence``, ``heading line before a table stays one node``, ``write read write of a first-line heading sentence tail keeps the input``, and ``write read write of a later heading sentence line then a pipe line keeps the text`` passed.
-
-``write read write of a later heading sentence line then body keeps the text`` failed. Cold write of `intro`, `# One. Two.`, and `body` emits `intro`, `## One. Two.`, and `body`. Re-read parents `body` under that `##` heading. The second cold write joins `body` onto the heading line as `## One. Two. body`. Warm write of that triple also joins on the second write.
+``write read write of a later heading sentence line then body keeps the text`` failed before this write change: the second write joined `body` onto `## One. Two.` It passed after the change. ``write read write of a later heading sentence line then a pipe line keeps the text``, ``heading body stays one node``, ``heading list number does not end the sentence``, ``heading line before a table stays one node``, and ``write read write of a first-line heading sentence tail keeps the input`` also passed.
 
 ## Side effects
 
-- A later `#` heading still writes `##`. Re-read of `## One. Two.` then `body` parents `body` under the heading, and write joins that childless plain line because the heading text ends a sentence.
-- `splitLineSentences` in [Md outline](src/Shared/documents/MdOutline.fs) still splits a heading body. [Document format](src/Shared/documents/DocumentFormat.fs) parse and [Md reconcile](src/Shared/documents/MdReconcile.fs) parse still use that split.
+- A heading Node that already has a childless plain child now writes that child on its own file line, including when the heading text ends a sentence. That graph can come from [Document format](src/Shared/documents/DocumentFormat.fs) parse or [Md reconcile](src/Shared/documents/MdReconcile.fs) parse, which still call `splitLineSentences` on a heading body.
+- After cold write of `intro`, `# One. Two.`, and `body`, the later heading writes `## One. Two.` Re-read parents `body` under that heading. The second write keeps `body` on its own line.
+- Sentence join still applies to a plain parent, a list parent, and a numbered parent.
+- A childless first-line `## title` still writes `# title`.
+- A later childless `#` still writes `##`.
+- Cold write still inserts a blank line before a heading that is not the first line.
+- `splitLineSentences` in [Md outline](src/Shared/documents/MdOutline.fs) still splits a heading body. Document format parse and Md reconcile parse still use that split.
 - **Tables** in Workspace .md text format still says `Two.` is a child of `# One. Two.` Alan left that section closed.
 - [03 — Parse and write markdown lists, sentences, and tables](plan/document-formats/issues/03-parse-and-write-markdown-lists-sentences-and-tables.md) still says `# One. Two.` keeps `md-head` on `One.` and `Two.` is a plain child.
 - [Markdown parse and write design](plan/document-formats/arch-md-parse-write.md) still says `md-head` writes `#` repeated to the heading depth.
-- A childless first-line `## title` still writes `# title`.
-- Cold write still inserts a blank line before a heading that is not the first line.
 
 ## Check
 
-Check: fail: write then read then write of `intro`, `# One. Two.`, and `body` joins `body` onto the heading on the second write.
+Check: pass

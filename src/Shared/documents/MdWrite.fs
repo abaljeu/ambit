@@ -49,7 +49,7 @@ module MdWrite =
             ch = '.' || ch = '?' || ch = '!'
 
     /// Childless plain children join only while the line already ends a sentence.
-    /// A following paragraph under a heading stays its own file line.
+    /// Heading Nodes keep every child on its own file line.
     let private plainTails
         (graph: Graph)
         (parentText: string)
@@ -102,7 +102,12 @@ module MdWrite =
             | Some text ->
                 let kind = kindOfNode graph child.id
                 let kids = GraphChildren.get graph child.id
-                let tails, rest = plainTails graph text kids
+
+                let tails, rest =
+                    if kind = MdLineKind.Head then
+                        [], kids
+                    else
+                        plainTails graph text kids
                 let depth, active', listDepth' = lineDepth kind active listDepth
 
                 let line = {
