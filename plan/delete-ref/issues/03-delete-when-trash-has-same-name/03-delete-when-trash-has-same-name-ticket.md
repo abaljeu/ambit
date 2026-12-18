@@ -1,5 +1,5 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: review
+**Status**: refactor
 One job: A person Deletes a Node, moving that Node and any File Nodes or Directory Nodes owned below it into TRASH, and when TRASH already owns a colliding name (ignoring case), each colliding older TRASH Node has its disk file or directory deleted, its link and owned subtree unlinked for startup garbage collection, and the incoming Node and its named descendants keep their names.
 
 Type: bug-fixing
