@@ -39,13 +39,13 @@ An unordered marker is `*` or `-`, and only when a space follows. Depth uses the
 
 ### 3. Sentences
 
-A paragraph is a flush-left file line that is not a heading, a list, a numbered list, or a pipe line. A paragraph is also the body of a heading, a `md-list` Node, or a `md-number` Node. A sentence ends at `.` or `?` or `!` when a space or the end of the line follows. The first sentence is the paragraph Node text, and that text includes the final `.` `?` or `!`. Each later sentence is a child Node. An unterminated tail is also a child. `One. Two` gives parent `One.` and child `Two`. Do not add a child for an empty tail. A sentence child has no structural class. A period that is not followed by a space or the end of the line is not a break.
+A paragraph is a flush-left file line that is not a heading, a list, a numbered list, or a pipe line. A paragraph is also the body of a `md-list` Node or a `md-number` Node. A heading line is not split into sentences. A sentence ends at `.` or `?` or `!` when a space or the end of the line follows. The first sentence is the paragraph Node text, and that text includes the final `.` `?` or `!`. Each later sentence is a child Node. An unterminated tail is also a child. `One. Two` gives parent `One.` and child `Two`. Do not add a child for an empty tail. A sentence child has no structural class. A period that is not followed by a space or the end of the line is not a break.
 
 On write, join only a prefix of direct children. Take childless children that have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts onto the parent file line with one space. A plain child that has children is its own plain file line.
 
 1. [ ] Plain split — `One. Two. Three` becomes parent `One.` with children `Two.` and `Three`.
 2. [ ] List and number bodies — `- One. Two.` and `1. One. Two.` keep the marker class on the first sentence. `Two.` is a plain child.
-3. [ ] Heading body — `# One. Two.` keeps `md-head` on `One.`. `Two.` is a plain child.
+3. [ ] Heading body — `# One. Two.` stays one `md-head` Node with text `One. Two.` and no children.
 4. [ ] No split in tables — a pipe line stays one Node even when the text contains `Hello. World.`
 5. [ ] Write joins childless tails — parent `One.` with a childless plain child `Two.` writes one file line whose body is `One. Two.`
 
@@ -89,22 +89,16 @@ A numbered Node writes `N. ` where `N` is the 1-based index of that Node among s
 
 `md-table` writes the Node text as the file line, with no added indent. Pipe lines of one table stay contiguous. When one table's last emitted line is followed by another table's header, write one blank file line between them so the next read starts a new table.
 
-Headings still write `#` repeated to the heading depth, then a space, then the joined text. Sentence tails follow the join rule in Sentences.
+Heading hashes follow **Heading** in [Workspace .md text format](plan/document-formats/workspace-format-md.md). A heading line writes its heading text. Write does not join a child onto a heading. Sentence tails of a line that splits follow the join rule in Sentences.
 
 1. [ ] Marker round-trip — read, cold write, and read again keep `md-list`, `md-list-star`, and `md-number`. The written file uses `- `, `* `, and `1. ` `2. ` in sibling order.
 2. [ ] Table round-trip — the three-line example writes the three pipe lines and no carrier line. Read again rebuilds the carrier and the same three texts.
 3. [ ] Two tables — cold write puts one blank file line between them. Read again builds two tables.
 4. [ ] Sentence round-trip — `One. Two.` writes as one file line and reads back to parent `One.` and child `Two`.
-5. [ ] Tail that owns a table — the read file and the write file are the same pair as in [Workspace .md text format](plan/document-formats/workspace-format-md.md) **Tables**.
+5. [ ] Heading line before a table — `# One. Two.` stays one heading Node. Write keeps that heading line.
 
 ```markdown
 # One. Two.
-| a |
-```
-
-```markdown
-# One.
-Two.
 | a |
 ```
 
