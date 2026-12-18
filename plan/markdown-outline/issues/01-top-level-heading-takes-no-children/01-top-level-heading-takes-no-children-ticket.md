@@ -1,5 +1,5 @@
 # 01 — A top-level heading takes no children
-**Status**: review
+**Status**: build
 One job: A person Parses a markdown File, and a top-level `#` heading takes no children. Following lines sit as File-level siblings of that heading. Headings at level 2 and deeper keep today's nesting. A re-saved File keeps the same `#` count. The job is Alan's ask on 2026-12-18.
 
 Type: coding
