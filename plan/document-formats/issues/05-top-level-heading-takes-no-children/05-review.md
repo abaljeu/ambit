@@ -33,7 +33,7 @@ The latest source change is `headingHashCount` in [Md write](src/Shared/document
 - Cold write and warm write of `# title` then `body` keep that text. Cold write and warm write of `intro` then `# Later` then `body` emit `# Later`, and write-read-write keeps that text.
 - Cold write and warm write of `intro` then `# A` then `x` then `# B` then `y` emit `# A` then `## B`. Write-read-write keeps that written text. Re-read of `## B` parents `y` under `B`.
 - Cold write and warm write of `## title` then `body` emit `# title` then `body`. Write-read-write keeps that written text.
-- **Wrong** — Write then read then write of `## title` then `### nested` then `body` changes the text. Cold write emits `# title` then `### nested` then `body`. Re-read places `nested` as a File child, because `#` takes no children and `###` after active depth 0 skips to depth 1. The second cold write emits `# title` then `## nested` then `body`. Warm write of the same source emits `# title` then `### nested` then `body`, and the second warm write emits `# title` then `## nested` then `body`. The same hash-count change happens for `## A` then `### B` then `## C`, for `## A` then `#### B`, for `intro` then `## title` then `### nested`, for `## A` then `###### Z`, and for a Hierarchy-shaped file whose first heading is `##`.
+- **Accepted by Alan (2026-12-18)** — Write then read then write of `## title` then `### nested` then `body` changes the nested heading hash count. The first heading of a markdown file is `#`. Md that starts with `##` is outside the cases this ticket special-codes. The write rule stays: the first depth-1 heading writes `#`, every later depth-1 heading writes `##`, and a heading at depth d > 1 writes d+1 hashes.
 - Latest source edits stay in Md outline, Md read, Md write, Document format, Workspace .md text format, and the named tests.
 
 ## 3. Arch
@@ -62,7 +62,7 @@ The latest source change is `headingHashCount` in [Md write](src/Shared/document
 
 ## 5. Miss
 
-- **Wrong** — Write then read then write of a file whose first depth-1 heading is `##` and that heading has a nested heading child changes the nested heading's hash count. `headingHashCount` in Md write writes `#` for that first heading and d+1 hashes for the nested heading. Re-read of the written `#` line leaves the nested heading as a File child at depth 1, so the second write emits `##` for that nested heading. The ticket requires write then read then write to give the same text, for all md. The probe file is `## title` then `### nested` then `body`. The test belongs in Md document tests.
+- **Accepted by Alan (2026-12-18)** — Write then read then write of a file whose first heading is `##` and that heading has a nested heading child. The first heading of a markdown file is `#`. Md that starts with `##` is outside the cases this ticket special-codes. The write rule stays: the first depth-1 heading writes `#`, every later depth-1 heading writes `##`, and a heading at depth d > 1 writes d+1 hashes.
 
 ## 6. Found elsewhere
 
@@ -84,11 +84,9 @@ The latest source change is `headingHashCount` in [Md write](src/Shared/document
 - Write then read of a later depth-1 heading saved as `##` parents the following line under that heading. Alan accepted that parentage change on 2026-12-18.
 - A file starting with `## title` then `body` writes `# title`. Alan accepted that write on 2026-12-18.
 - `OutlineLine.hashCount` in Md outline is queried by `placeFileLine` when a `#` heading pops the stack.
-- Next step: build. Miss names write-read-write of a first `##` heading that has a nested heading child.
+- Next step: refactor. Alan accepted the Miss on a first `##` heading with a nested heading child on 2026-12-18.
 
 ## Fix brief
 
-- Read `headingHashCount` and `serializeLines` in Md write, `classifyContent` in Md outline, and `placeFileLine` in Md read.
-- Make write then read then write of `## title` then `### nested` then `body` keep the same text. The first write currently emits `### nested`. Re-read of `# title` then `### nested` places `nested` at depth 1. The second write emits `## nested`.
-- Add a Md document tests fact that cold and warm write-read-write of that file keep the written text.
-- Test helpers: `requireOk`, `readDoc`, `coldText`, `warmText`, and `assertWriteReadWriteStable` in Md document tests.
+- Alan accepted the Miss on 2026-12-18. The first heading of a markdown file is `#`. Md that starts with `##` stays outside special-case write code.
+- The write rule stays: the first depth-1 heading writes `#`, every later depth-1 heading writes `##`, and a heading at depth d > 1 writes d+1 hashes.
