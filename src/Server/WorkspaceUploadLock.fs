@@ -34,12 +34,12 @@ module WorkspaceUploadLock =
         workspaceId: NodeId
         label: string
         relative: string
-        land: unit -> Result<unit, string>
+        landFile: unit -> Result<unit, string>
     }
 
     let private landLocked (work: LandWork) =
         NodeLockPool.withLockResult work.graph work.workspaceId (fun () ->
-            work.land ()
+            work.landFile ()
             |> Result.bind (fun () ->
                 match fileAt work.graph work.label work.relative with
                 | None -> Ok None
@@ -57,12 +57,12 @@ module WorkspaceUploadLock =
         handoff: UploadHandoff
         label: string
         relative: string
-        land: unit -> Result<unit, string>
+        landFile: unit -> Result<unit, string>
     }
 
     let private landKnown (request: LandRequest) (state: GraphAtEvent) =
         match GraphQuery.trySyncRootByLabel state.graph request.label with
-        | Error _ -> request.land ()
+        | Error _ -> request.landFile ()
         | Ok workspaceId ->
             match
                 landLocked {
@@ -71,7 +71,7 @@ module WorkspaceUploadLock =
                     workspaceId = workspaceId
                     label = request.label
                     relative = request.relative
-                    land = request.land
+                    landFile = request.landFile
                 }
             with
             | Error err -> Error err
@@ -80,12 +80,12 @@ module WorkspaceUploadLock =
                 Async.RunSynchronously (startParse request.handoff fileId)
 
     /// Upload has no fetch. The lock covers the land and the Unparsed mark.
-    let landMarkRelease handoff label relative land =
+    let landMarkRelease handoff label relative landFile =
         let request : LandRequest = {
             handoff = handoff
             label = label
             relative = relative
-            land = land
+            landFile = landFile
         }
         async {
             match! handoff.readState () with
