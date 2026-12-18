@@ -4,6 +4,8 @@ One job: A person Parses a markdown File, and a top-level `#` heading takes no c
 
 Write: a heading Node at depth d writes d+1 hashes, except a depth-1 heading that is the file's first line and has no children, which writes `#`.
 
+Scope: Md read keeps a heading line as one Node, so `# One. Two.` stays one heading Node with that text.
+
 Type: coding
 Blockers: none
 
