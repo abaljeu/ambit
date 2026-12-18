@@ -24,8 +24,6 @@ module MdOutline =
         text: string
         kind: MdLineKind
         tableHeader: bool
-        headWriteDepth: int
-        topHeading: bool
     }
 
     let private listIndentSteps (line: string) : int =
@@ -155,115 +153,54 @@ module MdOutline =
             text = text
             kind = kind
             tableHeader = tableHeader
-            headWriteDepth = 0
-            topHeading = false
         }
-
-    let private headingFoldDepth
-        (active: int)
-        (activeHash: int)
-        (hashDepth: int)
-        =
-        if hashDepth = 1 || active = 0 then
-            1
-        elif hashDepth <= activeHash then
-            max 1 (active - (activeHash - hashDepth))
-        else
-            normalizeHeadingDepth active hashDepth
-
-    let private classifyBody
-        (active: int)
-        (writeActive: int)
-        (activeHash: int)
-        (afterBlank: bool)
-        (openTable: int option)
-        (content: string)
-        =
-        match parseMarker content with
-        | Some(kind, steps, body) ->
-            outlineOf (active + 1 + steps) body kind false,
-            active,
-            writeActive,
-            activeHash,
-            None
-        | None ->
-            let trimmed = content.TrimEnd()
-
-            if trimmed.StartsWith "|" then
-                match openTable with
-                | Some headerDepth when not afterBlank ->
-                    outlineOf (headerDepth + 1) trimmed MdLineKind.Table false,
-                    active,
-                    writeActive,
-                    activeHash,
-                    openTable
-                | _ ->
-                    let depth = active + 2
-                    outlineOf depth trimmed MdLineKind.Table true,
-                    active,
-                    writeActive,
-                    activeHash,
-                    Some depth
-            else
-                outlineOf (active + 1) content MdLineKind.Plain false,
-                active,
-                writeActive,
-                activeHash,
-                None
 
     let private classifyContent
         (active: int)
-        (writeActive: int)
-        (activeHash: int)
         (afterBlank: bool)
         (openTable: int option)
         (content: string)
         =
         match parseAtxHeading content with
         | Some(hashDepth, body) ->
-            let depth = headingFoldDepth active activeHash hashDepth
-            let writeDepth = normalizeHeadingDepth writeActive hashDepth
-            let active' = if hashDepth = 1 then 0 else depth
-            let hash' = if hashDepth = 1 then 0 else hashDepth
-            let line = {
-                outlineOf depth body MdLineKind.Head false with
-                    headWriteDepth = writeDepth
-                    topHeading = hashDepth = 1
-            }
-            line, active', writeDepth, hash', None
+            let depth = normalizeHeadingDepth active hashDepth
+            outlineOf depth body MdLineKind.Head false, depth, None
         | None ->
-            classifyBody active writeActive activeHash afterBlank openTable content
+            match parseMarker content with
+            | Some(kind, steps, body) ->
+                outlineOf (active + 1 + steps) body kind false, active, None
+            | None ->
+                let trimmed = content.TrimEnd()
+
+                if trimmed.StartsWith "|" then
+                    match openTable with
+                    | Some headerDepth when not afterBlank ->
+                        outlineOf (headerDepth + 1) trimmed MdLineKind.Table false,
+                        active,
+                        openTable
+                    | _ ->
+                        let depth = active + 2
+                        outlineOf depth trimmed MdLineKind.Table true, active, Some depth
+                else
+                    outlineOf (active + 1) content MdLineKind.Plain false, active, None
 
     let internal parseOutlineLines (text: string) : OutlineLine list =
         let contents =
             DocumentOutlineOps.splitRawLines text
             |> List.map (fun line -> line.content)
 
-        let rec loop active writeActive activeHash afterBlank openTable acc lines =
+        let rec loop active afterBlank openTable acc lines =
             match lines with
             | [] -> List.rev acc
             | content :: rest when String.IsNullOrWhiteSpace content ->
-                loop active writeActive activeHash true openTable acc rest
+                loop active true openTable acc rest
             | content :: rest ->
-                let line, active', writeActive', activeHash', open' =
-                    classifyContent
-                        active
-                        writeActive
-                        activeHash
-                        afterBlank
-                        openTable
-                        content
+                let line, active', open' =
+                    classifyContent active afterBlank openTable content
 
-                loop
-                    active'
-                    writeActive'
-                    activeHash'
-                    false
-                    open'
-                    (line :: acc)
-                    rest
+                loop active' false open' (line :: acc) rest
 
-        loop 0 0 0 false None [] contents
+        loop 0 false None [] contents
 
     /// Flatten file text to outline lines (blanks omitted).
     let flattenText (text: string) : (int * string * MdLineKind) list =
