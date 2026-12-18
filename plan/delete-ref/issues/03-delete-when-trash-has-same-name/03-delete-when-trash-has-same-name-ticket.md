@@ -1,6 +1,6 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: build
-One job: A person Deletes a named Node, and that Delete succeeds when TRASH already owns that name: that older Node's file is deleted, that Node and the Nodes it owns are unlinked, startup garbage collection deletes that Node, and the incoming Node keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
+**Status**: review
+One job: A person Deletes a Node, moving that Node and any File Nodes or Directory Nodes owned below it into TRASH, and when TRASH already owns a colliding name (ignoring case), each colliding older TRASH Node has its disk file or directory deleted, its link and owned subtree unlinked for startup garbage collection, and the incoming Node and its named descendants keep their names.
 
 Type: bug-fixing
 Blockers: none
@@ -10,7 +10,7 @@ Blockers: none
 - Alan 2026-12-12: the purge-before-delete rule applies to every named Node, not only Files. When a Directory or any other named Node is moved to TRASH and TRASH already owns a Node of that name, the older Node in TRASH has its file deleted and its link (with its subtree) removed from TRASH, and the incoming Node keeps its name. No numbered rename (`docs` → `docs1`) for any named Node. This replaces the earlier Directory rename recorded with PR 721.
 - Current gap: the landed implementation (PR 721) purges only when both the incoming Node and the TRASH occupant are Files. `claimTrashFileName` in `src/Shared/ViewModelDeleteOps.fs` checks `isFileNode`, and every other named Node still goes through `buildTrashRenameOps`. The purge is planned on the client only; the server has no purge-and-retry. When the client plan omits the purge, `GraphMutate` rejects the TRASH append with `name conflict: '<name>' under 'trash'` (`siblingOwnedNameConflict` / `artifactNameConflict`), and the client shows the reload alert. Alan hit that alert on 2026-12-12 deleting an item whose same-named occupant was already in TRASH. An empty File hits that alert while the occupant Header is absent from `visibleClosureGraph`. The File purge branch runs when that Header is present.
 - Alan 2026-12-17, on Azure, after PR 730 (`a122acd5`): Delete of a File while TRASH already owns that name still shows the alert. The title is `Server rejected change`. The server message is `name conflict`. The record is [03 — Investigate 3](03-investigate-3.md).
-- Alan 2026-12-17: if a normal Node is deleted and its owned subtree contains named Files or Directories, moving it under TRASH causes the same disk/name conflict when TRASH already owns any of those names (ignoring case), and the same resolution applies — delete each colliding older TRASH Node's file and remove its link from TRASH so the incoming Node and its named descendants keep their names.
+- Alan 2026-12-17: when a Node is deleted, that Node moves to TRASH and corresponding files and directories under that Node move to TRASH. TRASH corresponds to a directory on disk, so name conflicts (ignoring case) for both direct named Nodes and File Nodes or Directory Nodes owned under a deleted Normal Node resolve the same way: delete each colliding older TRASH Node's disk file or directory and remove its link (leaving non-colliding siblings under an older Normal Node in TRASH intact) so the incoming Node and its named descendants keep their names.
 - Alan 2026-12-12, after [[03-investigate-2.md]]: the server amends the change and accepts it. The server already has code that adds ops to a client's change request (not necessarily delete-specific; the build locates it), and that step adds the purge: when a TRASH append brings a named Node whose name an owned TRASH Node already has, the server adds ops that delete the older TRASH Node's file and remove the link from TRASH, and applies the change, instead of rejecting with `name conflict`. This replaces the investigation's fix direction of loading every TRASH child header into the client so the client plans the purge; the client need not see TRASH headers for the delete to succeed.
 
 ## Inputs
@@ -34,14 +34,16 @@ Blockers: none
 [x] `Api.getState` in `src/Server/Api.fs` serves `BootstrapScope.RootClosure` as `ResidentProjection.visibleClosureGraph` in `src/Shared/ResidentProjection.fs`. `loadedParentIds` includes `Graph.trashId`. `wantAnswer` returns the TRASH child ids and the TRASH Header. A TRASH child's Header is included only when that child is the Zoom node or a Zoom ancestor.
 [x] `claimTrashNodeName` returns no release when the occupant Header is absent. `trashNodeWithName` skips a TRASH child whose Header is absent. The plan then has no `Op.SetName` and no TRASH removal. `buildTrashOp` appends the incoming Node.
 [x] `ChangeValidation.applyOps` on the server Graph returns `name conflict: '<name>' under 'TRASH'` from `GraphMutate.formatNameConflict` when that append meets a Header the client Graph omitted and the posted TRASH Children equal the server Children. `ChangeAmendment.applyPosted` then adds the purge and accepts the change. The record is [03 — Investigate 2](03-investigate-2.md).
-[ ] `ChangeAmendment.tryAmendTrashName` returns that same `name conflict` message when the posted TRASH Children are a proper prefix of the server Children, a different order, or a list that omits the older Owner. `amended` is false. `trashOccupantIds` returns an empty list when `introducedReplaceChildren` marks the older Owner and the incoming Node as introduced. `tryAmendReplace` sends `old span does not match` through `ChildListMerge.resolve`, and `applyReplacement` then returns `name conflict` from `Op.apply`. The record is 03 — Investigate 3.
+[x] `ChangeAmendment.tryAmendTrashName` returns that same `name conflict` message when the posted TRASH Children are a proper prefix of the server Children, a different order, or a list that omits the older Owned Node. `amended` is false. `trashOccupantIds` returns an empty list when `introducedReplaceChildren` marks the older Owned Node and the incoming Node as introduced. `tryAmendReplace` sends `old span does not match` through `ChildListMerge.resolve`, and `applyReplacement` then returns `name conflict` from `Op.apply`. The record is 03 — Investigate 3.
+[x] `GraphQuery.artifactNameConflict` in `src/Shared/GraphQuery.fs` and `GraphMutate.replace` in `src/Shared/GraphMutate.fs` inspect only direct `introduced` children and skip `GraphQuery.ownedArtifactsInDirectory` below an introduced `Normal Node`; `ViewModelDeleteOps.claimTrashNodeName` in `src/Shared/ViewModelDeleteOps.fs` checks only the deleted root Node's `Filename` and `trashNodeWithName` returns only the first matching occupant.
+[x] `DocumentPersistChange.vacatedTrashFilePaths` and `deleteVacatedFile` in `src/Server/DocumentPersistChange.fs` vacate only `Special File` paths and check `File.Exists newFullPath`, leaving a colliding `Special Directory` or differently cased `TRASH` file unvacated on disk and allowing `withoutOmittedTrashFiles` to miss omitted descendants inside a released `TRASH` Directory.
 
 ### Reference
 
 [x] [Bug-fix sequence](plan/context/bug-fix-sequence.md) is this ticket's sequence. Investigate is the first step.
 [x] [Glossary](GLOSSARY.md) gives TRASH, File, Owned, and Children.
 [x] Alan's supposition: the previously trashed File of that name is permanently deleted, and the incoming File keeps its name.
-[x] [Size limit](plan/context/size-limit.md) caps the build at 8 source files and 4 tests. This build changes `ChangeAmendment.fs`, `ViewModelDeleteOps.fs`, and `Gambol.Shared.fsproj`, and adds 3 tests in `ChangeAmendmentTests.fs` plus 1 changed test in `DeleteOpsTests.fs`.
+[x] [Size limit](plan/context/size-limit.md) caps each build at 8 source files and 4 tests. This build changes 5 source files (`GraphQuery.fs`, `GraphMutate.fs`, `ViewModelDeleteOps.fs`, `ChangeAmendment.fs`, and `DocumentPersistChange.fs`) and adds 4 tests across `ChangeAmendmentTests.fs`, `DeleteOpsTests.fs`, and `DocumentPersistChangeTests.fs`.
 
 ## Do not load
 
@@ -59,7 +61,9 @@ Blockers: none
 4. [x] Add the tests named in Outputs.
 5. [x] In `ChangeAmendment.applyPosted`, when a Replace under `Graph.trashId` fails with `name conflict`, add ops that permanently delete the older owned TRASH Node of that name, then apply the append. The incoming Node keeps its name. The removal is its own op, and the append follows it.
 6. [x] `claimTrashNodeName` releases the owned TRASH Node for every MoveToTrash Node with `Filename.Ok` when that Header is loaded. The incoming Node keeps its name. A second Node in the same plan that claims the released name still uses `buildTrashRenameOps`.
-7. [ ] In `ChangeAmendment.applyPosted`, a Replace under `Graph.trashId` whose message is `name conflict` or `old span does not match` drops every Owned TRASH Node of each incoming lowercase name from the server's current Children, then appends the incoming Node. The replacement's old list is the server Children. The incoming Node keeps its name. A second Owner of that name is dropped too.
+7. [x] In `GraphQuery` and `GraphMutate`, include owned artifacts reachable through introduced Owned `Normal Node`s (via `GraphQuery.ownedArtifactsInDirectory`) in `artifactNameConflict` and `GraphMutate.replace` conflict detection and naming.
+8. [x] In `ViewModelDeleteOps` and `ChangeAmendment.applyPosted`, collect every matching older Owned TRASH Node (direct or nested under a `Normal Node` in TRASH) for each incoming lowercase name — both direct Owned TRASH children and artifacts owned under incoming `Normal Node`s. On a Replace under `Graph.trashId` whose message is `name conflict` or `old span does not match`, derive incoming additions from `ChildListMerge.diff`, release every colliding older TRASH subtree, drop removed and colliding direct TRASH children from the Server's current Children, and append the incoming Nodes while preserving `ChildListMerge.resolve` for non-incoming child-list merges.
+9. [x] In `DocumentPersistChange`, vacate omitted TRASH File Nodes and Directory Nodes on disk by their pre-Graph full paths (deleting both differently cased files and recursive directory trees) and exclude every unlinked pre-Graph TRASH document root from post-move document writes.
 
 ## Outputs
 
@@ -77,10 +81,17 @@ Blockers: none
 [x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted deletes the older TRASH Directory and keeps the incoming name``. The incoming Directory keeps `docs`. The older Directory and its child leave ownership.
 [x] `tests/Shared.Tests/DeleteOpsTests.fs` — ``planDeleteOps second Directory with same name as one already in TRASH applies`` keeps `docs` on the incoming Directory. The older Directory is absent from TRASH.
 [x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted rejects a name conflict outside TRASH``. `amended` is false. The result is Invalid and the message contains `name conflict`.
+[x] `src/Shared/GraphQuery.fs` and `src/Shared/GraphMutate.fs` — `artifactNameConflict` and `GraphMutate.replace` detect and name artifact collisions introduced beneath an Owned `Normal Node`.
+[x] `src/Shared/ViewModelDeleteOps.fs` and `src/Shared/ChangeAmendment.fs` — client planning and `applyPosted` release all colliding older TRASH occupants for direct named Nodes and named artifacts under deleted `Normal Node`s across equal, prefix, reordered, and omitted-occupant TRASH child lists.
+[x] `src/Server/DocumentPersistChange.fs` — disk path validation and execution vacate omitted TRASH files (regardless of case) and directories on disk and skip writing unlinked TRASH subtree roots.
+[x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted amends stale TRASH Replace on prefix reorder omit and duplicate`` posts Delete closures whose TRASH Children are a proper prefix, reordered, omitting the occupant, or facing two same-named occupants, plus a non-colliding stale removal, and asserts `ApplyResult.Changed` with `amended` true and incoming name preserved.
+[x] `tests/Shared.Tests/ChangeAmendmentTests.fs` — ``applyPosted purges TRASH twins of artifacts under a deleted Normal Node`` deletes an unnamed `Normal Node` owning a File Node and Directory Node against unloaded direct and Normal-nested TRASH twins, asserting `ChangeValidation.applyOps` returns `name conflict` and `applyPosted` unlinks only the colliding occupants while keeping incoming names.
+[x] `tests/Shared.Tests/DeleteOpsTests.fs` — ``planDeleteOps Normal Node with named artifacts releases TRASH twins`` plans Delete with loaded direct and Normal-nested TRASH twins through `classifyDeleteForSelection` and `planDeleteOps`, asserting `ApplyResult.Changed`, colliding occupants unlinked, and incoming names unchanged.
+[x] `tests/Server.Tests/DocumentPersistChangeTests.fs` — ``Delete replaces colliding TRASH directory and Normal-wrapped file on disk`` runs `planDeleteChildSpan`, `validatePathMoves`, and `persistGraphChange` against a differently cased TRASH file and a populated TRASH directory on disk, asserting `Ok ()` and verifying only incoming contents remain on disk.
 
 ## Stop when
 
-[ ] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 [ ] Stop when the fix needs a file outside Inputs.
 [ ] Stop when a named Node moves to TRASH under a numbered name while TRASH already owned that name.
 [ ] Stop when hard-delete emits a Replace whose parent is an Unparsed document.
@@ -95,6 +106,10 @@ Blockers: none
   - `tests/Shared.Tests`: ``Delete of a File keeps its name when TRASH has that File name``
   - `tests/Server.Tests`: ``Delete replaces the previous TRASH file on disk``
   - `tests/Shared.Tests`: ``planDeleteOps second Directory with same name as one already in TRASH applies``
+  - `tests/Shared.Tests`: ``applyPosted amends stale TRASH Replace on prefix reorder omit and duplicate``
+  - `tests/Shared.Tests`: ``applyPosted purges TRASH twins of artifacts under a deleted Normal Node``
+  - `tests/Shared.Tests`: ``planDeleteOps Normal Node with named artifacts releases TRASH twins``
+  - `tests/Server.Tests`: ``Delete replaces colliding TRASH directory and Normal-wrapped file on disk``
 [x] All executed tests pass.
 [x] Rewrite `03-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
 [x] A reader who reads only the One job line can say what the ticket builds.

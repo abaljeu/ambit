@@ -220,6 +220,90 @@ module GraphQuery =
 
         loop 0
 
+    let private nodeFilenameValue (graph: Graph) (id: NodeId) : string option =
+        Map.tryFind id graph.nodes
+        |> Option.bind (fun node -> Filename.tryValue node.name)
+
+    let private firstDuplicateLower (items: (NodeId * string) list) : NodeId option =
+        let rec walk seen remaining =
+            match remaining with
+            | [] -> None
+            | (id, lower) :: rest ->
+                if Set.contains lower seen then Some id
+                else walk (Set.add lower seen) rest
+        walk Set.empty items
+
+    let private firstCollidingName
+        (graph: Graph)
+        (candidates: (NodeId * string) list)
+        (buildOtherNames: Set<NodeId> -> Set<string>)
+        : string option
+        =
+        if List.isEmpty candidates then
+            None
+        else
+            match firstDuplicateLower candidates with
+            | Some dupId ->
+                Some (nodeFilenameValue graph dupId |> Option.defaultValue "?")
+            | None ->
+                let candidateIds = candidates |> List.map fst |> Set.ofList
+                let otherNames = buildOtherNames candidateIds
+                candidates
+                |> List.tryPick (fun (id, lower) ->
+                    if Set.contains lower otherNames then
+                        Some (nodeFilenameValue graph id |> Option.defaultValue lower)
+                    else
+                        None)
+
+    /// Owned artifacts introduced under parentId: direct artifacts plus
+    /// artifacts owned through introduced Normal or Workspaces children.
+    let introducedOwnedArtifacts
+        (graph: Graph)
+        (parentId: NodeId)
+        (introduced: ChildNode list)
+        : (NodeId * string) list
+        =
+        introduced
+        |> List.collect (fun c ->
+            if Node.childOwnership graph parentId c <> Ownership.Owner then
+                []
+            else
+                match Map.tryFind c.id graph.nodes with
+                | Some node when isArtifact node ->
+                    nameLowerOk node
+                    |> Option.map (fun lower -> [ c.id, lower ])
+                    |> Option.defaultValue []
+                | Some { kind = Normal | Special Workspaces } ->
+                    if (GraphChildren.get graph c.id).IsEmpty then
+                        []
+                    else
+                        ownedArtifactsInDirectory graph c.id None None
+                        |> List.choose (fun id ->
+                            Map.tryFind id graph.nodes
+                            |> Option.bind nameLowerOk
+                            |> Option.map (fun lower -> id, lower))
+                | _ -> [])
+
+    /// First colliding filename when owned artifacts in `introduced` (direct or
+    /// under an introduced Normal Node) duplicate a name in parentId's artifact dir.
+    let tryArtifactNameConflict
+        (graph: Graph)
+        (parentId: NodeId)
+        (introduced: ChildNode list)
+        : string option
+        =
+        match enclosingContainer graph parentId with
+        | None -> None
+        | Some _ ->
+            let introducedArtifacts =
+                introducedOwnedArtifacts graph parentId introduced
+            firstCollidingName graph introducedArtifacts (fun introducedIds ->
+                ownedArtifactsInUniquenessScope graph parentId None
+                |> List.filter (fun id -> not (Set.contains id introducedIds))
+                |> List.choose (fun id ->
+                    graph.nodes |> Map.tryFind id |> Option.bind nameLowerOk)
+                |> Set.ofList)
+
     /// True when owned artifacts in `introduced` duplicate a File/Directory/Workspace
     /// name in parentId's artifact directory. Only names from `introduced` are gated;
     /// pre-existing foreign or sibling duplicates alone do not fail the op.
@@ -229,39 +313,7 @@ module GraphQuery =
         (introduced: ChildNode list)
         : bool
         =
-        match enclosingContainer graph parentId with
-        | None -> false
-        | Some _ ->
-            let introducedArtifacts =
-                introduced
-                |> List.choose (fun c ->
-                    if Node.childOwnership graph parentId c <> Ownership.Owner then
-                        None
-                    else
-                        match Map.tryFind c.id graph.nodes with
-                        | Some node when isArtifact node ->
-                            nameLowerOk node |> Option.map (fun n -> c.id, n)
-                        | _ -> None)
-
-            if List.isEmpty introducedArtifacts then
-                false
-            else
-                let names = introducedArtifacts |> List.map snd
-
-                if names.Length <> (names |> List.distinct).Length then
-                    true
-                else
-                    let introducedIds =
-                        introducedArtifacts |> List.map fst |> Set.ofList
-
-                    let otherNames =
-                        ownedArtifactsInUniquenessScope graph parentId None
-                        |> List.filter (fun id -> not (Set.contains id introducedIds))
-                        |> List.choose (fun id ->
-                            graph.nodes |> Map.tryFind id |> Option.bind nameLowerOk)
-                        |> Set.ofList
-
-                    names |> List.exists (fun n -> Set.contains n otherNames)
+        tryArtifactNameConflict graph parentId introduced |> Option.isSome
 
     /// Children a Replace introduces.
     /// A full list is index 0 and the old span is the whole current list.
@@ -302,6 +354,27 @@ module GraphQuery =
                 |> Option.bind nameLowerOk
                 |> Option.map (fun lower -> child.id, lower))
 
+    /// First colliding filename among direct sibling owned names introduced by `introduced`.
+    let trySiblingOwnedNameConflict
+        (graph: Graph)
+        (parentId: NodeId)
+        (updatedChildren: ChildNode list)
+        (introduced: ChildNode list)
+        : string option
+        =
+        let introducedNamed = ownedLowerNamesOf graph parentId introduced
+        firstCollidingName graph introducedNamed (fun introducedIds ->
+            updatedChildren
+            |> List.choose (fun c ->
+                if Node.childOwnership graph parentId c <> Ownership.Owner then
+                    None
+                elif Set.contains c.id introducedIds then None
+                else
+                    graph.nodes
+                    |> Map.tryFind c.id
+                    |> Option.bind nameLowerOk)
+            |> Set.ofList)
+
     /// Sibling owned-name uniqueness for names introduced by `introduced`.
     /// Pre-existing sibling dups among non-introduced children do not fail the op.
     let siblingOwnedNameConflict
@@ -311,31 +384,8 @@ module GraphQuery =
         (introduced: ChildNode list)
         : bool
         =
-        let introducedNamed = ownedLowerNamesOf graph parentId introduced
-
-        if List.isEmpty introducedNamed then
-            false
-        else
-            let names = introducedNamed |> List.map snd
-
-            if names.Length <> (names |> List.distinct).Length then
-                true
-            else
-                let introducedIds = introducedNamed |> List.map fst |> Set.ofList
-
-                let otherNames =
-                    updatedChildren
-                    |> List.choose (fun c ->
-                        if Node.childOwnership graph parentId c <> Ownership.Owner then
-                            None
-                        elif Set.contains c.id introducedIds then None
-                        else
-                            graph.nodes
-                            |> Map.tryFind c.id
-                            |> Option.bind nameLowerOk)
-                    |> Set.ofList
-
-                names |> List.exists (fun n -> Set.contains n otherNames)
+        trySiblingOwnedNameConflict graph parentId updatedChildren introduced
+        |> Option.isSome
 
     /// Full-graph: first File/Directory/Workspace that duplicates a sibling
     /// artifact name in its artifact directory.

@@ -741,3 +741,56 @@ let ``owned Delete with self-Ref and another Ref promotes the other Ref`` () =
         Assert.Equal(Ownership.Owner, yChild.ref)
         let rootChildren = Graph.children s.graph s.graph.root
         Assert.False(rootChildren |> List.exists (fun c -> c.id = x))
+
+[<Fact>]
+let ``planDeleteOps Normal Node with named artifacts releases TRASH twins`` () =
+    let wsId = NodeId.New()
+    let wrapperId = NodeId.New()
+    let incomingFileId = NodeId.New()
+    let incomingDirId = NodeId.New()
+    let olderWrapperId = NodeId.New()
+    let olderNestedFileId = NodeId.New()
+    let keepFileId = NodeId.New()
+    let olderDirId = NodeId.New()
+    let place parentId childId g =
+        let len = (Graph.children g parentId).Length
+        Graph.replace parentId len [] (owned [ childId ]) g
+        |> ModelBuilder.requireOk "place"
+    let graph =
+        Graph.create ()
+        |> addDetachedMany
+            [ specialNode wsId Workspace "home" Graph.workspacesId
+              Node.Create(wrapperId, text = "wrapper", owner = wsId)
+              fileNode incomingFileId "notes.txt" wrapperId Unparsed
+              specialNode incomingDirId Directory "docs" wrapperId
+              Node.Create(olderWrapperId, text = "old", owner = Graph.trashId)
+              fileNode olderNestedFileId "Notes.TXT" olderWrapperId Unparsed
+              fileNode keepFileId "keep.txt" olderWrapperId Unparsed
+              specialNode olderDirId Directory "docs" Graph.trashId ]
+        |> place Graph.workspacesId wsId
+        |> place wsId wrapperId
+        |> place wrapperId incomingFileId
+        |> place wrapperId incomingDirId
+        |> place Graph.trashId olderWrapperId
+        |> place olderWrapperId olderNestedFileId
+        |> place olderWrapperId keepFileId
+        |> place Graph.trashId olderDirId
+    let range = parentRange wsId 0 1
+    let classified = ViewModelDeleteOps.classifyDeleteForSelection graph range
+    let ops = ViewModelDeleteOps.planDeleteOps graph range classified
+    let result =
+        SpecialNodeTestHelpers.applyChange
+            (SpecialNodeTestHelpers.changeEventZero "" ops)
+            (stateOf graph)
+    match result with
+    | ApplyResult.Invalid(_, msg) -> Assert.True(false, $"Invalid: {msg}")
+    | ApplyResult.Unchanged _ -> Assert.True(false, "Expected Changed")
+    | ApplyResult.Changed s ->
+        Assert.False(Map.containsKey olderNestedFileId s.graph.ownerParentByChild)
+        Assert.False(Map.containsKey olderDirId s.graph.ownerParentByChild)
+        Assert.Equal(Some Graph.trashId, Map.tryFind olderWrapperId s.graph.ownerParentByChild)
+        Assert.Equal(Some olderWrapperId, Map.tryFind keepFileId s.graph.ownerParentByChild)
+        Assert.Equal(Some Graph.trashId, Map.tryFind wrapperId s.graph.ownerParentByChild)
+        Assert.Equal(Filename.Ok "notes.txt", s.graph.nodes.[incomingFileId].name)
+        Assert.Equal(Filename.Ok "docs", s.graph.nodes.[incomingDirId].name)
+

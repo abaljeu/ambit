@@ -448,3 +448,151 @@ let ``applyPosted no-op SetText collision amends to empty ops`` () =
     match result with
     | ApplyResult.Unchanged _ -> ()
     | other -> failwith $"result: {other}"
+
+[<Fact>]
+let ``applyPosted amends stale TRASH Replace on prefix reorder omit and duplicate`` () =
+    let baseGraph, wsId, incomingId, previousId =
+        workspaceWithTrashTwin File "notes.txt" Unparsed ""
+    let lateId = NodeId.New()
+    let serverGraph =
+        baseGraph
+        |> addDetachedMany
+            [ namedNode lateId File "late.txt" Graph.trashId Unparsed "" ]
+        |> placeOwned Graph.trashId lateId
+
+    let runCase
+        (label: string)
+        (server: Graph)
+        (clientTrash: ChildNode list)
+        (dropped: NodeId list)
+        =
+        let closure0 =
+            ResidentProjection.visibleClosureGraph (Some incomingId) server
+        let client =
+            Graph.fromNodes
+                closure0.root
+                closure0.nodes
+                (Map.add Graph.trashId clientTrash closure0.childMap)
+        let classified =
+            ViewModelDeleteOps.classifyDeleteForChildSpan client wsId 0 1
+        let ops = ViewModelDeleteOps.planDeleteChildSpan client classified
+        let result, amended, _, _ =
+            applyPosted false "Delete" ops { graph = server; eventId = EventId.zero }
+        Assert.True(amended, $"{label}: expected amended")
+        match result with
+        | ApplyResult.Changed st ->
+            for occId in dropped do
+                Assert.False(
+                    Map.containsKey occId st.graph.ownerParentByChild,
+                    $"{label}: occupant {occId} omitted from ownership")
+            Assert.Equal<ChildNode list>(
+                [ ChildNode.owner lateId; ChildNode.owner incomingId ],
+                Graph.children st.graph Graph.trashId)
+            Assert.Equal(Filename.Ok "notes.txt", st.graph.nodes.[incomingId].name)
+        | other -> failwith $"{label}: {other}"
+
+    runCase "prefix" serverGraph [ ChildNode.owner previousId ] [ previousId ]
+    runCase
+        "reorder"
+        serverGraph
+        [ ChildNode.owner lateId; ChildNode.owner previousId ]
+        [ previousId ]
+    runCase "omit" serverGraph [ ChildNode.owner lateId ] [ previousId ]
+
+    let dupId = NodeId.New()
+    let dupNode = namedNode dupId File "Notes.TXT" Graph.trashId Unparsed ""
+    let dupNodes = Map.add dupId dupNode serverGraph.nodes
+    let dupTrash =
+        [ ChildNode.owner previousId
+          ChildNode.owner dupId
+          ChildNode.owner lateId ]
+    let dupServer =
+        Graph.fromNodes
+            serverGraph.root
+            dupNodes
+            (Map.add Graph.trashId dupTrash serverGraph.childMap)
+    runCase
+        "duplicate occupants"
+        dupServer
+        [ ChildNode.owner previousId ]
+        [ previousId; dupId ]
+
+    let staleRemove =
+        [ Op.Replace(Graph.trashId, [ ChildNode.owner lateId ], []) ]
+    let removeRes, removeAmended, _, _ =
+        applyPosted
+            false
+            "Delete"
+            staleRemove
+            { graph = serverGraph; eventId = EventId.zero }
+    Assert.True(removeAmended, "stale removal: expected amended")
+    match removeRes with
+    | ApplyResult.Changed st ->
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner previousId ],
+            Graph.children st.graph Graph.trashId)
+    | other -> failwith $"stale removal: {other}"
+
+[<Fact>]
+let ``applyPosted purges TRASH twins of artifacts under a deleted Normal Node`` () =
+    let wsId = NodeId.New()
+    let sectionId = NodeId.New()
+    let incomingFileId = NodeId.New()
+    let incomingDirId = NodeId.New()
+    let olderWrapperId = NodeId.New()
+    let olderNestedFileId = NodeId.New()
+    let keepFileId = NodeId.New()
+    let olderDirId = NodeId.New()
+    let olderPageId = NodeId.New()
+    let graph =
+        Graph.create ()
+        |> addDetachedMany
+            [ namedNode wsId Workspace "home" Graph.workspacesId Current "home"
+              Node.Create(sectionId, text = "wrapper", owner = wsId)
+              namedNode incomingFileId File "notes.txt" sectionId Unparsed ""
+              namedNode incomingDirId Directory "docs" sectionId Current "docs"
+              Node.Create(olderWrapperId, text = "old", owner = Graph.trashId)
+              namedNode olderNestedFileId File "Notes.TXT" olderWrapperId Unparsed ""
+              namedNode keepFileId File "keep.txt" olderWrapperId Unparsed ""
+              namedNode olderDirId Directory "docs" Graph.trashId Current "docs"
+              Node.Create(olderPageId, text = "page", owner = olderDirId) ]
+        |> placeOwned Graph.workspacesId wsId
+        |> placeOwned wsId sectionId
+        |> placeOwned sectionId incomingFileId
+        |> placeOwned sectionId incomingDirId
+        |> placeOwned Graph.trashId olderWrapperId
+        |> placeOwned olderWrapperId olderNestedFileId
+        |> placeOwned olderWrapperId keepFileId
+        |> placeOwned Graph.trashId olderDirId
+        |> placeOwned olderDirId olderPageId
+
+    let client = ResidentProjection.visibleClosureGraph (Some sectionId) graph
+    Assert.False(Map.containsKey olderNestedFileId client.nodes)
+    Assert.False(Map.containsKey olderDirId client.nodes)
+    let classified = ViewModelDeleteOps.classifyDeleteForChildSpan client wsId 0 1
+    let ops = ViewModelDeleteOps.planDeleteChildSpan client classified
+    let serverState = { graph = graph; eventId = EventId.zero }
+    match ChangeValidation.applyOps ops serverState with
+    | ApplyResult.Invalid (_, msg) -> Assert.Contains("name conflict", msg)
+    | other -> failwith $"expected name conflict, got {other}"
+    let result, amended, _, _ = applyPosted false "Delete" ops serverState
+    Assert.True(amended)
+    match result with
+    | ApplyResult.Changed st ->
+        Assert.False(Map.containsKey olderNestedFileId st.graph.ownerParentByChild)
+        Assert.False(Map.containsKey olderDirId st.graph.ownerParentByChild)
+        Assert.False(Map.containsKey olderPageId st.graph.ownerParentByChild)
+        Assert.Equal(
+            Some Graph.trashId,
+            Map.tryFind olderWrapperId st.graph.ownerParentByChild)
+        Assert.Equal(
+            Some olderWrapperId,
+            Map.tryFind keepFileId st.graph.ownerParentByChild)
+        Assert.Equal(
+            Some Graph.trashId,
+            Map.tryFind sectionId st.graph.ownerParentByChild)
+        Assert.Equal(Filename.Ok "notes.txt", st.graph.nodes.[incomingFileId].name)
+        Assert.Equal(Filename.Ok "docs", st.graph.nodes.[incomingDirId].name)
+    | other -> failwith $"applyPosted: {other}"
+
+
