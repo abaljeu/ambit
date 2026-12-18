@@ -73,12 +73,14 @@ let ``read heading nesting creates hierarchy`` () =
         + "## two"
         + Environment.NewLine
     let result = MdRead.read text docId graph |> requireOk "read"
-    let h1 = (kids result.childMap docId).Head.id
+    let fileKids = kids result.childMap docId
+    let h1 = fileKids.Head.id
     Assert.Equal("one", result.nodes.[h1].text)
     Assert.True(hasClass result.nodes h1 "md-head")
-    let plainId = (kids result.childMap h1).Head.id
+    Assert.Empty(kids result.childMap h1)
+    let plainId = fileKids.[1].id
     Assert.Equal("plain", result.nodes.[plainId].text)
-    let h2 = (kids result.childMap h1).[1].id
+    let h2 = fileKids.[2].id
     Assert.Equal("two", result.nodes.[h2].text)
     Assert.True(hasClass result.nodes h2 "md-head")
 
@@ -105,8 +107,10 @@ let ``read list and nested list`` () =
         + "  - nested"
         + Environment.NewLine
     let result = MdRead.read text docId graph |> requireOk "read"
-    let headId = (kids result.childMap docId).Head.id
-    let listId = (kids result.childMap headId).Head.id
+    let fileKids = kids result.childMap docId
+    let headId = fileKids.Head.id
+    Assert.Empty(kids result.childMap headId)
+    let listId = fileKids.[1].id
     Assert.Equal("item", result.nodes.[listId].text)
     Assert.True(hasClass result.nodes listId "md-list")
     let nestedId = (kids result.childMap listId).Head.id
@@ -124,10 +128,10 @@ let ``read plain line under heading is sibling depth`` () =
         + "body two"
         + Environment.NewLine
     let result = MdRead.read text docId graph |> requireOk "read"
-    let headId = (kids result.childMap docId).Head.id
     Assert.Equal<string list>(
-        [ "body one"; "body two" ],
-        childTexts result.childMap result.nodes headId)
+        [ "head"; "body one"; "body two" ],
+        childTexts result.childMap result.nodes docId)
+    Assert.Empty(kids result.childMap (kids result.childMap docId).Head.id)
 
 [<Fact>]
 let ``read blank lines do not create nodes`` () =
@@ -367,12 +371,12 @@ let ``unchanged export reconciles with same node ids`` () =
     let readResult = MdRead.read previous docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
-    let bodyId = (kids readResult.childMap titleId).Head.id
+    let bodyId = (kids readResult.childMap docId).[1].id
     let result =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId previous
         |> requireOk "reconcile"
     Assert.Equal(titleId, (kids result.childMap docId).Head.id)
-    Assert.Equal(bodyId, (kids result.childMap titleId).Head.id)
+    Assert.Equal(bodyId, (kids result.childMap docId).[1].id)
 
 [<Fact>]
 let ``reconcile line text edit keeps ids`` () =
@@ -381,14 +385,14 @@ let ``reconcile line text edit keeps ids`` () =
     let readResult = MdRead.read previous docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
-    let bodyId = (kids readResult.childMap titleId).Head.id
+    let bodyId = (kids readResult.childMap docId).[1].id
     let edited = "# TITLE" + Environment.NewLine + "body" + Environment.NewLine
     let result =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId edited
         |> requireOk "reconcile"
     Assert.Equal("TITLE", result.nodes.[titleId].text)
     Assert.Equal(titleId, (kids result.childMap docId).Head.id)
-    Assert.Equal(bodyId, (kids result.childMap titleId).Head.id)
+    Assert.Equal(bodyId, (kids result.childMap docId).[1].id)
 
 [<Fact>]
 let ``reconcile sibling reorder updates child order`` () =
@@ -399,8 +403,8 @@ let ``reconcile sibling reorder updates child order`` () =
     let readResult = MdRead.read orderA docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
     let titleId = (kids readResult.childMap docId).Head.id
-    let alphaId = (kids readResult.childMap titleId).[0].id
-    let betaId = (kids readResult.childMap titleId).[1].id
+    let alphaId = (kids readResult.childMap docId).[1].id
+    let betaId = (kids readResult.childMap docId).[2].id
     let previous =
         MdWrite.write graph' docId readResult.complement None
         |> requireOk "write"
@@ -408,10 +412,11 @@ let ``reconcile sibling reorder updates child order`` () =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId orderB
         |> requireOk "reconcile"
     Assert.Equal<string list>(
-        [ "beta"; "alpha" ],
-        childTexts result.childMap result.nodes titleId)
-    Assert.Equal(betaId, (kids result.childMap titleId).[0].id)
-    Assert.Equal(alphaId, (kids result.childMap titleId).[1].id)
+        [ "Title"; "beta"; "alpha" ],
+        childTexts result.childMap result.nodes docId)
+    Assert.Equal(betaId, (kids result.childMap docId).[1].id)
+    Assert.Equal(alphaId, (kids result.childMap docId).[2].id)
+    Assert.Equal(titleId, (kids result.childMap docId).Head.id)
 
 [<Fact>]
 let ``reconcile section reorder updates outline under h1`` () =
@@ -431,10 +436,9 @@ let ``reconcile section reorder updates outline under h1`` () =
         + "Read this after AGENTS.md." + nl
     let readResult = MdRead.read orderA docId graph |> requireOk "read"
     let graph' = withRead graph readResult.nodes readResult.childMap
-    let h1 = (kids readResult.childMap docId).Head.id
     Assert.Equal<string list>(
-        [ "First"; "Second" ],
-        childTexts readResult.childMap readResult.nodes h1)
+        [ "Session Start"; "First"; "Second" ],
+        childTexts readResult.childMap readResult.nodes docId)
     let previous =
         MdWrite.write graph' docId readResult.complement None
         |> requireOk "write"
@@ -442,8 +446,8 @@ let ``reconcile section reorder updates outline under h1`` () =
         MdReconcile.reconcile OutlineLcs.diffTexts previous graph' docId orderB
         |> requireOk "reconcile"
     Assert.Equal<string list>(
-        [ "Second"; "First" ],
-        childTexts result.childMap result.nodes h1)
+        [ "Session Start"; "Second"; "First" ],
+        childTexts result.childMap result.nodes docId)
 
 [<Fact>]
 let ``unchanged bytes still rebuild outline from file not graph copy`` () =
@@ -461,8 +465,8 @@ let ``unchanged bytes still rebuild outline from file not graph copy`` () =
         |> requireOk "reconcile"
     Assert.Equal(titleId, (kids result.childMap docId).Head.id)
     Assert.Equal<string list>(
-        [ "alpha"; "beta" ],
-        childTexts result.childMap result.nodes titleId)
+        [ "Title"; "alpha"; "beta" ],
+        childTexts result.childMap result.nodes docId)
 
 let private nl = Environment.NewLine
 
@@ -525,9 +529,12 @@ let ``numbered lists share dash depth and indent`` () =
         + "1. num" + nl
         + "  1. nested num" + nl
     let _, docId, result = readDoc text
-    let head = (kids result.childMap docId).Head.id
-    let top = kids result.childMap head |> List.map (fun c -> c.id)
-    Assert.Equal<string list>([ "dash"; "num" ], childTexts result.childMap result.nodes head)
+    let fileKids = kids result.childMap docId
+    Assert.Empty(kids result.childMap fileKids.Head.id)
+    let top = fileKids |> List.skip 1 |> List.map (fun c -> c.id)
+    Assert.Equal<string list>(
+        [ "H"; "dash"; "num" ],
+        childTexts result.childMap result.nodes docId)
     Assert.Equal("nested dash", result.nodes.[(kids result.childMap top.[0]).Head.id].text)
     Assert.Equal("nested num", result.nodes.[(kids result.childMap top.[1]).Head.id].text)
 
@@ -583,8 +590,10 @@ let ``heading body splits and keeps md-head on the first sentence`` () =
     let head = (kids result.childMap docId).Head.id
     Assert.Equal("One.", result.nodes.[head].text)
     Assert.Equal<string list>([ "md-head" ], structuralOf result.nodes head)
-    Assert.Equal<string list>([ "Two." ], childTexts result.childMap result.nodes head)
-    Assert.Empty(structuralOf result.nodes (kids result.childMap head).Head.id)
+    Assert.Equal<string list>(
+        [ "One."; "Two." ],
+        childTexts result.childMap result.nodes docId)
+    Assert.Empty(structuralOf result.nodes (kids result.childMap docId).[1].id)
 
 [<Fact>]
 let ``heading list number does not end the sentence`` () =
@@ -621,8 +630,9 @@ let ``atx heading whose title starts with a number stays md-head`` () =
     let graph, docId, result = readDoc text
     let h1 = (kids result.childMap docId).Head.id
     Assert.Equal<string list>([ "md-head" ], structuralOf result.nodes h1)
+    Assert.Empty(kids result.childMap h1)
     let h2 =
-        kids result.childMap h1
+        kids result.childMap docId
         |> List.find (fun child ->
             result.nodes.[child.id].text.StartsWith "1. What")
     Assert.Equal(
@@ -634,8 +644,8 @@ let ``atx heading whose title starts with a number stays md-head`` () =
         childTexts result.childMap result.nodes h2.id)
     let roleId = (kids result.childMap h2.id).Head.id
     Assert.Empty(structuralOf result.nodes roleId)
-    let h1Texts = childTexts result.childMap result.nodes h1
-    Assert.DoesNotContain(result.nodes.[roleId].text, h1Texts)
+    let fileTexts = childTexts result.childMap result.nodes docId
+    Assert.Contains(result.nodes.[h2.id].text, fileTexts)
     let written = coldText graph docId result
     Assert.Contains("## 1. What the role is + your Oct 3 yes/no" + nl, written)
     let _, docAgain, again = readDoc written
@@ -645,9 +655,10 @@ let ``atx heading whose title starts with a number stays md-head`` () =
     let head = (kids hash1.childMap docId2).Head.id
     Assert.Equal("1. Opening item", hash1.nodes.[head].text)
     Assert.Equal<string list>([ "md-head" ], structuralOf hash1.nodes head)
+    Assert.Empty(kids hash1.childMap head)
     Assert.Equal<string list>(
-        [ "body" ],
-        childTexts hash1.childMap hash1.nodes head)
+        [ "1. Opening item"; "body" ],
+        childTexts hash1.childMap hash1.nodes docId2)
 
 [<Fact>]
 let ``pipe line does not sentence-split`` () =
@@ -702,8 +713,10 @@ let ``three-line table hangs under an empty carrier`` () =
 [<Fact>]
 let ``heading with no paragraph inserts a table carrier`` () =
     let _, docId, result = readDoc ("# H" + nl + "| a |" + nl + "|---|" + nl)
-    let head = (kids result.childMap docId).Head.id
-    let carrier = (kids result.childMap head).Head.id
+    let fileKids = kids result.childMap docId
+    let head = fileKids.Head.id
+    Assert.Empty(kids result.childMap head)
+    let carrier = fileKids.[1].id
     Assert.Equal("", result.nodes.[carrier].text)
     Assert.Empty(structuralOf result.nodes carrier)
     let header = (kids result.childMap carrier).Head.id
@@ -713,9 +726,12 @@ let ``heading with no paragraph inserts a table carrier`` () =
 [<Fact>]
 let ``paragraph is the table parent and no carrier is invented`` () =
     let _, docId, result = readDoc ("# H" + nl + "Para." + nl + "| a |" + nl)
-    let head = (kids result.childMap docId).Head.id
-    Assert.Equal<string list>([ "Para." ], childTexts result.childMap result.nodes head)
-    let para = (kids result.childMap head).Head.id
+    let fileKids = kids result.childMap docId
+    Assert.Empty(kids result.childMap fileKids.Head.id)
+    Assert.Equal<string list>(
+        [ "H"; "Para." ],
+        childTexts result.childMap result.nodes docId)
+    let para = fileKids.[1].id
     Assert.Equal<string list>([ "| a |" ], childTexts result.childMap result.nodes para)
     Assert.Equal<string list>(
         [ "md-table" ],
@@ -839,3 +855,46 @@ let ``parse span of two sentences yields two span nodes`` () =
     Assert.Equal(2, count tree - 1)
     Assert.Equal("One.", tree.children.Head.text)
     Assert.Equal("Two.", tree.children.Head.children.Head.text)
+
+let private alanExample =
+    "# heading" + nl
+    + "Notes" + nl
+    + "## subheading unindented" + nl
+    + "Indent under subheading" + nl
+    + "### indent under subheading" + nl
+
+[<Fact>]
+let ``read of a top-level heading keeps following lines as File siblings`` () =
+    let _, docId, result = readDoc alanExample
+    Assert.Equal<string list>(
+        [ "heading"; "Notes"; "subheading unindented" ],
+        childTexts result.childMap result.nodes docId)
+
+[<Fact>]
+let ``read of a level-2 heading keeps deeper lines as its children`` () =
+    let _, docId, result = readDoc alanExample
+    let h2 =
+        kids result.childMap docId
+        |> List.find (fun child ->
+            result.nodes.[child.id].text = "subheading unindented")
+    Assert.Equal<string list>(
+        [ "Indent under subheading"; "indent under subheading" ],
+        childTexts result.childMap result.nodes h2.id)
+
+[<Fact>]
+let ``cold write of a top-level heading keeps the same hashes`` () =
+    let graph, docId, result = readDoc alanExample
+    let written = coldText graph docId result
+    Assert.Contains("# heading" + nl, written)
+    Assert.Contains("## subheading unindented" + nl, written)
+    Assert.Contains("### indent under subheading" + nl, written)
+    Assert.DoesNotContain("####", written)
+
+[<Fact>]
+let ``read of a heading that starts at level 2 keeps body under that heading`` () =
+    let _, docId, result = readDoc ("## title" + nl + "body" + nl)
+    let title = (kids result.childMap docId).Head.id
+    Assert.Equal("title", result.nodes.[title].text)
+    Assert.Equal<string list>(
+        [ "body" ],
+        childTexts result.childMap result.nodes title)

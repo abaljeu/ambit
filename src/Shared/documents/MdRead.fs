@@ -12,9 +12,18 @@ type MdReadResult = {
 [<RequireQualifiedAccess>]
 module MdRead =
 
+    let private headingLevelName (depth: int) = "md-level-" + string depth
+
     let private structuralNames =
         set [
             "md-head"
+            "md-h1"
+            "md-level-1"
+            "md-level-2"
+            "md-level-3"
+            "md-level-4"
+            "md-level-5"
+            "md-level-6"
             "md-list"
             "md-list-star"
             "md-number"
@@ -24,21 +33,26 @@ module MdRead =
     let private hasCssClasses (classes: CssClasses) =
         not (List.isEmpty (CssClass.toList classes))
 
-    let private cssForKind kind =
+    let private cssForKind kind writeDepth topHeading =
         match kind with
-        | MdLineKind.Head -> CssClass.ofList [ "md-head" ]
+        | MdLineKind.Head ->
+            let level = headingLevelName writeDepth
+            let names =
+                if topHeading then [ "md-head"; "md-h1"; level ]
+                else [ "md-head"; level ]
+            CssClass.ofList names
         | MdLineKind.ListItem -> CssClass.ofList [ "md-list" ]
         | MdLineKind.StarItem -> CssClass.ofList [ "md-list-star" ]
         | MdLineKind.NumberItem -> CssClass.ofList [ "md-number" ]
         | MdLineKind.Table -> CssClass.ofList [ "md-table" ]
         | MdLineKind.Plain | MdLineKind.Blank -> CssClass.empty
 
-    let private withStructural (kind: MdLineKind) (existing: CssClasses) =
+    let private withStructural kind writeDepth topHeading existing =
         let user =
             CssClass.toList existing
             |> List.filter (fun c -> not (Set.contains c structuralNames))
 
-        let structural = CssClass.toList (cssForKind kind)
+        let structural = CssClass.toList (cssForKind kind writeDepth topHeading)
         CssClass.ofList (user @ structural)
 
     let private buildComplement (contextGraph: Graph) (documentRootId: NodeId) =
@@ -85,6 +99,8 @@ module MdRead =
         (nodeId: NodeId)
         (text: string)
         (kind: MdLineKind)
+        (writeDepth: int)
+        (topHeading: bool)
         (parentId: NodeId)
         (nodes: Map<NodeId, Node>)
         (contextGraph: Graph)
@@ -105,7 +121,12 @@ module MdRead =
                 baseNode with
                     text = text
                     owner = parentId
-                    cssClasses = withStructural kind baseNode.cssClasses
+                    cssClasses =
+                        withStructural
+                            kind
+                            writeDepth
+                            topHeading
+                            baseNode.cssClasses
             }
 
         Map.add nodeId merged nodes
@@ -142,12 +163,22 @@ module MdRead =
         (kind: MdLineKind)
         (text: string)
         (nodeId: NodeId)
+        (writeDepth: int)
+        (topHeading: bool)
         =
         let stack' = DocumentOutlineOps.popStack depth state.stack
         let parentId = snd stack'.Head
 
         let nodes =
-            mergeOwnerNode nodeId text kind parentId state.nodes contextGraph
+            mergeOwnerNode
+                nodeId
+                text
+                kind
+                writeDepth
+                topHeading
+                parentId
+                state.nodes
+                contextGraph
 
         let childMap =
             DocumentOutlineOps.prependChild
@@ -168,19 +199,27 @@ module MdRead =
         (depth: int)
         (tails: string list)
         =
-        let parentId = snd state.stack.Head
-
         let rec loop state tails =
             match tails with
             | [] -> state
             | text :: rest ->
+                let parentId =
+                    snd (DocumentOutlineOps.popStack depth state.stack).Head
                 let id =
                     match tryReusePlain contextGraph state.used parentId text with
                     | Some id -> id
                     | None -> NodeId.New()
 
                 let state' =
-                    pushNode contextGraph state (depth + 1) MdLineKind.Plain text id
+                    pushNode
+                        contextGraph
+                        state
+                        depth
+                        MdLineKind.Plain
+                        text
+                        id
+                        0
+                        false
 
                 loop state' rest
 
@@ -200,9 +239,31 @@ module MdRead =
             | [] -> line.text, []
 
         let placed =
-            pushNode contextGraph state line.depth line.kind first nodeId
+            pushNode
+                contextGraph
+                state
+                line.depth
+                line.kind
+                first
+                nodeId
+                line.headWriteDepth
+                line.topHeading
 
-        addSentenceTails contextGraph placed line.depth tails
+        let tailDepth =
+            if line.topHeading then line.depth else line.depth + 1
+
+        let withTails =
+            addSentenceTails contextGraph placed tailDepth tails
+
+        if line.topHeading then
+            {
+                withTails with
+                    stack =
+                        withTails.stack
+                        |> List.filter (fun (_, id) -> id <> nodeId)
+            }
+        else
+            withTails
 
     let private placeTableHeader
         (contextGraph: Graph)
@@ -232,6 +293,8 @@ module MdRead =
                     MdLineKind.Plain
                     ""
                     carrierId
+                    0
+                    false
 
             placeFileLine contextGraph withCarrier line nodeId
 

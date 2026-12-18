@@ -15,6 +15,8 @@ module MdWrite =
         content: string
         parentKind: MdLineKind
         numberIndex: int
+        hashes: int
+        topHeading: bool
     }
 
     let private lineContent (graph: Graph) (child: ChildNode) =
@@ -22,18 +24,34 @@ module MdWrite =
         | None -> None
         | Some node -> Some node.text
 
-    let private kindOfNode (graph: Graph) (nodeId: NodeId) : MdLineKind =
+    let private classList (graph: Graph) (nodeId: NodeId) =
         match Map.tryFind nodeId graph.nodes with
-        | None -> MdLineKind.Plain
-        | Some node ->
-            let classes = CssClass.toList node.cssClasses
+        | Some node -> CssClass.toList node.cssClasses
+        | None -> []
 
-            if List.contains "md-head" classes then MdLineKind.Head
-            elif List.contains "md-list-star" classes then MdLineKind.StarItem
-            elif List.contains "md-list" classes then MdLineKind.ListItem
-            elif List.contains "md-number" classes then MdLineKind.NumberItem
-            elif List.contains "md-table" classes then MdLineKind.Table
-            else MdLineKind.Plain
+    let private kindOfNode (graph: Graph) (nodeId: NodeId) : MdLineKind =
+        let classes = classList graph nodeId
+
+        if List.contains "md-head" classes then MdLineKind.Head
+        elif List.contains "md-list-star" classes then MdLineKind.StarItem
+        elif List.contains "md-list" classes then MdLineKind.ListItem
+        elif List.contains "md-number" classes then MdLineKind.NumberItem
+        elif List.contains "md-table" classes then MdLineKind.Table
+        else MdLineKind.Plain
+
+    let private headHashes (graph: Graph) (nodeId: NodeId) (fallback: int) =
+        classList graph nodeId
+        |> List.tryPick (fun name ->
+            if name.StartsWith "md-level-" then
+                match Int32.TryParse(name.Substring 9) with
+                | true, n -> Some n
+                | _ -> None
+            else
+                None)
+        |> Option.defaultValue fallback
+
+    let private isTopHeading (graph: Graph) (nodeId: NodeId) =
+        classList graph nodeId |> List.contains "md-h1"
 
     let private isListRun kind =
         match kind with
@@ -94,6 +112,33 @@ module MdWrite =
         else
             active + 1, active, 0
 
+    let private serializedLine
+        (graph: Graph)
+        (parentId: NodeId)
+        (child: ChildNode)
+        (depth: int)
+        (kind: MdLineKind)
+        (content: string)
+        =
+        {
+            nodeId = Some child.id
+            depth = depth
+            kind = kind
+            content = content
+            parentKind = kindOfNode graph parentId
+            numberIndex =
+                if kind = MdLineKind.NumberItem then
+                    numberAmong graph parentId child.id
+                else
+                    0
+            hashes =
+                if kind = MdLineKind.Head then
+                    headHashes graph child.id depth
+                else
+                    0
+            topHeading = isTopHeading graph child.id
+        }
+
     let private serializeLines (graph: Graph) (documentRootId: NodeId) =
         let rec visit parentId active listDepth acc child =
             match lineContent graph child with
@@ -103,31 +148,34 @@ module MdWrite =
                 let tails, rest =
                     plainTails graph text (GraphChildren.get graph child.id)
                 let depth, active', listDepth' = lineDepth kind active listDepth
-
-                let line = {
-                    nodeId = Some child.id
-                    depth = depth
-                    kind = kind
-                    content = joinTailText graph text tails
-                    parentKind = kindOfNode graph parentId
-                    numberIndex =
-                        if kind = MdLineKind.NumberItem then
-                            numberAmong graph parentId child.id
-                        else
-                            0
-                }
-
+                let content = joinTailText graph text tails
+                let line = serializedLine graph parentId child depth kind content
                 let nextList = if isListRun kind then listDepth' + 1 else 0
 
                 rest
                 |> List.fold (visit child.id active' nextList) (line :: acc)
 
+        let rec walkFile acc children =
+            match children with
+            | [] -> List.rev acc
+            | child :: rest ->
+                let acc' = visit documentRootId 0 0 acc child
+
+                if isTopHeading graph child.id then
+                    match acc' with
+                    | line :: older ->
+                        let tails, remain = plainTails graph line.content rest
+                        let joined = joinTailText graph line.content tails
+                        walkFile ({ line with content = joined } :: older) remain
+                    | [] -> walkFile acc' rest
+                else
+                    walkFile acc' rest
+
         match Map.tryFind documentRootId graph.nodes with
         | None -> []
         | Some _ ->
             GraphChildren.get graph documentRootId
-            |> List.fold (visit documentRootId 0 0) []
-            |> List.rev
+            |> walkFile []
 
     /// Md blanks are not nodes; empty graph rows must not project as blank lines.
     let private isSubstantive (line: SerializedLine) =
@@ -160,7 +208,8 @@ module MdWrite =
     let private activeHeadingBefore (lines: SerializedLine list) (index: int) =
         lines
         |> List.take index
-        |> List.tryFindBack (fun line -> line.kind = MdLineKind.Head)
+        |> List.tryFindBack (fun line ->
+            line.kind = MdLineKind.Head && not line.topHeading)
         |> Option.map (fun line -> line.depth)
         |> Option.defaultValue 0
 
@@ -171,7 +220,7 @@ module MdWrite =
 
     let private formatLine (line: SerializedLine) (lines: SerializedLine list) (index: int) =
         match line.kind with
-        | MdLineKind.Head -> String.replicate line.depth "#" + " " + line.content
+        | MdLineKind.Head -> String.replicate line.hashes "#" + " " + line.content
         | MdLineKind.ListItem -> indentPrefix line lines index + "- " + line.content
         | MdLineKind.StarItem -> indentPrefix line lines index + "* " + line.content
         | MdLineKind.NumberItem ->

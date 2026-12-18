@@ -266,7 +266,7 @@ let ``planApplyCold md heading emits SetClasses md-head`` () =
     let topLevelIds, nested =
         DocumentColdParse.peelDocumentRootOps rootId ops
 
-    Assert.Equal(1, topLevelIds.Length)
+    Assert.Equal(2, topLevelIds.Length)
     Assert.Equal(headId, topLevelIds.Head)
 
     let headClasses =
@@ -391,7 +391,7 @@ let ``paste of a heading document is one md-head`` () =
     match DocumentColdParse.planPasteOps text with
     | Error err -> failwith $"planPasteOps: {err}"
     | Ok (topLevelIds, nested) ->
-        Assert.Equal(1, topLevelIds.Length)
+        Assert.Equal(3, topLevelIds.Length)
         let rootId = topLevelIds.Head
         let rootText =
             nested
