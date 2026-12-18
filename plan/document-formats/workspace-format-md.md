@@ -45,7 +45,7 @@ level 2
 
 Rules:
 
-- **Heading** — ATX heading: `#` takes no children; it sits at depth 1 and the lines after it stay at depth 1. `##` through `######` sit at depth `#` count − 1 and take children as usual. The `#` count is followed by a space before heading text, **or** two or more `#` with no space required before text. Opens a node at that depth; pop the stack to that depth first. May pop to any shallower depth (or equal, for a sibling). When going **deeper** than the active heading, depth must be active + 1. If the source skips levels (e.g. `## hello` then `#### world`), import **flags** it and treats the heading as depth active + 1 (`### world`); projection writes the corrected level. A lone `#tag` (single `#` with no following space) is **not** a heading — see **Tags**.
+- **Heading** — ATX heading: `#` takes no children; it sits at depth 1 and the lines after it stay at depth 1. `##` through `######` sit at depth `#` count − 1 and take children as usual. The `#` count is followed by a space before heading text, **or** two or more `#` with no space required before text. Opens a node at that depth; pop the stack to that depth first. May pop to any shallower depth (or equal, for a sibling). When going **deeper** than the active heading, depth must be active + 1. If the source skips levels (e.g. `## hello` then `#### world`), import **flags** it and treats the heading as depth active + 1 (`### world`); projection writes the corrected level. A heading Node at depth d writes d+1 hashes (`##` at depth 1, `###` at depth 2, and so on), except a depth-1 heading that is the file's first line and has no children, which writes `#`. A lone `#tag` (single `#` with no following space) is **not** a heading — see **Tags**.
 - **Plain line** — first sentence at depth = active heading + 1. Later sentences are children. See **Sentences**. Consecutive plain lines are siblings, not joined onto the heading. Tag-only lines and horizontal rules stay one Node with the full line text and no structural class.
 
 ```markdown
@@ -219,7 +219,7 @@ No `amb:` HTML comments. Follow [[doc/roadmap/workspace-text-outline-conversion.
 
 **Block-id suffix.** When an op projects a line, append Obsidian-style ` ^name-token` if the node has a `name`. Import parses a trailing `^name-token` (whitespace before `^` required), strips it from line text, and **sets `name` on the node created from that line**. Do not promote plain or list nodes to ATX headings solely to carry identity. Gambol refs in the file use embed form `![[…#name-token]]`, not Obsidian's `[[#^name-token]]` block-fragment link form.
 
-**Heading text** is node display text only; it is not required to equal `name`. A projected heading line is `#` × depth plus text; when the node has a `name`, append ` ^name` (e.g. `## Section title ^section-name`).
+**Heading text** is node display text only; it is not required to equal `name`. A projected heading line writes d+1 hashes for a heading Node at depth d, except a depth-1 heading that is the file's first line and has no children, which writes `#`; then the heading text; when the node has a `name`, append ` ^name` (e.g. `## Section title ^section-name`).
 
 **Duplicate block-ids.** Two lines in one file with the same `^name` suffix are flagged on import.
 
@@ -283,7 +283,7 @@ Each rule pairs with its counterpart in [[doc/roadmap/workspace-text-outline-con
 
 | Import | Export (per op) |
 |--------|-----------------|
-| Heading at depth D → node + `md-head`; pop stack to D | `md-head` at depth D → `#` × D line |
+| Heading at depth D → node + `md-head`; pop stack to D | `md-head` at depth D → D+1 hashes, except a depth-1 heading that is the file's first line and has no children, which writes `#` |
 | Heading skips a level when nesting deeper → flag; use active + 1 | Writes consecutive heading levels on that line |
 | Plain line under heading D → first sentence at D + 1; later sentences are children; no structural class | Childless sentence children join onto the parent line with one space |
 | `` ``` `` opener → node at D + 1 + indent + `md-code-block` | `md-code-block` opener → two-space indent + `` ``` `` line |
