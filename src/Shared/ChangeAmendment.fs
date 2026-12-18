@@ -106,113 +106,144 @@ module ChangeAmendment =
                 else
                     Ok [ Op.SetClasses(nodeId, node.cssClasses, merged) ]
 
-    /// Owned names this Replace introduces. Posted Replace applies at index 0.
-    let private introducedOwnedNames
-        (graph: Graph)
-        (parentId: NodeId)
-        (oldChildren: ChildNode list)
-        (newChildren: ChildNode list)
-        : (NodeId * string) list
-        =
-        let current = GraphChildren.get graph parentId
-        GraphQuery.introducedReplaceChildren 0 current oldChildren newChildren
-        |> GraphQuery.ownedLowerNamesOf graph parentId
+    type private ReplaceSpan =
+        { parentId: NodeId
+          anchor: ChildNode list
+          newList: ChildNode list }
 
-    /// Older TRASH owners of the introduced names. Duplicate introduced names stay a conflict.
-    let private trashOccupantIds
+    let private hasUniqueNames (items: (NodeId * string) list) : bool =
+        let names = items |> List.map snd
+        names.Length = (names |> List.distinct).Length
+
+    /// Older TRASH owners colliding with direct incoming names or incoming Normal-owned artifacts.
+    let private incomingTrashOccupants
         (graph: Graph)
-        (incoming: (NodeId * string) list)
+        (intentAdds: ChildNode list)
         : NodeId list
         =
-        let names = incoming |> List.map snd
-        if List.isEmpty incoming || names.Length <> (names |> List.distinct).Length then
+        let direct = GraphQuery.ownedLowerNamesOf graph Graph.trashId intentAdds
+        let artifacts =
+            GraphQuery.introducedOwnedArtifacts graph Graph.trashId intentAdds
+        if (List.isEmpty direct && List.isEmpty artifacts)
+           || not (hasUniqueNames direct)
+           || not (hasUniqueNames artifacts) then
             []
         else
-            incoming
-            |> List.choose (fun (id, lower) ->
-                match ViewModelDeleteOps.trashNodeWithName graph lower with
-                | Some occ when occ <> id -> Some occ
-                | _ -> None)
+            let excludedIds =
+                (intentAdds |> List.map (fun c -> c.id))
+                @ (direct |> List.map fst)
+                @ (artifacts |> List.map fst)
+                |> Set.ofList
+            (direct @ artifacts)
+            |> List.map snd
+            |> List.distinct
+            |> List.collect (ViewModelDeleteOps.trashNodesWithName graph)
+            |> List.filter (fun occ -> not (Set.contains occ excludedIds))
             |> List.distinct
 
-    /// Removal, then the posted append. The append runs after the older Node has left TRASH.
-    let private trashNameReplaceOps
-        (parentId: NodeId)
-        (oldChildren: ChildNode list)
-        (newChildren: ChildNode list)
-        (incomingIds: Set<NodeId>)
-        (dropIds: Set<NodeId>)
+    /// Removal from server Children, then the incoming append.
+    let private trashPurgeAndAppendOps
+        (current: ChildNode list)
+        (intentAdds: ChildNode list)
+        (removeIds: Set<NodeId>)
         : Op list
         =
         let remaining =
-            oldChildren
-            |> List.filter (fun child -> not (Set.contains child.id dropIds))
-        let kept =
-            newChildren
-            |> List.filter (fun child ->
-                Set.contains child.id incomingIds
-                || not (Set.contains child.id dropIds))
+            current
+            |> List.filter (fun child -> not (Set.contains child.id removeIds))
+        let freshAdds =
+            intentAdds
+            |> List.filter (fun add ->
+                not (
+                    remaining
+                    |> List.exists (fun r -> r.id = add.id && r.ref = add.ref)))
+        let kept = remaining @ freshAdds
         let removal =
-            if remaining = oldChildren then []
-            else [ ChildListWire.replace parentId oldChildren remaining ]
+            if remaining = current then []
+            else [ ChildListWire.replace Graph.trashId current remaining ]
         let append =
             if kept = remaining then []
-            else [ ChildListWire.replace parentId remaining kept ]
+            else [ ChildListWire.replace Graph.trashId remaining kept ]
         removal @ append
 
-    /// Drop the older TRASH Node, then accept the posted TRASH append.
-    let private tryAmendTrashName
+    let private resolveSpanMerge
         (graph: Graph)
-        (parentId: NodeId)
-        (oldChildren: ChildNode list)
-        (newChildren: ChildNode list)
+        (span: ReplaceSpan)
+        : Result<Op list, string>
+        =
+        match Map.tryFind span.parentId graph.nodes with
+        | None -> Error "node not found"
+        | Some _ ->
+            let current = GraphChildren.get graph span.parentId
+            let target = ChildListMerge.resolve span.anchor current span.newList
+            if target = current then
+                Ok []
+            else
+                Ok [ ChildListWire.replace span.parentId current target ]
+
+    type private TrashReplacePlan =
+        { current: ChildNode list
+          intentRemoves: ChildNode list
+          intentAdds: ChildNode list
+          occupants: NodeId list }
+
+    let private trashReleaseAndAppend
+        (graph: Graph)
+        (plan: TrashReplacePlan)
         (message: string)
         : Result<Op list, string>
         =
-        if parentId <> Graph.trashId then
+        let prior, dropIds =
+            ViewModelDeleteOps.trashSubtreeRelease graph plan.occupants
+        let removeIds =
+            plan.intentRemoves
+            |> List.map (fun c -> c.id)
+            |> Set.ofList
+            |> Set.union dropIds
+        let replaceOps =
+            trashPurgeAndAppendOps plan.current plan.intentAdds removeIds
+        if List.isEmpty prior && List.isEmpty replaceOps then
             Error message
         else
-            let incoming =
-                introducedOwnedNames graph parentId oldChildren newChildren
-            let occupants = trashOccupantIds graph incoming
+            Ok (prior @ replaceOps)
+
+    /// Drop colliding older TRASH Nodes against server Children, or merge non-colliding spans.
+    let private tryAmendTrashReplace
+        (graph: Graph)
+        (span: ReplaceSpan)
+        (message: string)
+        : Result<Op list, string>
+        =
+        match Map.tryFind Graph.trashId graph.nodes with
+        | None -> Error "node not found"
+        | Some _ ->
+            let current = GraphChildren.get graph Graph.trashId
+            let intentRemoves, intentAdds =
+                ChildListMerge.diff span.anchor span.newList
+            let occupants = incomingTrashOccupants graph intentAdds
             if List.isEmpty occupants then
-                Error message
+                if span.anchor <> current then resolveSpanMerge graph span
+                else Error message
             else
-                let prior, dropIds =
-                    ViewModelDeleteOps.trashSubtreeRelease graph occupants
-                let replaceOps =
-                    trashNameReplaceOps
-                        parentId
-                        oldChildren
-                        newChildren
-                        (incoming |> List.map fst |> Set.ofList)
-                        dropIds
-                if List.isEmpty prior && List.isEmpty replaceOps then
-                    Error message
-                else
-                    Ok (prior @ replaceOps)
+                let plan =
+                    { current = current
+                      intentRemoves = intentRemoves
+                      intentAdds = intentAdds
+                      occupants = occupants }
+                trashReleaseAndAppend graph plan message
 
     let private tryAmendReplace
         (graph: Graph)
-        (parentId: NodeId)
-        (anchor: ChildNode list)
-        (newList: ChildNode list)
+        (span: ReplaceSpan)
         (message: string)
         =
-        if isNameConflict message then
-            tryAmendTrashName graph parentId anchor newList message
-        elif message <> oldSpanMismatch then
-            Error message
+        if span.parentId = Graph.trashId
+           && (isNameConflict message || message = oldSpanMismatch) then
+            tryAmendTrashReplace graph span message
+        elif message = oldSpanMismatch then
+            resolveSpanMerge graph span
         else
-            match Map.tryFind parentId graph.nodes with
-            | None -> Error "node not found"
-            | Some _ ->
-                let current = GraphChildren.get graph parentId
-                let target = ChildListMerge.resolve anchor current newList
-                if target = current then
-                    Ok []
-                else
-                    Ok [ ChildListWire.replace parentId current target ]
+            Error message
 
     let private tryAmendOp (graph: Graph) (op: Op) (message: string) : Result<Op list, string> =
         match op with
@@ -223,7 +254,11 @@ module ChangeAmendment =
         | Op.SetClasses(nodeId, prior, postedNew) ->
             tryAmendSetClasses graph nodeId prior postedNew message
         | Op.Replace(parentId, anchor, newList) ->
-            tryAmendReplace graph parentId anchor newList message
+            let span =
+                { parentId = parentId
+                  anchor = anchor
+                  newList = newList }
+            tryAmendReplace graph span message
         | _ -> Error message
 
     let private buildAmendedOps (ops: Op list) (state: GraphAtEvent) : Result<Op list, string> =

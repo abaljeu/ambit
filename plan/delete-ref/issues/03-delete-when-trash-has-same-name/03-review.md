@@ -8,41 +8,36 @@ Check: pass
 
 ## 1. Standards
 
-- `python3 scripts/standards-scan.py --diff origin/staging` printed the new bindings in `ChangeAmendment` and `ViewModelDeleteOps`. Each binding is 40 lines or under. The scan printed no line over 100 characters and no GLOSSARY.md PHRASE line.
-- **Judgement** — Duplicated Code. `introducedOwnedNames` in `ChangeAmendment` repeats the full-list versus partial-span split in `GraphMutate.replace`. A full list keeps children whose id and ref are already in the old list. A partial span treats every new child as introduced. Quote: `let fullList = oldChildren.Length = current.Length`.
+- `python3 scripts/standards-scan.py --diff origin/staging` measured each new and changed binding at 27 lines or under (`introducedOwnedArtifacts` in `src/Shared/GraphQuery.fs` is 27 lines). Every new source line is 100 characters or under, with zero tabs, zero `mutable`, and zero `GLOSSARY.md` phrase findings.
+- **Hard** — `trashReleaseAndAppend` in `src/Shared/ChangeAmendment.fs` takes six positional arguments (`graph`, `current`, `intentRemoves`, `intentAdds`, `occupants`, `message`). Rule: [F# source](../../../../.agents/rules/fsharp-source.md) requires grouping related function parameters into a named record type instead of lengthening the argument list above four positional parameters.
+- **Hard** — `claimDescendantArtifacts` and `buildTrashNamePlan` in `src/Shared/ViewModelDeleteOps.fs` concatenate lists with `@` inside `List.fold` (`List.rev occs @ rels` and `List.rev release @ releases`). Rule: `fsharp-source.md` requires accumulating with `::` inside a fold and reversing once at the end.
 
 ## 2. Spec
 
-`plan/delete-ref/spec.md` is absent. The score is the Decisions and the Process in the ticket.
-
-- Alan 2026-12-12, every named Node: `claimTrashNodeName` in `ViewModelDeleteOps` releases the owned TRASH Node for every MoveToTrash Node with `Filename.Ok` when that Header is loaded. The incoming Node keeps its name. ``planDeleteOps second Directory with same name as one already in TRASH applies`` keeps `docs` on the incoming Directory. The older Directory leaves TRASH.
-- Alan 2026-12-12, after [03 — Investigate 2](03-investigate-2.md): `ChangeAmendment.applyPosted` adds the permanent delete and accepts the change. ``applyPosted deletes the older TRASH File and keeps the incoming name`` builds the client Graph with `ResidentProjection.visibleClosureGraph`. The occupant Header is absent. `ChangeValidation.applyOps` is Invalid and the message contains `name conflict`. `applyPosted` is Changed and `amended` is true. The incoming File stays Unparsed, keeps `notes.txt`, and is Owned under TRASH.
-- The same seam covers a Directory. ``applyPosted deletes the older TRASH Directory and keeps the incoming name`` keeps `docs`. The older Directory and its child leave ownership.
-- ``applyPosted rejects a name conflict outside TRASH`` leaves `amended` false. The result is Invalid and the message contains `name conflict`.
-- The `ViewModelDeleteOps` edits are the loaded-Header half of the Decision. `claimTrashNodeName` drops the File-only gate. A loaded Directory Header would otherwise take `buildTrashRenameOps` and land as `docs1`. `applyPosted` runs when the posted Replace has already failed with `name conflict`. A client `Op.SetName` is a plan the server accepts, so the amendment never sees that Directory.
-- The source diff stays minimal. It is `ChangeAmendment.fs`, `ViewModelDeleteOps.fs`, and the `Compile Include` move in `Gambol.Shared.fsproj`. `trashSubtreeRelease` is `hardDeleteSubtreePlan` with the TRASH list left for the caller, plus the TRASH child ids the posted Replace drops. `releaseReplaceAllowed` still skips a Replace whose parent is an Unparsed or PullingFile document. The fsproj move compiles `ChangeAmendment.fs` after `ViewModelDeleteOps.fs` so `tryAmendTrashName` can call `trashNodeWithName` and `trashSubtreeRelease`.
-- `trashNodeWithName` unions `GraphQuery.ownedArtifactsInUniquenessScope` with the owned children of TRASH. A Normal Node can hold `Filename.Ok` (`GraphMutate.setName`). `siblingOwnedNameConflict` gates that name. The direct children are that occupant.
+- `plan/delete-ref/spec.md` is absent; the ticket Decisions, Process, and Outputs define the specification.
+- Process step 7: `GraphQuery.introducedOwnedArtifacts`, `GraphQuery.tryArtifactNameConflict`, `GraphQuery.artifactNameConflict`, `GraphQuery.trySiblingOwnedNameConflict`, and `GraphQuery.siblingOwnedNameConflict` in `src/Shared/GraphQuery.fs`, together with `GraphMutate.replace` in `src/Shared/GraphMutate.fs`, detect and name collisions on direct Owned children and on File Nodes and Directory Nodes Owned below an introduced Normal Node.
+- Process step 8: `ViewModelDeleteOps.trashNodesWithName`, `ViewModelDeleteOps.claimDirectNodeName`, `ViewModelDeleteOps.claimDescendantArtifacts`, and `ViewModelDeleteOps.claimTrashNodeName` in `src/Shared/ViewModelDeleteOps.fs` collect every loaded colliding TRASH Node for direct names and Normal-owned descendant artifacts while keeping `buildTrashRenameOps` for a second Node in the same Delete plan. `ChangeAmendment.tryAmendTrashReplace` in `src/Shared/ChangeAmendment.fs` intercepts both `name conflict` and `old span does not match` under `Graph.trashId`, derives incoming additions with `ChildListMerge.diff`, releases every colliding older TRASH subtree (preserving non-colliding siblings under an older Normal Node in TRASH), drops removed and colliding direct TRASH children from the Server's current TRASH Children, appends incoming Nodes, and delegates non-colliding stale spans to `ChildListMerge.resolve`.
+- Process step 9: `DocumentPersistChange.isOmittedTrashArtifact`, `DocumentPersistChange.omittedTrashArtifactIds`, `DocumentPersistChange.withoutOmittedTrashFiles`, `DocumentPersistChange.vacatedTrashPaths`, `DocumentPersistChange.deleteVacatedPaths`, and `DocumentPersistChange.executePathMoves` in `src/Server/DocumentPersistChange.fs` vacate omitted TRASH File Nodes (including case-only differences) and Directory Nodes (recursively) before path moves execute, and exclude unlinked TRASH artifacts and their descendants from post-move writes.
 
 ## 3. Arch
 
-`plan/delete-ref/arch.md` is absent.
-
-- The source diff stays in `ChangeAmendment.applyPosted` in `src/Shared/ChangeAmendment.fs` and `claimTrashNodeName` in `src/Shared/ViewModelDeleteOps.fs`. Those are the source files the ticket names. `Gambol.Shared.fsproj` is the compile order for that call.
+- `plan/delete-ref/arch.md` is absent.
+- All ticket edits stay within the five source files named in Reference (`src/Shared/GraphQuery.fs`, `src/Shared/GraphMutate.fs`, `src/Shared/ViewModelDeleteOps.fs`, `src/Shared/ChangeAmendment.fs`, and `src/Server/DocumentPersistChange.fs`), plus the merged compile fix from [PR 744 — Fix Server build under .NET SDK 10.0.115 (rename land to landFile)](https://github.com/abaljeu/ambit/pull/744) across `src/Server/WorkspaceDavMethods.fs`, `src/Server/WorkspaceWebDav.fs`, `src/Server/WorkspaceUploadLock.fs`, and `src/Server/RouteRegistration.fs`.
 - No findings.
 
 ## 4. Tests
 
-- `scripts/agent-test.sh --full` on merge commit `8474833a` printed pid `2890` and `/tmp/ambit-full-suite-20261212-230808.log`. `scripts/check-test.sh 2890` printed `DONE` and that log path.
-- `tests/Server.Tests` passed 840, failed 0, skipped 1, total 841. The skip is ``DocumentPersistenceTests.Change.upload structure persistence preserves existing file mtime``.
-- `tests/Shared.Tests` passed 1970, failed 0, skipped 4, total 1974.
-- The four Shared skips are ``WorkspaceUploadStructureTests.reuses existing owned path without duplicating``, ``WorkspaceUploadStructureTests.planServerFilePresentOps transitions only matching absent files``, ``EventTests.recover silently drops a stale Replace and freezes the parent's children empty``, and ``WorkspaceLocalInventoryTests.listForPush without git still returns walk``.
-- The merge of `origin/staging` (`e404322c`) brings [31 — Split test crashes on the new line](../../../client-never-fails/issues/31-split-test-crashes-on-the-new-line/31-split-test-crashes-on-the-new-line-ticket.md). That commit sets the suffix assertion to `Map.tryFind suffixId = None`. ``applyOpsForSync Replace mismatch undoes all pending then applies the Server merge`` passes. `ResidentProjection.applyOpsForSync` and `ChangeAmendment.applyPosted` are separate paths.
-- ``applyPosted deletes the older TRASH File and keeps the incoming name`` in `tests/Shared.Tests/ChangeAmendmentTests.fs` calls `ViewModelDeleteOps.classifyDeleteForChildSpan` and `ViewModelDeleteOps.planDeleteChildSpan` on the closure, then `ChangeValidation.applyOps` and `ChangeAmendment.applyPosted` on the server Graph.
-- ``applyPosted deletes the older TRASH Directory and keeps the incoming name`` uses that seam and asserts the child of the older Directory leaves `ownerParentByChild`.
-- ``applyPosted rejects a name conflict outside TRASH`` posts a Workspace append and asserts `amended` is false.
-- ``planDeleteOps second Directory with same name as one already in TRASH applies`` in `tests/Shared.Tests/DeleteOpsTests.fs` calls `ViewModelDeleteOps.planDeleteOps` with `ViewModelDeleteOps.classifyDeleteForSelection` and applies through `SpecialNodeTestHelpers.applyChange`. The incoming Directory keeps `docs`. The older Directory is absent from TRASH and from `ownerParentByChild`.
-- Shared helpers for the amendment tests: `namedNode`, `placeOwned`, `workspaceWithTrashTwin`, `assertPurgedTwin`, and `applyPosted` live in `tests/Shared.Tests/ChangeAmendmentTests.fs`. `addDetachedMany` lives in `tests/Shared.Tests/GraphChildMapHelpers.fs`.
-- Shared helpers for the Directory test: `workspaceDirectoryGraph`, `parentRange`, `specialNode`, and `stateOf` live in `tests/Shared.Tests/DeleteOpsTests.fs`. `SpecialNodeTestHelpers.applyChange` lives in `tests/Shared.Tests/SpecialNodeTestHelpers.fs`. `ModelBuilder.requireOk` lives in `src/Shared/ModelBuilder.fs`.
+- `scripts/agent-test.sh --full` on commit `12edf6c` printed pid `157696` and `/tmp/ambit-full-suite-20261218-022825.log`. `scripts/check-test.sh 157696` printed `DONE` and `/tmp/ambit-full-suite-20261218-022825.log`.
+- `tests/Server.Tests` passed 848, failed 0, skipped 1, total 849 (duration 1 m 48 s).
+- `tests/Shared.Tests` passed 1981, failed 0, skipped 4, total 1985 (duration 31 s).
+- ``applyPosted amends stale TRASH Replace on prefix reorder omit and duplicate`` in `tests/Shared.Tests/ChangeAmendmentTests.fs` exercises prefix, reordered, omitted-occupant, and duplicate-occupant TRASH child lists plus a non-colliding stale removal through `ChangeAmendment.applyPosted`, asserting `ApplyResult.Changed`, `amended` true, colliding occupants unlinked, and `Filename.Ok "notes.txt"` preserved.
+- ``applyPosted purges TRASH twins of artifacts under a deleted Normal Node`` in `tests/Shared.Tests/ChangeAmendmentTests.fs` builds a `ResidentProjection.visibleClosureGraph` client closure without TRASH headers, deletes an unnamed Normal Node owning `notes.txt` and `docs`, verifies `ChangeValidation.applyOps` returns `name conflict`, and asserts `ChangeAmendment.applyPosted` unlinks `Notes.TXT` and `docs` (with its child) while keeping `keep.txt` under the older Normal Node in TRASH and preserving incoming names.
+- ``planDeleteOps Normal Node with named artifacts releases TRASH twins`` in `tests/Shared.Tests/DeleteOpsTests.fs` plans Delete with loaded TRASH headers via `ViewModelDeleteOps.classifyDeleteForSelection` and `ViewModelDeleteOps.planDeleteOps`, applies through `SpecialNodeTestHelpers.applyChange`, and asserts `ApplyResult.Changed` with colliding twins unlinked, `keep.txt` retained, and incoming names unchanged.
+- ``Delete replaces colliding TRASH directory and Normal-wrapped file on disk`` in `tests/Server.Tests/DocumentPersistChangeTests.fs` writes the pre Graph to disk, plans Delete via `ViewModelDeleteOps.classifyDeleteForChildSpan` and `ViewModelDeleteOps.planDeleteChildSpan`, validates with `DocumentPersistChange.validatePathMoves`, persists with `DocumentPersistChange.persistGraphChange`, and verifies `Notes.TXT` and `docs/stale.txt` are removed from disk while `notes.txt`, `docs/fresh.txt`, and `keep.txt` hold expected contents.
+- The four earlier named tests in Outputs (`Delete of an Unparsed File succeeds when TRASH has that File name`, `Delete of a File keeps its name when TRASH has that File name`, `planDeleteOps second Directory with same name as one already in TRASH applies`, and `Delete replaces the previous TRASH file on disk`) all remain present and passing.
+- Test helpers in `tests/Shared.Tests/ChangeAmendmentTests.fs`: `postedEvent`, `applyPosted`, `namedNode`, `placeOwned`, `workspaceWithTrashTwin`, and `assertPurgedTwin`; `addDetachedMany` in `tests/Shared.Tests/GraphChildMapHelpers.fs`; `ModelBuilder.requireOk` in `src/Shared/ModelBuilder.fs`.
+- Test helpers in `tests/Shared.Tests/DeleteOpsTests.fs`: `owned`, `stateOf`, `parentRange`, `specialNode`, and `fileNode`; `SpecialNodeTestHelpers.changeEventZero` and `SpecialNodeTestHelpers.applyChange` in `tests/Shared.Tests/SpecialNodeTestHelpers.fs`.
+- Test helpers in `tests/Server.Tests/DocumentPersistChangeTests.fs`: `requireOk` in `tests/Server.Tests/DocumentPersistenceFixtures.fs`; `newTempDir` and `artifactFullPath` in `tests/Server.Tests/TestBackend.fs`.
 
 ## 5. Miss
 
@@ -50,59 +45,17 @@ Check: pass
 
 ## 6. Found elsewhere
 
-The following issues were found beyond the ticket scope.  The fixes are suggested.
-
-The PR body has no Found elsewhere list.
+"The following issues were found beyond the ticket scope.  The fixes are suggested."
 
 - No findings.
 
 ## 7. Post-refactor
 
-Head `7aad0a3c` is `03: share the Replace introduced-children rule`. The range is that commit on `f19262dd`.
+Head `6481b28` refactors both Hard findings from section 1. Standards and deduplicates `GraphQuery.nodeNameLower` and `GraphQuery.ownedLowerNamesOf`.
 
 Check: pass
 
-### 7.1 Standards
-
-- `python3 scripts/standards-scan.py --diff f19262dd` printed `introducedReplaceChildren` at 18 lines and `ownedLowerNamesOf` at 16 lines.
-- `python3 scripts/measure-fs-size.py` measured `introducedOwnedNames` at 11 lines and `siblingOwnedNameConflict` at 33 lines.
-- Each of those bindings is 40 lines or under. Each new source line is 100 characters or under. The scan printed no tab, no mutable, and no GLOSSARY.md PHRASE line.
-- `introducedReplaceChildren` takes four arguments. The Argument Count smell starts above four.
-- Section 1. Standards names Duplicated Code in `introducedOwnedNames`. `introducedReplaceChildren` holds that full-list versus partial-span rule. `GraphMutate.replace` calls it with the Replace index and the current child list. `introducedOwnedNames` calls it at index 0. `ownedLowerNamesOf` holds the owned id and lowercase Filename list. `siblingOwnedNameConflict` and `introducedOwnedNames` call it.
-- `GraphMutate.replace` stays 200 lines from before this commit. The hunk shortens that function. Long lines in it sit outside the hunk.
-- No findings.
-
-### 7.2 Spec
-
-- A full list has index 0, and the old list length equals the current list length. That list keeps a child whose id and ref are already in the old list.
-- A partial span treats every new child as introduced.
-- `History.applyReplace` calls `GraphMutate.replace` with index 0. `Op.Replace` carries the old list and the new list.
-- `introducedOwnedNames` passes index 0. With that index, a full list is the same length check the previous `introducedOwnedNames` used.
-- `ownedLowerNamesOf` reads `Filename.Ok` through `nameLowerOk` and applies `ToLowerInvariant`. The removed `nameLowerOf` used that match.
-- The Delete decisions stay on the same seams. A named Node that moves to TRASH keeps its name. The older TRASH Node of that name leaves ownership.
-
-### 7.3 Arch
-
-- `plan/delete-ref/arch.md` is absent.
-- `introducedReplaceChildren` and `ownedLowerNamesOf` live in `GraphQuery`, beside `siblingOwnedNameConflict`. The callers stay `GraphMutate.replace` and `ChangeAmendment.introducedOwnedNames`.
-- No findings.
-
-### 7.4 Tests
-
-- `scripts/agent-test.sh --full` at `7aad0a3c` printed pid `2732` and `/tmp/ambit-full-suite-20261213-010649.log`. `scripts/check-test.sh 2732` printed `DONE` and that log path.
-- `tests/Server.Tests` passed 840, failed 0, skipped 1, total 841. Duration 3 m 43 s.
-- `tests/Shared.Tests` passed 1970, failed 0, skipped 4, total 1974. Duration 28 s.
-- The skip set matches section 4. Tests.
-- ``applyPosted deletes the older TRASH File and keeps the incoming name``, ``applyPosted deletes the older TRASH Directory and keeps the incoming name``, and ``applyPosted rejects a name conflict outside TRASH`` cover the amendment caller. ``Replace rejects move of nested file onto root when workspace name conflicts`` covers a partial-span Replace through `GraphMutate.replace`.
-- The helpers stay the list in section 4. Tests.
-
-### 7.5 Miss
-
-- No findings.
-
-### 7.6 Found elsewhere
-
-- The PR body has no Found elsewhere list.
-- No findings.
-
-Ticket Status stays doc.
+- `python3 scripts/standards-scan.py --diff origin/staging` exited 0 with every measured binding at 26 lines or under, every new source line at 100 characters or under, and zero Hard findings remaining.
+- `scripts/agent-test.sh --full` printed pid `184216` and `/tmp/ambit-full-suite-20261218-023958.log`. `scripts/check-test.sh 184216` printed `DONE` and `/tmp/ambit-full-suite-20261218-023958.log`.
+- `tests/Server.Tests` passed 848, failed 0, skipped 1, total 849 (duration 1 m 54 s).
+- `tests/Shared.Tests` passed 1981, failed 0, skipped 4, total 1985 (duration 33 s).

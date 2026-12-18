@@ -26,17 +26,6 @@ module GraphMutate =
         let parentTail = NodeId.GuidTail8 parentId.Value
         $"name conflict: '{name}'{parentPart} ({parentTail})"
 
-    let private firstIntroducedOwnerName
-        (graph: Graph)
-        (parentId: NodeId)
-        (introduced: ChildNode list)
-        : string option
-        =
-        introduced
-        |> List.tryPick (fun c ->
-            if Node.childOwnership graph parentId c <> Ownership.Owner then None
-            else nodeDisplayName graph c.id)
-
     /// Write Unpersisted at `version` on one node by id.
     let setUnpersistedAt
         (nodeId: NodeId)
@@ -351,29 +340,20 @@ module GraphMutate =
                         let suffix = children |> List.skip (index + oldCount)
                         let updatedChildren = prefix @ newChildren @ suffix
 
-                        // Parse-tail Normals have no Filename.Ok — skip sibling/artifact
-                        // conflict walks that only gate introduced owned names.
-                        let introducedOwnedName =
-                            introducedChildren
-                            |> List.exists (fun c ->
-                                Node.childOwnership graph parentId c = Ownership.Owner
-                                && match Map.tryFind c.id graph.nodes with
-                                   | Some node ->
-                                       match node.name with
-                                       | Filename.Ok _ -> true
-                                       | _ -> false
-                                   | None -> false)
+                        let conflictName =
+                            GraphQuery.trySiblingOwnedNameConflict
+                                graph
+                                parentId
+                                updatedChildren
+                                introducedChildren
+                            |> Option.orElseWith (fun () ->
+                                GraphQuery.tryArtifactNameConflict
+                                    graph
+                                    parentId
+                                    introducedChildren)
 
-                        let hasNameConflict =
-                            introducedOwnedName
-                            && (GraphQuery.siblingOwnedNameConflict
-                                    graph parentId updatedChildren introducedChildren
-                                || GraphQuery.artifactNameConflict graph parentId introducedChildren)
-
-                        if hasNameConflict then
-                            let name =
-                                firstIntroducedOwnerName graph parentId introducedChildren
-                                |> Option.defaultValue "?"
+                        if Option.isSome conflictName then
+                            let name = Option.defaultValue "?" conflictName
                             Error (formatNameConflict graph parentId name)
                         elif parentId = GraphBuild.rootId then
                             let isOwnerChild (fid: NodeId) (kids: ChildNode list) =

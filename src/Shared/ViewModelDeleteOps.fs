@@ -155,26 +155,25 @@ module ViewModelDeleteOps =
                     ChildListWire.updateChildAt promoParentId oldChildren promoIdx newChild)
             | _ -> None)
 
-    /// Owned Node under TRASH whose Filename matches this lowercase name.
-    let trashNodeWithName (graph: Graph) (nameLower: string) : NodeId option =
+    let private prependItems (items: 'a list) (acc: 'a list) : 'a list =
+        List.fold (fun xs x -> x :: xs) acc items
+
+    /// Owned Nodes under TRASH whose Filename matches this lowercase name.
+    let trashNodesWithName (graph: Graph) (nameLower: string) : NodeId list =
         let scoped =
             GraphQuery.ownedArtifactsInUniquenessScope graph Graph.trashId None
+            |> List.filter (fun id ->
+                GraphQuery.nodeNameLower graph id = Some nameLower)
         let direct =
             GraphChildren.get graph Graph.trashId
-            |> List.choose (fun child ->
-                if Node.childOwnership graph Graph.trashId child <> Ownership.Owner then
-                    None
-                else
-                    Some child.id)
-        scoped @ direct
-        |> List.distinct
-        |> List.tryFind (fun id ->
-            match Map.tryFind id graph.nodes with
-            | Some node ->
-                match node.name with
-                | Filename.Ok name -> name.ToLowerInvariant() = nameLower
-                | _ -> false
-            | _ -> false)
+            |> GraphQuery.ownedLowerNamesOf graph Graph.trashId
+            |> List.choose (fun (id, lower) ->
+                if lower = nameLower then Some id else None)
+        scoped @ direct |> List.distinct
+
+    /// First Owned Node under TRASH whose Filename matches this lowercase name.
+    let trashNodeWithName (graph: Graph) (nameLower: string) : NodeId option =
+        trashNodesWithName graph nameLower |> List.tryHead
 
     /// Rename one MoveToTrash node when TRASH already uses its name.
     let private buildTrashRenameOps
@@ -191,29 +190,70 @@ module ViewModelDeleteOps =
         else
             Some (Op.SetName(nodeId, baseName, newName)), reserved'
 
-    /// A named Node taken under TRASH keeps that name and releases the older Node.
+    let private claimDirectNodeName
+        (graph: Graph)
+        (nodeId: NodeId)
+        (node: Node)
+        (reserved: Set<string>)
+        : Op option * Set<string> * NodeId list =
+        match Filename.tryValue node.name with
+        | None -> None, reserved, []
+        | Some baseName ->
+            let lower = baseName.ToLowerInvariant()
+            let occupants =
+                if Set.contains lower reserved then
+                    []
+                else
+                    trashNodesWithName graph lower
+                    |> List.filter ((<>) nodeId)
+            if not occupants.IsEmpty then
+                None, Set.add lower reserved, occupants
+            else
+                let op, reserved' =
+                    buildTrashRenameOps graph nodeId baseName reserved
+                op, reserved', []
+
+    let private claimDescendantArtifacts
+        (graph: Graph)
+        (nodeId: NodeId)
+        (node: Node)
+        (reserved: Set<string>)
+        : Set<string> * NodeId list =
+        match node.kind with
+        | Normal | Special Workspaces ->
+            GraphQuery.introducedOwnedArtifacts
+                graph
+                Graph.trashId
+                [ ChildNode.owner nodeId ]
+            |> List.fold
+                (fun (res, rels) (artId, lower) ->
+                    if Set.contains lower res then
+                        res, rels
+                    else
+                        let occs =
+                            trashNodesWithName graph lower
+                            |> List.filter ((<>) artId)
+                        Set.add lower res, prependItems occs rels)
+                (reserved, [])
+            |> fun (res, rels) -> res, List.rev rels
+        | _ -> reserved, []
+
+    /// A named Node or Normal-owned artifact taken under TRASH keeps its name.
+    /// Older TRASH twins of those names are released.
     /// A later Node in the same plan that claims the released name still uses the rename.
     let private claimTrashNodeName
         (graph: Graph)
         (item: ClassifiedDelete)
         (reserved: Set<string>)
-        : Op option * Set<string> * NodeId option =
+        : Op option * Set<string> * NodeId list =
         match Map.tryFind item.child.id graph.nodes with
-        | None -> None, reserved, None
+        | None -> None, reserved, []
         | Some node ->
-            match Filename.tryValue node.name with
-            | None -> None, reserved, None
-            | Some baseName ->
-                let lower = baseName.ToLowerInvariant()
-                let occupant =
-                    if Set.contains lower reserved then None
-                    else trashNodeWithName graph lower
-                match occupant with
-                | Some occId -> None, Set.add lower reserved, Some occId
-                | None ->
-                    let op, reserved' =
-                        buildTrashRenameOps graph item.child.id baseName reserved
-                    op, reserved', None
+            let op, reserved1, directReleases =
+                claimDirectNodeName graph item.child.id node reserved
+            let reserved2, nestedReleases =
+                claimDescendantArtifacts graph item.child.id node reserved1
+            op, reserved2, (directReleases @ nestedReleases |> List.distinct)
 
     let private buildTrashNamePlan
         (graph: Graph)
@@ -231,14 +271,10 @@ module ViewModelDeleteOps =
                             match op with
                             | Some rename -> rename :: ops
                             | None -> ops
-                        let releases' =
-                            match release with
-                            | Some id -> id :: releases
-                            | None -> releases
-                        ops', reserved', releases'
+                        ops', reserved', prependItems release releases
                     | _ -> ops, reserved, releases)
                 ([], Set.empty, [])
-        List.rev renames, List.rev releaseIds
+        List.rev renames, (List.rev releaseIds |> List.distinct)
 
     /// A Replace inside an Unparsed or PullingFile document is refused by apply.
     let private releaseReplaceAllowed (graph: Graph) (parentId: NodeId) =

@@ -438,3 +438,109 @@ let ``persist of a new member file leaves the Directory parse status`` () =
         assertDirectoryUnchanged graph graph dirId fileId
     run ParseState.Parsed
     run ParseState.Unparsed
+
+[<Fact>]
+let ``Delete replaces colliding TRASH directory and Normal-wrapped file on disk`` () =
+    let dataDir = newTempDir ()
+    let wsId = NodeId.New()
+    let wrapperId = NodeId.New()
+    let incomingFileId = NodeId.New()
+    let incomingBodyId = NodeId.New()
+    let incomingDirId = NodeId.New()
+    let freshFileId = NodeId.New()
+    let freshBodyId = NodeId.New()
+    let olderWrapperId = NodeId.New()
+    let olderNotesId = NodeId.New()
+    let olderNotesBodyId = NodeId.New()
+    let keepFileId = NodeId.New()
+    let keepBodyId = NodeId.New()
+    let olderDocsId = NodeId.New()
+    let staleFileId = NodeId.New()
+    let staleBodyId = NodeId.New()
+    let special id kind name owner =
+        Node.Create(
+            id,
+            text = name,
+            name = Filename.create name,
+            owner = owner,
+            kind = Special kind)
+    let place parentId childId g =
+        let len = (Graph.children g parentId).Length
+        Graph.replace parentId len [] (ChildNode.owners [ childId ]) g
+        |> requireOk "place"
+    let pre =
+        Graph.create ()
+        |> Graph.addDetachedNode (special wsId Workspace "home" Graph.workspacesId)
+        |> Graph.addDetachedNode (Node.Create(wrapperId, text = "wrap", owner = wsId))
+        |> Graph.addDetachedNode (special incomingFileId File "notes.txt" wrapperId)
+        |> Graph.addDetachedNode (
+            Node.Create(incomingBodyId, text = "INCOMING_NOTES", owner = incomingFileId))
+        |> Graph.addDetachedNode (special incomingDirId Directory "docs" wrapperId)
+        |> Graph.addDetachedNode (special freshFileId File "fresh.txt" incomingDirId)
+        |> Graph.addDetachedNode (
+            Node.Create(freshBodyId, text = "FRESH_DOC", owner = freshFileId))
+        |> Graph.addDetachedNode (
+            Node.Create(olderWrapperId, text = "old", owner = Graph.trashId))
+        |> Graph.addDetachedNode (special olderNotesId File "Notes.TXT" olderWrapperId)
+        |> Graph.addDetachedNode (
+            Node.Create(olderNotesBodyId, text = "PREVIOUS_NOTES", owner = olderNotesId))
+        |> Graph.addDetachedNode (special keepFileId File "keep.txt" olderWrapperId)
+        |> Graph.addDetachedNode (
+            Node.Create(keepBodyId, text = "KEEP_TEXT", owner = keepFileId))
+        |> Graph.addDetachedNode (special olderDocsId Directory "docs" Graph.trashId)
+        |> Graph.addDetachedNode (special staleFileId File "stale.txt" olderDocsId)
+        |> Graph.addDetachedNode (
+            Node.Create(staleBodyId, text = "STALE_DOC", owner = staleFileId))
+        |> place Graph.workspacesId wsId
+        |> place wsId wrapperId
+        |> place wrapperId incomingFileId
+        |> place incomingFileId incomingBodyId
+        |> place wrapperId incomingDirId
+        |> place incomingDirId freshFileId
+        |> place freshFileId freshBodyId
+        |> place Graph.trashId olderWrapperId
+        |> place olderWrapperId olderNotesId
+        |> place olderNotesId olderNotesBodyId
+        |> place olderWrapperId keepFileId
+        |> place keepFileId keepBodyId
+        |> place Graph.trashId olderDocsId
+        |> place olderDocsId staleFileId
+        |> place staleFileId staleBodyId
+    DocumentPersistWrite.writeAllDocuments dataDir pre
+    |> requireOk "write"
+    |> ignore
+    let staleFullPath = Path.Combine(dataDir, "TRASH", "docs", "stale.txt")
+    Assert.True(File.Exists staleFullPath)
+    let classified = ViewModelDeleteOps.classifyDeleteForChildSpan pre wsId 0 1
+    let ops = ViewModelDeleteOps.planDeleteChildSpan pre classified
+    let post =
+        match
+            SpecialNodeTestHelpers.applyChange
+                (SpecialNodeTestHelpers.changeEventZero "" ops)
+                { graph = pre; eventId = EventId.zero }
+        with
+        | ApplyResult.Changed s -> s.graph
+        | other -> failwith $"applyChange: {other}"
+    match DocumentPersistChange.validatePathMoves dataDir pre post with
+    | Ok () -> ()
+    | Error msg -> Assert.True(false, msg)
+    let persisted =
+        DocumentPersistChange.persistGraphChange dataDir pre post
+        |> requireOk "persistGraphChange"
+    let trashEntries =
+        Directory.GetFiles(Path.Combine(dataDir, "TRASH"))
+        |> Array.map Path.GetFileName
+    Assert.DoesNotContain("Notes.TXT", trashEntries)
+    Assert.Contains("notes.txt", trashEntries)
+    let notesText =
+        File.ReadAllText(artifactFullPath dataDir persisted.graph incomingFileId)
+    Assert.Contains("INCOMING_NOTES", notesText)
+    Assert.DoesNotContain("PREVIOUS_NOTES", notesText)
+    Assert.False(File.Exists staleFullPath)
+    let freshText =
+        File.ReadAllText(artifactFullPath dataDir persisted.graph freshFileId)
+    Assert.Contains("FRESH_DOC", freshText)
+    let keepText =
+        File.ReadAllText(artifactFullPath dataDir persisted.graph keepFileId)
+    Assert.Contains("KEEP_TEXT", keepText)
+
