@@ -58,10 +58,13 @@ let private createCommandHost (dataDir: string) (runner: CommandRunner) =
           search = SearchActor.searchActorAt
           command = wrappedCommand }
     let pool = CoreActorPool.createWithInstall install
+    let deps =
+        { FileAgent.defaultDependencies dataDir with
+            persistNode = fun _ _ _ -> Ok DateTime.UtcNow }
     let host =
         CoreMailbox.host
             pool
-            (FileAgent.persist (FileAgent.create dataDir))
+            (FileAgent.persist (FileAgent.createWithDependencies deps dataDir))
             admittedCredentials
     host, stopped
 
