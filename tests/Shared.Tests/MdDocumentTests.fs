@@ -819,15 +819,6 @@ let ``heading line before a table stays one node`` () =
     Assert.Equal<string list>(shape result docId, shape again docId2)
     Assert.Equal(firstWrite, coldText graph2 docId2 again)
 
-[<Fact>]
-let ``write read write of a first-line heading sentence tail keeps the input`` () =
-    let source = "# One. Two." + nl + "body" + nl
-    let graph, docId, result = readDoc source
-    let firstWrite = coldText graph docId result
-    Assert.Equal(source, firstWrite)
-    let graph2, docId2, again = readDoc firstWrite
-    Assert.Equal(source, coldText graph2 docId2 again)
-
 let private assertWriteReadWriteStable source =
     let graph, docId, result = readDoc source
     let firstCold = coldText graph docId result
@@ -844,6 +835,13 @@ let private assertWriteReadWriteStable source =
     Assert.Equal(secondWarm, warmText secondWarm graph5 docId5 warmThird)
 
 [<Fact>]
+let ``write read write of a first-line heading sentence tail keeps the input`` () =
+    let source = "# One. Two." + nl + "body" + nl
+    let graph, docId, result = readDoc source
+    Assert.Equal(source, coldText graph docId result)
+    assertWriteReadWriteStable source
+
+[<Fact>]
 let ``write read write of a later heading sentence line then body keeps the text`` () =
     assertWriteReadWriteStable ("intro" + nl + "# One. Two." + nl + "body" + nl)
 
@@ -858,14 +856,9 @@ let ``write of intro then two top-level headings uses one hash then two`` () =
     let coldWritten =
         "intro" + nl + nl + "# A" + nl + "x" + nl + nl + "## B" + nl + "y" + nl
     let graph, docId, result = readDoc source
-    let firstWarm = warmText source graph docId result
-    Assert.Equal(written, firstWarm)
-    let graph2, docId2, again = readDoc firstWarm
-    Assert.Equal(written, warmText firstWarm graph2 docId2 again)
-    let firstCold = coldText graph docId result
-    Assert.Equal(coldWritten, firstCold)
-    let graph3, docId3, coldAgain = readDoc firstCold
-    Assert.Equal(coldWritten, coldText graph3 docId3 coldAgain)
+    Assert.Equal(written, warmText source graph docId result)
+    Assert.Equal(coldWritten, coldText graph docId result)
+    assertWriteReadWriteStable source
 
 [<Fact>]
 let ``warm write keeps a joined sentence line`` () =
@@ -915,22 +908,21 @@ let ``parse span of two sentences yields two span nodes`` () =
 [<Fact>]
 let ``parse of a heading sentence line stays one span node`` () =
     let text = "# One. Two."
-    let formatTree =
-        DocumentFormat.parseMdText text
-        |> requireOk "parse"
-    let formatHead = formatTree.children.Head
-    Assert.Equal("One. Two.", formatHead.text)
-    Assert.Empty(formatHead.children)
+    let assertOneHeading (tree: SpanNode) =
+        let head = tree.children.Head
+        Assert.Equal("One. Two.", head.text)
+        Assert.Empty(head.children)
 
-    let reconcileTree =
-        (MdReconcile.handler OutlineLcs.diffTexts).parse
-            text
-            (Graph.create ())
-            Graph.rootId
-        |> requireOk "parse"
-    let reconcileHead = reconcileTree.children.Head
-    Assert.Equal("One. Two.", reconcileHead.text)
-    Assert.Empty(reconcileHead.children)
+    DocumentFormat.parseMdText text
+    |> requireOk "parse"
+    |> assertOneHeading
+
+    (MdReconcile.handler OutlineLcs.diffTexts).parse
+        text
+        (Graph.create ())
+        Graph.rootId
+    |> requireOk "parse"
+    |> assertOneHeading
 
 let private hierarchyExample =
     "# level 1" + nl
@@ -1008,12 +1000,4 @@ let ``read of a file that starts at level 2 keeps body under that heading`` () =
 [<Fact>]
 let ``round trip of the Hierarchy example writes the same text`` () =
     let graph, docId, result = readDoc hierarchyExample
-    let output =
-        MdWrite.writeWarm
-            OutlineLcs.diffTexts
-            (withRead graph result.nodes result.childMap)
-            docId
-            result.complement
-            hierarchyExample
-        |> requireOk "write"
-    Assert.Equal(hierarchyExample, output)
+    Assert.Equal(hierarchyExample, warmText hierarchyExample graph docId result)

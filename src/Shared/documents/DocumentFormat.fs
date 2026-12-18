@@ -37,23 +37,22 @@ module DocumentFormat =
     let private warmUnavailable _ _ _ _ =
         Error "warm reconcile requires DocumentWarm with Diff"
 
+    let private mdParseRows (depth: int) (kind: MdLineKind) (body: string) =
+        match MdOutline.splitLineSentences kind body |> List.map fst with
+        | first :: rest ->
+            (depth, first, None)
+            :: List.map (fun piece -> depth + 1, piece, None) rest
+        | [] -> [ depth, body, None ]
+
     /// Md cold parse: flatten lines, expand sentence pieces, nest outline rows.
     let parseMdText (text: string) : Result<SpanNode, string> =
         let normalized =
             text.Replace("\r\n", "\n").Replace("\r", "\n")
 
-        let flats = MdOutline.flattenText normalized
-
         let rows =
-            flats
+            MdOutline.flattenText normalized
             |> List.collect (fun (depth, body, kind) ->
-                match MdOutline.splitLineSentences kind body with
-                | (first, _) :: rest ->
-                    (depth, first, None)
-                    :: List.map
-                        (fun (piece, _) -> depth + 1, piece, None)
-                        rest
-                | [] -> [ depth, body, None ])
+                mdParseRows depth kind body)
 
         Ok(OutlineDocument.nestOutlineRows rows [])
 

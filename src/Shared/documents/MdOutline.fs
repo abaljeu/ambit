@@ -94,6 +94,10 @@ module MdOutline =
     let private headingOutlineDepth (hashCount: int) =
         if hashCount = 1 then 1 else hashCount - 1
 
+    /// A `#` heading takes no children. `##` through `######` keep children.
+    let internal takesNoChildren (line: OutlineLine) =
+        line.kind = MdLineKind.Head && line.hashCount = 1
+
     let private isSentenceStop (text: string) (i: int) =
         let ch = text.[i]
 
@@ -138,20 +142,13 @@ module MdOutline =
 
             parts 0 (cuts 0 []) []
 
-    let private outlineOf
-        (depth: int)
-        (text: string)
-        (kind: MdLineKind)
-        (tableHeader: bool)
-        (hashCount: int)
-        =
-        {
-            depth = depth
-            text = text
-            kind = kind
-            tableHeader = tableHeader
-            hashCount = hashCount
-        }
+    let private outlineLine (depth: int) (text: string) (kind: MdLineKind) = {
+        depth = depth
+        text = text
+        kind = kind
+        tableHeader = false
+        hashCount = 0
+    }
 
     let private classifyContent
         (active: int)
@@ -163,30 +160,34 @@ module MdOutline =
         | Some(hashCount, body) ->
             let depth =
                 normalizeHeadingDepth active (headingOutlineDepth hashCount)
-            let active' = if hashCount = 1 then 0 else depth
-            outlineOf depth body MdLineKind.Head false hashCount, active', None
+            let line = {
+                outlineLine depth body MdLineKind.Head with
+                    hashCount = hashCount
+            }
+            let active' = if takesNoChildren line then 0 else depth
+            line, active', None
         | None ->
             match parseMarker content with
             | Some(kind, steps, body) ->
-                outlineOf (active + 1 + steps) body kind false 0, active, None
+                outlineLine (active + 1 + steps) body kind, active, None
             | None ->
                 let trimmed = content.TrimEnd()
 
                 if trimmed.StartsWith "|" then
                     match openTable with
                     | Some headerDepth when not afterBlank ->
-                        outlineOf (headerDepth + 1) trimmed MdLineKind.Table false 0,
+                        outlineLine (headerDepth + 1) trimmed MdLineKind.Table,
                         active,
                         openTable
                     | _ ->
                         let depth = active + 2
-                        outlineOf depth trimmed MdLineKind.Table true 0,
-                        active,
-                        Some depth
+                        let header = {
+                            outlineLine depth trimmed MdLineKind.Table with
+                                tableHeader = true
+                        }
+                        header, active, Some depth
                 else
-                    outlineOf (active + 1) content MdLineKind.Plain false 0,
-                    active,
-                    None
+                    outlineLine (active + 1) content MdLineKind.Plain, active, None
 
     let internal parseOutlineLines (text: string) : OutlineLine list =
         let contents =

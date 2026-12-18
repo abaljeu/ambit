@@ -206,7 +206,7 @@ module MdRead =
         let withTails =
             addSentenceTails contextGraph placed line.depth tails
 
-        if line.kind = MdLineKind.Head && line.hashCount = 1 then
+        if MdOutline.takesNoChildren line then
             {
                 withTails with
                     stack =

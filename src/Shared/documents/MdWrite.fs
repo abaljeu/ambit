@@ -68,6 +68,16 @@ module MdWrite =
 
         take [] parentText children
 
+    let private tailsForWrite
+        (graph: Graph)
+        (kind: MdLineKind)
+        (text: string)
+        (kids: ChildNode list)
+        =
+        match kind with
+        | MdLineKind.Head -> [], kids
+        | _ -> plainTails graph text kids
+
     let private joinTailText (graph: Graph) (baseText: string) (tails: ChildNode list) =
         let extra =
             tails
@@ -102,11 +112,7 @@ module MdWrite =
                 let kind = kindOfNode graph child.id
                 let kids = GraphChildren.get graph child.id
 
-                let tails, rest =
-                    if kind = MdLineKind.Head then
-                        [], kids
-                    else
-                        plainTails graph text kids
+                let tails, rest = tailsForWrite graph kind text kids
                 let depth, active', listDepth' = lineDepth kind active listDepth
 
                 let line = {
@@ -174,6 +180,9 @@ module MdWrite =
         let steps = max 0 (line.depth - active - 1)
         String.replicate (steps * 2) " "
 
+    let private isDepth1Heading (line: SerializedLine) =
+        line.kind = MdLineKind.Head && line.depth = 1 && isSubstantive line
+
     /// First depth-1 heading writes `#`. Later depth-1 headings write `##`.
     /// Depth d > 1 writes d+1 hashes.
     let private headingHashCount
@@ -181,14 +190,9 @@ module MdWrite =
         (lines: SerializedLine list)
         (index: int)
         =
-        let firstDepth1 =
-            lines
-            |> List.tryFindIndex (fun prev ->
-                prev.kind = MdLineKind.Head
-                && prev.depth = 1
-                && isSubstantive prev)
+        let firstIndex = lines |> List.tryFindIndex isDepth1Heading
 
-        if line.depth = 1 && firstDepth1 = Some index then
+        if isDepth1Heading line && firstIndex = Some index then
             1
         else
             line.depth + 1
