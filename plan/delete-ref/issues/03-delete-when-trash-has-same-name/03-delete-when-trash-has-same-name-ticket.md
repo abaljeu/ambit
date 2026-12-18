@@ -1,5 +1,5 @@
 # 03 — Delete succeeds when trash has a same-named file
-**Status**: try
+**Status**: build
 One job: A person Deletes a named Node, and that Delete succeeds when TRASH already owns that name: that older Node's file is deleted, that Node and the Nodes it owns are unlinked, startup garbage collection deletes that Node, and the incoming Node keeps its name. Alan supposes that permanent delete is how Delete makes room; this Project has no Spec section for the job.
 
 Type: bug-fixing
@@ -9,6 +9,8 @@ Blockers: none
 
 - Alan 2026-12-12: the purge-before-delete rule applies to every named Node, not only Files. When a Directory or any other named Node is moved to TRASH and TRASH already owns a Node of that name, the older Node in TRASH has its file deleted and its link (with its subtree) removed from TRASH, and the incoming Node keeps its name. No numbered rename (`docs` → `docs1`) for any named Node. This replaces the earlier Directory rename recorded with PR 721.
 - Current gap: the landed implementation (PR 721) purges only when both the incoming Node and the TRASH occupant are Files. `claimTrashFileName` in `src/Shared/ViewModelDeleteOps.fs` checks `isFileNode`, and every other named Node still goes through `buildTrashRenameOps`. The purge is planned on the client only; the server has no purge-and-retry. When the client plan omits the purge, `GraphMutate` rejects the TRASH append with `name conflict: '<name>' under 'trash'` (`siblingOwnedNameConflict` / `artifactNameConflict`), and the client shows the reload alert. Alan hit that alert on 2026-12-12 deleting an item whose same-named occupant was already in TRASH. An empty File hits that alert while the occupant Header is absent from `visibleClosureGraph`. The File purge branch runs when that Header is present.
+- Alan 2026-12-17, on Azure, after PR 730 (`a122acd5`): Delete of a File while TRASH already owns that name still shows the alert. The title is `Server rejected change`. The server message is `name conflict`. The record is [03 — Investigate 3](03-investigate-3.md).
+- Alan 2026-12-17: if a normal Node is deleted and its owned subtree contains named Files or Directories, moving it under TRASH causes the same disk/name conflict when TRASH already owns any of those names (ignoring case), and the same resolution applies — delete each colliding older TRASH Node's file and remove its link from TRASH so the incoming Node and its named descendants keep their names.
 - Alan 2026-12-12, after [[03-investigate-2.md]]: the server amends the change and accepts it. The server already has code that adds ops to a client's change request (not necessarily delete-specific; the build locates it), and that step adds the purge: when a TRASH append brings a named Node whose name an owned TRASH Node already has, the server adds ops that delete the older TRASH Node's file and remove the link from TRASH, and applies the change, instead of rejecting with `name conflict`. This replaces the investigation's fix direction of loading every TRASH child header into the client so the client plans the purge; the client need not see TRASH headers for the delete to succeed.
 
 ## Inputs
@@ -31,7 +33,8 @@ Blockers: none
 [x] `readAllDocuments` in `src/Server/DocumentPersistChange.fs` stores a discovered File body as an Unparsed stub until Parse. `Op.NewSpecialNode` apply in `src/Shared/History.fs` stores `documentState = Current`.
 [x] `Api.getState` in `src/Server/Api.fs` serves `BootstrapScope.RootClosure` as `ResidentProjection.visibleClosureGraph` in `src/Shared/ResidentProjection.fs`. `loadedParentIds` includes `Graph.trashId`. `wantAnswer` returns the TRASH child ids and the TRASH Header. A TRASH child's Header is included only when that child is the Zoom node or a Zoom ancestor.
 [x] `claimTrashNodeName` returns no release when the occupant Header is absent. `trashNodeWithName` skips a TRASH child whose Header is absent. The plan then has no `Op.SetName` and no TRASH removal. `buildTrashOp` appends the incoming Node.
-[x] `ChangeValidation.applyOps` on the server Graph returns `name conflict: '<name>' under 'TRASH'` from `GraphMutate.formatNameConflict` when that append meets a Header the client Graph omitted. `ChangeAmendment.applyPosted` then adds the purge and accepts the change. The record is [03 — Investigate 2](03-investigate-2.md).
+[x] `ChangeValidation.applyOps` on the server Graph returns `name conflict: '<name>' under 'TRASH'` from `GraphMutate.formatNameConflict` when that append meets a Header the client Graph omitted and the posted TRASH Children equal the server Children. `ChangeAmendment.applyPosted` then adds the purge and accepts the change. The record is [03 — Investigate 2](03-investigate-2.md).
+[ ] `ChangeAmendment.tryAmendTrashName` returns that same `name conflict` message when the posted TRASH Children are a proper prefix of the server Children, a different order, or a list that omits the older Owner. `amended` is false. `trashOccupantIds` returns an empty list when `introducedReplaceChildren` marks the older Owner and the incoming Node as introduced. `tryAmendReplace` sends `old span does not match` through `ChildListMerge.resolve`, and `applyReplacement` then returns `name conflict` from `Op.apply`. The record is 03 — Investigate 3.
 
 ### Reference
 
@@ -56,6 +59,7 @@ Blockers: none
 4. [x] Add the tests named in Outputs.
 5. [x] In `ChangeAmendment.applyPosted`, when a Replace under `Graph.trashId` fails with `name conflict`, add ops that permanently delete the older owned TRASH Node of that name, then apply the append. The incoming Node keeps its name. The removal is its own op, and the append follows it.
 6. [x] `claimTrashNodeName` releases the owned TRASH Node for every MoveToTrash Node with `Filename.Ok` when that Header is loaded. The incoming Node keeps its name. A second Node in the same plan that claims the released name still uses `buildTrashRenameOps`.
+7. [ ] In `ChangeAmendment.applyPosted`, a Replace under `Graph.trashId` whose message is `name conflict` or `old span does not match` drops every Owned TRASH Node of each incoming lowercase name from the server's current Children, then appends the incoming Node. The replacement's old list is the server Children. The incoming Node keeps its name. A second Owner of that name is dropped too.
 
 ## Outputs
 

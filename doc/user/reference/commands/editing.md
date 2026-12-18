@@ -38,6 +38,7 @@ What it does: Delete removes that link to the node. When the link is the owner a
 [x] Delete of a node that has a name, when Trash already holds a node of that name, ignoring case, deletes that earlier Trash file.
 [x] Delete deletes that earlier Trash file when the node is not on screen.
 [x] Delete deletes the files in that earlier Trash folder.
+[ ] Delete of a normal node that contains named files or folders follows the same rule: any earlier Trash node with a matching name (ignoring case) has its file deleted and its link removed from Trash, and the deleted node's files and folders keep their names.
 [x] The node you delete keeps its name.
 [x] The Trash path holds the file you just deleted.
 [x] Several nodes in one Delete share that name: the first node keeps the name.
