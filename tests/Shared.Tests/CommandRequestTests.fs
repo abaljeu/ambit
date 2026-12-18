@@ -283,3 +283,111 @@ let ``tryQueryStart uses the equals line as focus and command`` () =
             graph siteMap lineId lineId EventId.zero with
     | Ok _ -> failwith "equals line must not select an actor name"
     | Error _ -> ()
+
+let private commandStart
+    (graph: Graph)
+    (siteMap: SiteMap)
+    (zoomId: NodeId)
+    (focusId: NodeId)
+    =
+    CommandRequest.tryCommandLineStart
+        graph siteMap zoomId focusId EventId.zero
+
+[<Fact>]
+let ``command line start follows the first character and the program word`` () =
+    let git: CommandRequest.CommandLine option =
+        Some { program = "git"; arguments = "" }
+    Assert.Equal(git, CommandRequest.tryCommandLine ">git")
+    Assert.Equal(git, CommandRequest.tryCommandLine "> git")
+    Assert.Equal(git, CommandRequest.tryCommandLine ">  git")
+    let status: CommandRequest.CommandLine option =
+        Some { program = "git"; arguments = "status  -s" }
+    Assert.Equal(status, CommandRequest.tryCommandLine "> git status  -s")
+    let equalsArg: CommandRequest.CommandLine option =
+        Some { program = "x"; arguments = "=y" }
+    Assert.Equal(equalsArg, CommandRequest.tryCommandLine "> x =y")
+    Assert.Equal(None, CommandRequest.tryCommandLine "git")
+    Assert.Equal(None, CommandRequest.tryCommandLine " >git")
+    Assert.Equal(None, CommandRequest.tryCommandLine ">")
+    Assert.Equal(None, CommandRequest.tryCommandLine ">   ")
+    Assert.False(CommandRequest.isCommandLineText " >git")
+    Assert.True(CommandRequest.isCommandLineText ">")
+
+    let graph, siteMap, ids = ownerChain [ ">git" ]
+    let lineId = ids.[0]
+    match commandStart graph siteMap lineId lineId with
+    | None -> failwith "expected command start"
+    | Some request ->
+        Assert.Equal(lineId, request.zoomId)
+        Assert.Equal(lineId, request.focusId)
+        Assert.Equal(lineId, request.runDefinitionId)
+        Assert.Equal(EventId.zero, request.eventId)
+        Assert.Contains(lineId, request.graphIds)
+
+    let equalsGraph, equalsMap, equalsIds = ownerChain [ "> x =y" ]
+    let equalsId = equalsIds.[0]
+    Assert.False(CommandRequest.isQueryText "> x =y")
+    match commandStart equalsGraph equalsMap equalsId equalsId with
+    | None -> failwith "expected command start for > x =y"
+    | Some request ->
+        Assert.Equal(equalsId, request.focusId)
+        Assert.Equal(equalsId, request.runDefinitionId)
+    Assert.Equal(
+        None,
+        CommandRequest.tryQueryStart
+            equalsGraph equalsMap equalsId equalsId EventId.zero)
+
+    for text in [ "git"; " >git"; ">"; ">   " ] do
+        let g, site, nodeIds = ownerChain [ text ]
+        let id = nodeIds.[0]
+        Assert.Equal(None, commandStart g site id id)
+
+[<Fact>]
+let ``owner scan stops at a > line and that line starts the command`` () =
+    let graph, siteMap, ids = ownerChain [ "> git status"; "child" ]
+    let commandId, focusId = ids.[0], ids.[1]
+    Assert.True(CommandRequest.isScanStopText "> git status")
+    Assert.True(CommandRequest.isScanStopText ">")
+    Assert.False(CommandRequest.isScanStopText " > git")
+    Assert.Equal(
+        Some commandId,
+        CommandRequest.scanStopOnOwnerPath graph focusId commandId)
+    Assert.False(CommandRequest.isAmbleScanStop graph focusId commandId)
+    Assert.Equal(None, commandStart graph siteMap commandId focusId)
+    match commandStart graph siteMap commandId commandId with
+    | None -> failwith "expected command start"
+    | Some request ->
+        Assert.Equal(commandId, request.focusId)
+        Assert.Equal(commandId, request.runDefinitionId)
+        Assert.Equal(commandId, request.zoomId)
+
+    let equalsGraph, _, equalsIds = ownerChain [ "> x =y"; "child" ]
+    Assert.Equal(
+        Some equalsIds.[0],
+        CommandRequest.scanStopOnOwnerPath
+            equalsGraph equalsIds.[1] equalsIds.[0])
+    Assert.False(
+        CommandRequest.isAmbleScanStop
+            equalsGraph equalsIds.[1] equalsIds.[0])
+
+    let bareGraph, bareMap, bareIds = ownerChain [ ">"; "child" ]
+    Assert.Equal(
+        Some bareIds.[0],
+        CommandRequest.scanStopOnOwnerPath bareGraph bareIds.[1] bareIds.[0])
+    Assert.Equal(None, commandStart bareGraph bareMap bareIds.[0] bareIds.[0])
+
+    for kind in [ File; Directory; Workspace ] do
+        let node = graph.nodes.[commandId]
+        let special =
+            { graph with
+                nodes =
+                    graph.nodes
+                    |> Map.add commandId { node with kind = Special kind } }
+        Assert.Equal(Special kind, special.nodes.[commandId].kind)
+        match commandStart special siteMap commandId commandId with
+        | None -> failwith "expected command start on a special node"
+        | Some request ->
+            Assert.Equal(commandId, request.runDefinitionId)
+        Assert.Equal(
+            Some commandId,
+            CommandRequest.scanStopOnOwnerPath special focusId commandId)

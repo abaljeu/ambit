@@ -37,6 +37,11 @@ The Browser is the spoken name for Gambol.Client.
 [x] A File node does not fall back to link search.
 [x] A Workspace node or a Directory node does nothing. A dot in the name is not an extension. A File node inside that Workspace or Directory still opens.
 [x] Any other node opens a link from the node text, then the first Child, in a new tab.
+[x] Run (`Ctrl+Enter`, `Alt+Enter`) calls `execRunOp` in `src/Client/Commands.fs`. `execCommandLine` runs before `submitQuery`.
+[x] `CommandRequest.isCommandLineText` in `src/Shared/CommandRequest.fs` matches a literal first-character `>` with no leading-whitespace trim. `CommandRequest.tryCommandLine` parses the first word after optional whitespace as `program` and the rest as `arguments`, returning `None` for a bare `>` or `>` followed only by whitespace.
+[x] `CommandRequest.isScanStopText` stops owner scans on `?`, `>`, or `=`. `CommandRequest.isQueryText` excludes `?` and `>` lines, so `>` wins over `=`.
+[x] `CommandRequest.tryCommandLineStart` builds an `ActorStart` for any Node kind (normal, File, Directory, Workspace) when `tryCommandLine` returns a program. `execCommandLine` posts through `queueRun` and posts nothing when there is no program.
+[x] `AmbleRun.shouldExec` and `AmbleRun.runPlan` in `src/Shared/AmbleRun.fs` skip first-character `>` lines.
 
 ## First GraphAtEvent
 
