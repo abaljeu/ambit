@@ -1,5 +1,5 @@
 # 01 — A top-level heading takes no children
-**Status**: build
+**Status**: review
 One job: A person Parses a markdown File, and a top-level `#` heading takes no children. Following lines sit as File-level siblings of that heading. Headings at level 2 and deeper keep today's nesting. A re-saved File keeps the same `#` count. The job is Alan's ask on 2026-12-18.
 
 Type: coding
@@ -84,12 +84,12 @@ Decision 2 closes these questions.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `tests/Shared.Tests`: ``read of a top-level heading keeps following lines as File siblings``
   - `tests/Shared.Tests`: ``read of a level-2 heading keeps deeper lines as its children``
   - `tests/Shared.Tests`: ``cold write of a top-level heading keeps the same hashes``
   - `tests/Shared.Tests`: ``read of a heading that starts at level 2 keeps body under that heading``
-[ ] All executed tests pass.
-[ ] Rewrite `01-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `01-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.
