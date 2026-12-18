@@ -9,8 +9,8 @@ The range is the net diff against `staging`, build and refactor: `src/Shared/Exp
 ## 1. Standards
 
 1. No Hard findings. `python3 scripts/standards-scan.py --diff origin/staging` exited 0. The largest added binding is `readCapped` at 14 lines.
-2. **Judgement — ignored Result.** `postOps` in `src/Server/CommandActor.fs` drops the `Result` from `changes.postChanges` (`let! _ = changes.postChanges [ event ]`), so a refused child Change still ends `ActorSucceeded`. `postErrorClass` in 02 — The actor runs the command in the node directory dropped it the same way.
-3. **Judgement — blocking wait.** `captureOutput` in `src/Server/CommandActor.fs` calls `proc.WaitForExit()` inside `async` after stdout reaches end of stream. The wait is short because stdout closes at exit. [05 — The actor stops on Cancel](05-actor-stops-on-cancel.md) rewrites this wait for the kill.
+2. **Judgement — ignored Result.** `postOps` in `src/Server/CommandActor.fs` dropped the `Result` from `changes.postChanges`. Alan decided a refused child Change is a fail; `functionActorAt` now ends `ActorFailed` on it, with no test (see [03-build.md](03-build.md)).
+3. **Judgement — blocking wait.** `captureOutput` in `src/Server/CommandActor.fs` called `proc.WaitForExit()` inside `async`. It now awaits `WaitForExitAsync`.
 
 ## 2. Spec
 
@@ -40,4 +40,4 @@ The range is the net diff against `staging`, build and refactor: `src/Shared/Exp
 ## 6. Found elsewhere
 "The following issues were found beyond the ticket scope.  The fixes are suggested."
 
-1. **Problem.** `plan/command-line-actor/arch.md` §3 AMBLE child materialisation and §5 Module map keep `[ ] Make materialise public` unchecked after this change. **Fix.** Check both lines.
+1. **Problem.** `plan/command-line-actor/arch.md` §3 AMBLE child materialisation and §5 Module map kept `[ ] Make materialise public` unchecked. **Fix.** Check both lines. Alan confirmed; both are checked.

@@ -101,7 +101,7 @@ module CommandActor =
             let stderrTask = proc.StandardError.ReadToEndAsync()
             let! lines, truncated =
                 readCapped proc.StandardOutput spec.maxOutputLines ([], 0, false)
-            proc.WaitForExit()
+            do! proc.WaitForExitAsync() |> Async.AwaitTask
             let! _ = Async.AwaitTask stderrTask
             return
                 { lines = lines
@@ -139,18 +139,16 @@ module CommandActor =
             [ Op.SetClasses(nodeId, node.cssClasses, next) ]
 
     /// Posts `ops` as one atomic Actor Change.
-    let private postOps (changes: ActorChanges) (ops: Op list) : Async<unit> =
-        async {
-            let event: Ev =
-                { id = EventId.zero
-                  submissionId = Guid.NewGuid()
-                  authority = Authority "Actor"
-                  commandName = "Run"
-                  body = EventBody.Change ops }
-            let! _ = changes.postChanges [ event ]
-            ()
-        }
+    let private postOps (changes: ActorChanges) (ops: Op list) =
+        let event: Ev =
+            { id = EventId.zero
+              submissionId = Guid.NewGuid()
+              authority = Authority "Actor"
+              commandName = "Run"
+              body = EventBody.Change ops }
+        changes.postChanges [ event ]
 
+    /// The run already fails with its own message, so a refused mark adds none.
     let private postErrorClass
         (graph: Graph)
         (nodeId: NodeId)
@@ -159,7 +157,9 @@ module CommandActor =
         async {
             match addErrorClassOps graph nodeId with
             | [] -> ()
-            | ops -> do! postOps changes ops
+            | ops ->
+                let! _ = postOps changes ops
+                ()
         }
 
     /// Child text that follows the kept lines when output passed the cap.
@@ -224,6 +224,7 @@ module CommandActor =
                         return ActorFailed msg
                     | Ok output ->
                         let atExit = run.getGraph ()
-                        do! postOps changes (outputChildOps atExit focusId output)
-                        return ActorSucceeded
+                        match! postOps changes (outputChildOps atExit focusId output) with
+                        | Ok () -> return ActorSucceeded
+                        | Error msg -> return ActorFailed msg
             }

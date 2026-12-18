@@ -13,6 +13,12 @@ Ticket: [03 — The actor builds children from stdout](03-actor-builds-children-
 [x] ``CommandActor keeps 1000 stdout lines then output truncated and drains to exit``
 [x] Each of the four tests failed with the `src/` change stashed.
 
+## Second round
+
+[x] `CommandActor.postOps` returns the post `Result`; a refused child Change ends `ActorFailed` (Refused children in [spec](../spec.md)).
+[x] `CommandActor.captureOutput` awaits `WaitForExitAsync` and blocks no thread.
+[x] No test covers the refused child Change. A Server refusal of edits inside an Unparsed document is not a lasting behavior to test against (Alan, 2026-12-17).
+
 ## Handoff
 
 [x] [04 — The actor handles stderr and the exit code](04-actor-handles-stderr-and-exit-code.md) owns stderr lines and the exit code; `CommandActor.captureOutput` drains stderr and drops it.
