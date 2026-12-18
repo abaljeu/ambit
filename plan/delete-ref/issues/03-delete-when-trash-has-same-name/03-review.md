@@ -48,3 +48,14 @@ Check: pass
 "The following issues were found beyond the ticket scope.  The fixes are suggested."
 
 - No findings.
+
+## 7. Post-refactor
+
+Head `6481b28` refactors both Hard findings from section 1. Standards and deduplicates `GraphQuery.nodeNameLower` and `GraphQuery.ownedLowerNamesOf`.
+
+Check: pass
+
+- `python3 scripts/standards-scan.py --diff origin/staging` exited 0 with every measured binding at 26 lines or under, every new source line at 100 characters or under, and zero Hard findings remaining.
+- `scripts/agent-test.sh --full` printed pid `184216` and `/tmp/ambit-full-suite-20261218-023958.log`. `scripts/check-test.sh 184216` printed `DONE` and `/tmp/ambit-full-suite-20261218-023958.log`.
+- `tests/Server.Tests` passed 848, failed 0, skipped 1, total 849 (duration 1 m 54 s).
+- `tests/Shared.Tests` passed 1981, failed 0, skipped 4, total 1985 (duration 33 s).
