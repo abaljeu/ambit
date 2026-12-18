@@ -33,6 +33,7 @@ A small set of operations transforms a graph of nodes.
 
 [x] Browser derives structural delete. That delete promotes children and uses trash. File: [ViewModelDeleteOps.fs](../../src/Shared/ViewModelDeleteOps.fs).
 [x] Delete of a Node with `Filename.Ok`, when an Owned TRASH Node has that name ignoring case, deletes that older Node's file, unlinks that older Node and the Nodes it owns, and startup garbage collection deletes that Node.
+[ ] Delete of a normal Node whose owned subtree contains named Files or Directories follows the same rule: any colliding older TRASH Node (ignoring case) has its file deleted and its link removed from TRASH, and the incoming named descendants keep their names.
 [x] `claimTrashNodeName` plans that unlink when the older Node's Header is loaded.
 [x] `applyPosted` adds that unlink when a Replace under TRASH fails with `name conflict`, then accepts the append. File: [ChangeAmendment.fs](../../src/Shared/ChangeAmendment.fs).
 [x] The incoming Node stays under TRASH with its name.
