@@ -65,11 +65,12 @@ let ``planParseFile md heading nests sections under the file`` () =
 
     let after = applyGraphOnly graph ops
 
-    let h1 = Graph.children after fileId
-    Assert.Equal(1, h1.Length)
-    let h2 = Graph.children after h1.Head.id
-    Assert.NotEmpty(h2)
-    Assert.NotEmpty(Graph.children after h2.Head.id)
+    let top = Graph.children after fileId
+    Assert.Equal(2, top.Length)
+    Assert.Equal("Agent Instructions", after.nodes.[top.[0].id].text)
+    Assert.Empty(Graph.children after top.[0].id)
+    Assert.Equal("Workspace Purpose", after.nodes.[top.[1].id].text)
+    Assert.NotEmpty(Graph.children after top.[1].id)
 
 [<Fact>]
 let ``planParseFile md heading applies md-head and md-list classes`` () =
@@ -93,8 +94,11 @@ let ``planParseFile md heading applies md-head and md-list classes`` () =
         |> requireOk "planParseFile"
 
     let after = applyGraphOnly graph ops
-    let sectionId = (Graph.children after focusId).Head.id
-    let itemId = (Graph.children after sectionId).Head.id
+    let top = Graph.children after focusId
+    Assert.Equal(2, top.Length)
+    let sectionId = top.[0].id
+    let itemId = top.[1].id
+    Assert.Empty(Graph.children after sectionId)
 
     Assert.True(
         CssClass.toList after.nodes.[sectionId].cssClasses
@@ -148,9 +152,11 @@ let ``planParseFile md reorder updates child order`` () =
                 DocumentNodesRead.childMap = cold.childMap
             }
         |> requireOk "merge cold"
-    let titleId = (Graph.children graph fileId).Head.id
-    let alphaId = (Graph.children graph titleId).[0].id
-    let betaId = (Graph.children graph titleId).[1].id
+    let top = Graph.children graph fileId
+    let titleId = top.[0].id
+    let alphaId = top.[1].id
+    let betaId = top.[2].id
+    Assert.Empty(Graph.children graph titleId)
 
     let ops =
         ImportDocument.planParseFile graph fileId orderB
@@ -175,11 +181,12 @@ let ``planParseFile md reorder updates child order`` () =
         | ApplyResult.Invalid(_, err) -> failwith err
 
     Assert.Equal<string list>(
-        [ "beta"; "alpha" ],
-        Graph.children after titleId
+        [ "Title"; "beta"; "alpha" ],
+        Graph.children after fileId
         |> List.map (fun c -> after.nodes.[c.id].text))
-    Assert.Equal(betaId, (Graph.children after titleId).[0].id)
-    Assert.Equal(alphaId, (Graph.children after titleId).[1].id)
+    Assert.Equal(titleId, (Graph.children after fileId).[0].id)
+    Assert.Equal(betaId, (Graph.children after fileId).[1].id)
+    Assert.Equal(alphaId, (Graph.children after fileId).[2].id)
 
 [<Fact>]
 let ``planParseFile plain keeps id on line text edit`` () =
@@ -1043,3 +1050,56 @@ let ``second planParseFile of a carrier table applies`` () =
     Assert.Equal("", again.nodes.[carrierId].text)
     Assert.Equal(headerId, (Graph.children again carrierId).Head.id)
     Assert.Equal("| first | second | third |", again.nodes.[headerId].text)
+
+[<Fact>]
+let ``second planParseFile of h1 followed by carrier table applies`` () =
+    let nl = Environment.NewLine
+    let text = "# H" + nl + "| a |" + nl + "|---|" + nl
+    let edited = "# H" + nl + "| b |" + nl + "|---|" + nl
+
+    let graph0 = Graph.create ()
+    let fileId = NodeId.New()
+    let file =
+        Node.Create(
+            fileId,
+            text = "table-h1.md",
+            name = Filename.create "table-h1.md",
+            owner = graph0.root,
+            kind = Special File,
+            documentState = Unparsed)
+    let graph = Graph.addDetachedNode file graph0
+
+    let first =
+        ImportDocument.planParseFile graph fileId text
+        |> requireOk "planParseFile first"
+    let parsed = applyGraphOnly graph first
+    let top = Graph.children parsed fileId
+    Assert.Equal(2, top.Length)
+    let headId = top.[0].id
+    let carrierId = top.[1].id
+    let headerId = (Graph.children parsed carrierId).Head.id
+    Assert.Equal("H", parsed.nodes.[headId].text)
+    Assert.Empty(Graph.children parsed headId)
+    Assert.Equal("", parsed.nodes.[carrierId].text)
+    Assert.Equal("| a |", parsed.nodes.[headerId].text)
+
+    let second =
+        ImportDocument.planParseFile parsed fileId text
+        |> requireOk "planParseFile second"
+    let again = applyGraphOnly parsed second
+    let topAgain = Graph.children again fileId
+    Assert.Equal(headId, topAgain.[0].id)
+    Assert.Empty(Graph.children again headId)
+    Assert.Equal(carrierId, topAgain.[1].id)
+    Assert.Equal(headerId, (Graph.children again carrierId).Head.id)
+
+    let third =
+        ImportDocument.planParseFile again fileId edited
+        |> requireOk "planParseFile edited"
+    let changed = applyGraphOnly again third
+    let topChanged = Graph.children changed fileId
+    Assert.Equal(headId, topChanged.[0].id)
+    Assert.Empty(Graph.children changed headId)
+    Assert.Equal(carrierId, topChanged.[1].id)
+    Assert.Equal(headerId, (Graph.children changed carrierId).Head.id)
+    Assert.Equal("| b |", changed.nodes.[headerId].text)

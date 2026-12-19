@@ -266,8 +266,9 @@ let ``planApplyCold md heading emits SetClasses md-head`` () =
     let topLevelIds, nested =
         DocumentColdParse.peelDocumentRootOps rootId ops
 
-    Assert.Equal(1, topLevelIds.Length)
+    Assert.Equal(2, topLevelIds.Length)
     Assert.Equal(headId, topLevelIds.Head)
+    Assert.Empty(Graph.children after headId)
 
     let headClasses =
         nested
@@ -391,23 +392,34 @@ let ``paste of a heading document is one md-head`` () =
     match DocumentColdParse.planPasteOps text with
     | Error err -> failwith $"planPasteOps: {err}"
     | Ok (topLevelIds, nested) ->
-        Assert.Equal(1, topLevelIds.Length)
-        let rootId = topLevelIds.Head
-        let rootText =
+        Assert.Equal(3, topLevelIds.Length)
+        let rootId = topLevelIds.[0]
+        let destId = topLevelIds.[2]
+        let textOf id =
             nested
             |> List.tryPick (function
-                | Op.NewNode(id, nodeText) when id = rootId -> Some nodeText
+                | Op.NewNode(nid, nodeText) when nid = id -> Some nodeText
                 | _ -> None)
-        Assert.Equal(Some "Document formats", rootText)
-        match
+        let classesOf id =
             nested
             |> List.tryPick (function
-                | Op.SetClasses(id, _, classes) when id = rootId ->
+                | Op.SetClasses(nid, _, classes) when nid = id ->
                     Some(CssClass.toList classes)
                 | _ -> None)
-        with
+        Assert.Equal(Some "Document formats", textOf rootId)
+        Assert.Equal(Some "Destination", textOf destId)
+        match classesOf rootId with
         | None -> failwith "expected md-head on the document heading"
         | Some classes -> Assert.Contains("md-head", classes)
+        match classesOf destId with
+        | None -> failwith "expected md-head on the Destination heading"
+        | Some classes -> Assert.Contains("md-head", classes)
+        let rootKids =
+            nested
+            |> List.tryPick (function
+                | Op.Replace(nid, _, kids) when nid = rootId -> Some kids
+                | _ -> None)
+        Assert.True(rootKids.IsNone || rootKids.Value.IsEmpty)
 
 [<Fact>]
 let ``paste sentences only stay plain`` () =

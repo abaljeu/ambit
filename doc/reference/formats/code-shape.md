@@ -20,7 +20,7 @@ Blank / prologue rules:
 
 - `src/Shared/documents/AmbDocument.fs` — Amb line grammar, cold read/write; warm via `AmbReconcile.handler`.
 - `src/Shared/documents/PlainTextDocument.fs` — Plain indent grammar; warm via `PlainTextReconcile.handler`. Fallback for non-Amb, non-Md, non-CStyle paths.
-- `src/Shared/documents/MdOutline.fs`, `MdWrite.fs`, and `MdRead.fs` — Markdown line kind `MdLineKind`; `MdOutline.flattenText`, `MdWrite.write`, `MdWrite.writeWarm`, `MdRead.read`, and `MdRead.writeArtifact`; warm via `MdReconcile.handler`.
+- `src/Shared/documents/MdOutline.fs`, `MdWrite.fs`, and `MdRead.fs` — Markdown line kind `MdLineKind`; `MdOutline.flattenText`, `MdOutline.spanTree`, `MdWrite.write`, `MdWrite.writeWarm`, `MdRead.read`, and `MdRead.writeArtifact`; warm via `MdReconcile.handler`.
 - `src/Shared/documents/CStyleDocument.fs` / `CStyleBrace.fs` — two-pass C-style brace codec (grammar tree → newline explode + attach); warm via `CStyleReconcile.handler`. First extension: `.cs`.
 - `src/Shared/documents/DocumentFormat.fs` — classifies `.amb` → Amb, `.md` → Md, `.cs` → CStyle, else → Plain; routes through the codec→handler table.
 - `src/Shared/documents/OutlineLcs.fs` / `OutlineReconcile.fs` / `OutlineDocument.fs` — DiffPlex LCS, disposition policy, `nestFlatLines` / `readWarmByLcs` / `makeOutlineHandler`. Amb/Plain reconcile files are thin format knobs. **Fable/paste target:** DiffPlex/warm LCS moves DotNet-only; Documents stays cold + Fable-safe — see [[doc/roadmap/paste-document-codec-import.md]] (`DocumentColdParse`).

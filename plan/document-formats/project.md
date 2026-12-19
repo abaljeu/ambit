@@ -2,12 +2,15 @@
 
 Stage: build
 Summary: Remaining document formats (including XML read/write) after the workspace file model baseline.
-Updated: 2026-12-12
+Updated: 2026-12-18
 Started: 2026-09-29
 Actual: 4h10m
 
 ## Notes
 
+- 2026-12-18 — 05 — A top-level heading takes no children Status `try`. [05 — Doc](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-doc.md) records updates to architecture, current, user, and reference docs. Stage stays `build`.
+- 2026-12-18 — 05 — A top-level heading takes no children Status `doc`. [05 — Refactor](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-refactor.md) groups `OutlineLine` and `SpanContext` parameters, extracts `buildSerializedLine` and `resolveEdit`, replaces `flatLeafLine` with `asLeaf`, and cleans up `MdReconcile`. Stage stays `build`.
+- 2026-12-18 — [05 — A top-level heading takes no children](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-top-level-heading-takes-no-children-ticket.md) Status `refactor`. [05 — Review](plan/document-formats/issues/05-top-level-heading-takes-no-children/05-review.md) Miss is empty on PR 748 — Markdown: top-level `#` heading takes no children. Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `try`. [04 — Doc](plan/document-formats/issues/04-markdown-parse-handles-tables/04-doc.md) records the module map and the table header id on a re-parse. Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `doc`. `MdDocument.fs` is split into `MdOutline.fs` (245 lines), `MdWrite.fs` (388 lines), and `MdRead.fs` (355 lines). Stage stays `build`.
 - 2026-12-12 — 04 — Markdown parse handles tables Status `refactor`. Review Miss is empty. `MdDocument.fs` is 936 lines. The refactor round splits that file. Stage stays `build`.

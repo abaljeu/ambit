@@ -12,6 +12,7 @@ module OutlineDocument =
         text: string
         hardKey: string option
         nodeId: NodeId option
+        takesChildren: bool
     }
 
     let flatLine
@@ -27,7 +28,11 @@ module OutlineDocument =
             text = text
             hardKey = hardKey
             nodeId = nodeId
+            takesChildren = true
         }
+
+    let asLeaf (line: FlatOutlineLine) : FlatOutlineLine =
+        { line with takesChildren = false }
 
     type private Frame = {
         depth: int
@@ -51,6 +56,39 @@ module OutlineDocument =
             children = kids
         }
 
+    let private attachNode
+        (node: SpanNode)
+        (stack: Frame list)
+        (topsRev: SpanNode list)
+        =
+        match stack with
+        | parent :: prest ->
+            let parent' = {
+                parent with
+                    childrenRev = node :: parent.childrenRev
+            }
+
+            parent' :: prest, topsRev
+        | [] -> [], node :: topsRev
+
+    let rec private closeTo
+        (depth: int)
+        (stack: Frame list)
+        (topsRev: SpanNode list)
+        =
+        match stack with
+        | f :: rest when f.depth >= depth ->
+            let stack', tops' = attachNode (closeFrame f) rest topsRev
+            closeTo depth stack' tops'
+        | _ -> stack, topsRev
+
+    let rec private flushFrames (st: Frame list) (tops: SpanNode list) =
+        match st with
+        | [] -> List.rev tops
+        | f :: rest ->
+            let stack', tops' = attachNode (closeFrame f) rest tops
+            flushFrames stack' tops'
+
     /// Nest depth-ordered lines under a synthetic root (parent encloses descendants).
     let nestByDepth (rootSpan: TextSpan) (lines: FlatOutlineLine list) : SpanNode =
         let toNode (line: FlatOutlineLine) : SpanNode = {
@@ -61,51 +99,17 @@ module OutlineDocument =
             children = []
         }
 
-        let rec closeTo depth (stack: Frame list) (topsRev: SpanNode list) =
-            match stack with
-            | f :: rest when f.depth >= depth ->
-                let closed = closeFrame f
-
-                match rest with
-                | parent :: prest ->
-                    let parent' = {
-                        parent with
-                            childrenRev = closed :: parent.childrenRev
-                    }
-
-                    closeTo depth (parent' :: prest) topsRev
-                | [] -> closeTo depth [] (closed :: topsRev)
-            | _ -> stack, topsRev
-
         let foldLine (stack, topsRev) (line: FlatOutlineLine) =
             let stack', tops' = closeTo line.depth stack topsRev
-            let frame = {
-                depth = line.depth
-                node = toNode line
-                childrenRev = []
-            }
+            let node = toNode line
 
-            frame :: stack', tops'
+            if line.takesChildren then
+                { depth = line.depth; node = node; childrenRev = [] } :: stack', tops'
+            else
+                attachNode node stack' tops'
 
         let stack, topsRev = List.fold foldLine ([], []) lines
-
-        let rec flush (st: Frame list) (tops: SpanNode list) =
-            match st with
-            | [] -> List.rev tops
-            | f :: rest ->
-                let closed = closeFrame f
-
-                match rest with
-                | parent :: prest ->
-                    let parent' = {
-                        parent with
-                            childrenRev = closed :: parent.childrenRev
-                    }
-
-                    flush (parent' :: prest) tops
-                | [] -> flush [] (closed :: tops)
-
-        let children = flush stack topsRev
+        let children = flushFrames stack topsRev
         let end_ =
             match children with
             | [] -> rootSpan.end_

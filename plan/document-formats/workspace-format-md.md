@@ -16,36 +16,36 @@ Format rules below define how a **single node** projects to one file line when a
 
 ## Line breaks
 
-Node text has no embedded newline. Import splits the file on line breaks. A plain paragraph, a heading body, a list body, or a numbered body yields the first sentence as that Node and each later sentence as a child. A pipe line yields one Node. Any other substantive file line yields one Node.
+Node text has no embedded newline. Import splits the file on line breaks. A plain paragraph, a list body, or a numbered body yields the first sentence as that Node and each later sentence as a child. A heading line and a pipe line each yield one Node. Any other substantive file line yields one Node.
 
 **Blank lines** are not imported and are not operated on; they remain in `file_prev` until an external edit removes them. Line endings on touched lines follow the ending style of the line replaced in `file_prev`.
 
 ## Hierarchy
 
-Depth comes from heading level, file order, and list indent. A heading body is not stored as one Node with the following lines. Sentence children sit under the first sentence. Table children sit under the first pipe line.
+Depth comes from heading level, file order, and list indent. A heading body is not stored as one Node with the following lines. A top-level `# ` heading takes no children and leaves everything after it directly under the File Node. Sentence children sit under the first sentence. Table children sit under the first pipe line.
 
 Example (labels show outline depth):
 
 ```markdown
 # level 1
+level 1
+## level 1
 level 2
-## level 2
-level 3
-level 3
-level 3
-- level 3
-  - level 4
-  - level 4
-    - level 5
-level 3
-### level 3
-## level 2
-level 3
+level 2
+level 2
+- level 2
+  - level 3
+  - level 3
+    - level 4
+level 2
+### level 2
+## level 1
+level 2
 ```
 
 Rules:
 
-- **Heading** — ATX heading: `#` count is outline depth (1–6), then a space before heading text, **or** two or more `#` with no space required before text. Opens a node at that depth; pop the stack to that depth first. May pop to any shallower depth (or equal, for a sibling). When going **deeper** than the active heading, depth must be active + 1. If the source skips levels (e.g. `## hello` then `#### world`), import **flags** it and treats the heading as depth active + 1 (`### world`); projection writes the corrected level. A lone `#tag` (single `#` with no following space) is **not** a heading — see **Tags**.
+- **Heading** — ATX heading: `#` followed by a space (1 hash) sits at depth 1 under the File Node, takes no children, and sets active heading depth to 0 so following lines attach directly to the File Node. Two to six `#` (space optional) have target depth `#` count minus 1 (1–5), pop the stack to that depth, and open a parent that nests following lines. When going **deeper** than the active heading, depth must be active + 1; if the source skips levels (e.g. `# top` then `#### world`, or `## hello` then `#### world`), import **flags** it and treats the heading as depth active + 1. On write, a heading at depth greater than 1 emits `min(6, depth + 1)` hashes; a depth-1 heading with substantive descendants always emits `##`; a childless depth-1 heading emits `#` when it is the first depth-1 heading in the file or is followed by a non-heading substantive line, and `##` otherwise. A lone `#tag` (single `#` with no following space) is **not** a heading — see **Tags**.
 - **Plain line** — first sentence at depth = active heading + 1. Later sentences are children. See **Sentences**. Consecutive plain lines are siblings, not joined onto the heading. Tag-only lines and horizontal rules stay one Node with the full line text and no structural class.
 
 ```markdown
@@ -91,7 +91,7 @@ When an op projects a node to a line, line kind comes from structural `cssClasse
 
 ## Sentences
 
-A paragraph is a flush-left file line that is not a heading, a list, a numbered list, or a pipe line. A paragraph is also the body of a heading, a list Node, or a numbered Node. A sentence ends at `.` or `?` or `!` when a space or the end of the line follows. The first sentence is the paragraph Node text, and that text includes the closing mark. Each later sentence is a child Node. An unterminated tail is a child. An empty tail is not a child. A sentence child has no structural class. A period that is not followed by a space or the end of the line is not a break.
+A paragraph is a flush-left file line that is not a heading, a list, a numbered list, or a pipe line. A paragraph is also the body of a list Node or a numbered Node. A heading line is not sentence-split. A sentence ends at `.` or `?` or `!` when a space or the end of the line follows. The first sentence is the paragraph Node text, and that text includes the closing mark. Each later sentence is a child Node. An unterminated tail is a child. An empty tail is not a child. A sentence child has no structural class. A period that is not followed by a space or the end of the line is not a break.
 
 ```markdown
 One. Two. Three
@@ -119,7 +119,7 @@ The marker class stays on the first sentence. `Two.` is a child with no structur
 # One. Two.
 ```
 
-`md-head` stays on `One.` `Two.` is a child with no structural class.
+`# One. Two.` stays one Node with `md-head` and no children.
 
 ```markdown
 Read this after AGENTS.md.
@@ -133,7 +133,7 @@ This stays one Node. The period inside `AGENTS.md` is not followed by a space.
 
 This stays one Node. The class is `md-table`. Pipe text is not sentence-split.
 
-On write, take the parent's direct children that are childless and have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts onto the parent file line with one space. A plain child that has children is its own plain file line.
+On write, for non-heading parents, take the parent's direct children that are childless and have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts onto the parent file line with one space. A plain child that has children is its own plain file line. Write never joins plain children onto an `md-head` line.
 
 ```markdown
 One. Two.
@@ -163,7 +163,15 @@ With no heading, the carrier is depth 1, the header is depth 2, and the later pi
 |---|
 ```
 
-The carrier is a child of the heading. The header is a child of the carrier.
+`# H` takes no children and leaves active heading depth at 0, so the carrier sits beside `# H` under the File Node. The header is a child of the carrier.
+
+```markdown
+## H
+| a |
+|---|
+```
+
+The carrier is a child of `## H`. The header is a child of the carrier.
 
 ```markdown
 # H
@@ -171,25 +179,24 @@ Para.
 | a |
 ```
 
-The header is a child of `Para.` There is no carrier.
+`Para.` sits beside `# H` under the File Node. The header is a child of `Para.` There is no carrier.
 
 ```markdown
 One. Two.
 | a |
 ```
 
-The header is a child of `One.` `Two` is a child of `One.` They are siblings. There is no carrier.
+The header is a child of `One.` `Two.` is a child of `One.` They are siblings. There is no carrier.
 
 ```markdown
 # One. Two.
 | a |
 ```
 
-`Two.` is a child of the heading. The header is a child of `Two.` Write emits the heading and `Two.` as separate file lines, then the pipe line, because `Two.` has a child:
+`# One. Two.` stays one childless Node with `md-head`. The carrier sits beside it under the File Node, and the header is a child of the carrier. Write emits:
 
 ```markdown
-# One.
-Two.
+# One. Two.
 | a |
 ```
 
@@ -219,7 +226,7 @@ No `amb:` HTML comments. Follow [[doc/roadmap/workspace-text-outline-conversion.
 
 **Block-id suffix.** When an op projects a line, append Obsidian-style ` ^name-token` if the node has a `name`. Import parses a trailing `^name-token` (whitespace before `^` required), strips it from line text, and **sets `name` on the node created from that line**. Do not promote plain or list nodes to ATX headings solely to carry identity. Gambol refs in the file use embed form `![[…#name-token]]`, not Obsidian's `[[#^name-token]]` block-fragment link form.
 
-**Heading text** is node display text only; it is not required to equal `name`. A projected heading line is `#` × depth plus text; when the node has a `name`, append ` ^name` (e.g. `## Section title ^section-name`).
+**Heading text** is node display text only; it is not required to equal `name`. On projection, depth greater than 1 emits `min(6, depth + 1)` hashes; a depth-1 heading with substantive descendants emits `##`; a childless depth-1 heading emits `#` when it is the first depth-1 heading or is followed by a non-heading substantive line, and `##` otherwise. When the node has a `name`, append ` ^name` (e.g. `## Section title ^section-name`).
 
 **Duplicate block-ids.** Two lines in one file with the same `^name` suffix are flagged on import.
 
@@ -283,8 +290,9 @@ Each rule pairs with its counterpart in [[doc/roadmap/workspace-text-outline-con
 
 | Import | Export (per op) |
 |--------|-----------------|
-| Heading at depth D → node + `md-head`; pop stack to D | `md-head` at depth D → `#` × D line |
-| Heading skips a level when nesting deeper → flag; use active + 1 | Writes consecutive heading levels on that line |
+| `# ` heading → childless node at depth 1 + `md-head`; active heading resets to 0 | Depth-1 childless `md-head` → `#` if first or followed by non-heading, else `##` |
+| `##`–`######` heading → node at `hash count - 1` + `md-head`; pop stack to that depth | Depth-1 `md-head` with substantive descendants → `##`; depth > 1 → `min(6, depth + 1)` hashes |
+| Heading skips a level when nesting deeper → flag; use active + 1 | Writes consecutive heading levels on that line; never joins plain children onto `md-head` |
 | Plain line under heading D → first sentence at D + 1; later sentences are children; no structural class | Childless sentence children join onto the parent line with one space |
 | `` ``` `` opener → node at D + 1 + indent + `md-code-block` | `md-code-block` opener → two-space indent + `` ``` `` line |
 | Fenced inner line → opener depth + 1 + `md-code-block` | Fenced inner → verbatim line (no extra indent) |
