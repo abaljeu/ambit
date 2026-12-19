@@ -138,17 +138,20 @@ module MdRead =
     let private pushNode
         (contextGraph: Graph)
         (state: FoldState)
-        (depth: int)
-        (kind: MdLineKind)
-        (text: string)
+        (line: MdOutline.OutlineLine)
         (nodeId: NodeId)
-        (keepOpen: bool)
         =
-        let stack' = DocumentOutlineOps.popStack depth state.stack
+        let stack' = DocumentOutlineOps.popStack line.depth state.stack
         let parentId = snd stack'.Head
 
         let nodes =
-            mergeOwnerNode nodeId text kind parentId state.nodes contextGraph
+            mergeOwnerNode
+                nodeId
+                line.text
+                line.kind
+                parentId
+                state.nodes
+                contextGraph
 
         let childMap =
             DocumentOutlineOps.prependChild
@@ -157,7 +160,7 @@ module MdRead =
                 state.childMap
 
         let nextStack =
-            if keepOpen then (depth, nodeId) :: stack' else stack'
+            if line.takesChildren then (line.depth, nodeId) :: stack' else stack'
 
         {
             nodes = nodes
@@ -183,9 +186,8 @@ module MdRead =
                     | Some id -> id
                     | None -> NodeId.New()
 
-                let state' =
-                    pushNode contextGraph state (depth + 1) MdLineKind.Plain text id true
-
+                let tail = MdOutline.outlineLine (depth + 1) text MdLineKind.Plain
+                let state' = pushNode contextGraph state tail id
                 loop state' rest
 
         loop state tails
@@ -203,15 +205,7 @@ module MdRead =
             | head :: rest -> head, rest
             | [] -> line.text, []
 
-        let placed =
-            pushNode
-                contextGraph
-                state
-                line.depth
-                line.kind
-                first
-                nodeId
-                line.takesChildren
+        let placed = pushNode contextGraph state { line with text = first } nodeId
 
         if List.isEmpty tails then
             placed
@@ -238,15 +232,9 @@ module MdRead =
                 | Some id -> id
                 | None -> NodeId.New()
 
+            let carrier = MdOutline.outlineLine carrierDepth "" MdLineKind.Plain
             let withCarrier =
-                pushNode
-                    contextGraph
-                    { state with stack = opened }
-                    carrierDepth
-                    MdLineKind.Plain
-                    ""
-                    carrierId
-                    true
+                pushNode contextGraph { state with stack = opened } carrier carrierId
 
             placeFileLine contextGraph withCarrier line nodeId
 

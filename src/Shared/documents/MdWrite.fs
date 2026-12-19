@@ -106,48 +106,57 @@ module MdWrite =
                 not (String.IsNullOrWhiteSpace text)
                 || hasSubstantiveDescendant graph (GraphChildren.get graph child.id))
 
+    type private VisitContext = {
+        parentId: NodeId
+        active: int
+        listDepth: int
+    }
+
+    let private buildSerializedLine (graph: Graph) (ctx: VisitContext) (childId: NodeId) text =
+        let kind = kindOfNode graph childId
+        let children = GraphChildren.get graph childId
+        let tails, rest =
+            if kind = MdLineKind.Head then [], children
+            else plainTails graph text children
+        let depth, active', listDepth' = lineDepth kind ctx.active ctx.listDepth
+        let hasSub =
+            kind = MdLineKind.Head && depth = 1 && hasSubstantiveDescendant graph rest
+        let numberIndex =
+            if kind = MdLineKind.NumberItem then numberAmong graph ctx.parentId childId else 0
+        let line = {
+            nodeId = Some childId
+            depth = depth
+            listIndent = listDepth'
+            kind = kind
+            content = joinTailText graph text tails
+            parentKind = kindOfNode graph ctx.parentId
+            numberIndex = numberIndex
+            hasSubstantiveDescendant = hasSub
+            hashCount = 0
+        }
+        let nextCtx = {
+            parentId = childId
+            active = active'
+            listDepth = if isListRun kind then listDepth' + 1 else 0
+        }
+        line, nextCtx, rest
+
     let private serializeLines (graph: Graph) (documentRootId: NodeId) =
-        let rec visit parentId active listDepth acc child =
+        let rec visit ctx acc child =
             match lineContent graph child with
             | None -> acc
             | Some text ->
-                let kind = kindOfNode graph child.id
-                let children = GraphChildren.get graph child.id
-                let tails, rest =
-                    if kind = MdLineKind.Head then [], children
-                    else plainTails graph text children
-                let depth, active', listDepth' = lineDepth kind active listDepth
-                let hasSub =
-                    kind = MdLineKind.Head
-                    && depth = 1
-                    && hasSubstantiveDescendant graph rest
+                let line, nextCtx, rest =
+                    buildSerializedLine graph ctx child.id text
 
-                let line = {
-                    nodeId = Some child.id
-                    depth = depth
-                    listIndent = listDepth'
-                    kind = kind
-                    content = joinTailText graph text tails
-                    parentKind = kindOfNode graph parentId
-                    numberIndex =
-                        if kind = MdLineKind.NumberItem then
-                            numberAmong graph parentId child.id
-                        else
-                            0
-                    hasSubstantiveDescendant = hasSub
-                    hashCount = 0
-                }
-
-                let nextList = if isListRun kind then listDepth' + 1 else 0
-
-                rest
-                |> List.fold (visit child.id active' nextList) (line :: acc)
+                List.fold (visit nextCtx) (line :: acc) rest
 
         match Map.tryFind documentRootId graph.nodes with
         | None -> []
         | Some _ ->
+            let rootCtx = { parentId = documentRootId; active = 0; listDepth = 0 }
             GraphChildren.get graph documentRootId
-            |> List.fold (visit documentRootId 0 0) []
+            |> List.fold (visit rootCtx) []
             |> List.rev
 
     /// Md blanks are not nodes; empty graph rows must not project as blank lines.
@@ -303,33 +312,29 @@ module MdWrite =
         |> List.tryFind (fun l ->
             l.content = edit.text && l.depth = edit.depth)
 
+    let private resolveEdit
+        (warm: WarmLines)
+        (edit: OutlineReconcile.OutlineLine)
+        : SerializedLine option =
+        match edit.nodeId with
+        | Some id -> Map.tryFind id warm.byId
+        | None -> sameTextLine warm.expected edit
+
     let private formatEdit
         (warm: WarmLines)
         (edit: OutlineReconcile.OutlineLine)
         =
-        match edit.nodeId with
-        | Some id ->
-            match Map.tryFind id warm.byId with
-            | Some line -> formatLine line
-            | None -> edit.text
-        | None ->
-            match sameTextLine warm.expected edit with
-            | Some line -> formatLine line
-            | None -> edit.text
+        resolveEdit warm edit
+        |> Option.map formatLine
+        |> Option.defaultValue edit.text
 
     let private kindOfEdit
         (warm: WarmLines)
         (edit: OutlineReconcile.OutlineLine)
         =
-        match edit.nodeId with
-        | Some id ->
-            match Map.tryFind id warm.byId with
-            | Some line -> line.kind, line.parentKind
-            | None -> MdLineKind.Plain, MdLineKind.Plain
-        | None ->
-            sameTextLine warm.expected edit
-            |> Option.map (fun l -> l.kind, l.parentKind)
-            |> Option.defaultValue (MdLineKind.Plain, MdLineKind.Plain)
+        resolveEdit warm edit
+        |> Option.map (fun line -> line.kind, line.parentKind)
+        |> Option.defaultValue (MdLineKind.Plain, MdLineKind.Plain)
 
     let private keepChunk (ent: MdOutline.PrevEntity) (formatted: string) =
         let chunk =

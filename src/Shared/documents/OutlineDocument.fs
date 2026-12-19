@@ -31,14 +31,8 @@ module OutlineDocument =
             takesChildren = true
         }
 
-    let flatLeafLine
-        depth
-        (span: TextSpan)
-        text
-        hardKey
-        nodeId
-        : FlatOutlineLine =
-        { flatLine depth span text hardKey nodeId with takesChildren = false }
+    let asLeaf (line: FlatOutlineLine) : FlatOutlineLine =
+        { line with takesChildren = false }
 
     type private Frame = {
         depth: int

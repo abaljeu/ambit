@@ -1,7 +1,5 @@
 namespace Gambol.Shared
 
-open System
-
 /// Md warm import via nested SpanNode + shared outline LCS.
 /// Blank lines absorb into neighboring bound node spans (no blank nodes).
 [<RequireQualifiedAccess>]
@@ -9,12 +7,6 @@ module MdReconcile =
 
     let private toNodesRead (r: MdReadResult) =
         OutlineDocument.nodesRead r.documentRootId r.nodes r.childMap
-
-    let private toSpanTree text nodeIds =
-        MdOutline.spanTree true text nodeIds
-
-    let private toAlignTree text nodeIds =
-        MdOutline.spanTree false text nodeIds
 
     let private finishNodes documentRootId contextGraph (nodes, childMap) =
         toNodesRead (
@@ -77,7 +69,7 @@ module MdReconcile =
                 let aligned =
                     OutlineDocumentWarm.alignWarmEdit
                         diffTexts
-                        toAlignTree
+                        (MdOutline.spanTree false)
                         previousText
                         editedText
                         prevIds
@@ -86,7 +78,7 @@ module MdReconcile =
 
     let handler (diffTexts: OutlineDiffTexts) : DocumentHandler = {
         DocumentHandler.parse =
-            fun text _graph _documentRootId -> Ok(toSpanTree text [])
+            fun text _graph _documentRootId -> Ok(MdOutline.spanTree true text [])
         DocumentHandler.readCold = readColdImpl
         DocumentHandler.readWarm = readWarm diffTexts
         DocumentHandler.write =
