@@ -27,6 +27,12 @@ This library selects a codec for one persisted artifact and reads and writes thr
 
 [x] A re-parse of a table under its empty carrier line keeps the header's id.
 [x] `mapPreviousLines` in `src/Shared/documents/MdWrite.fs` matches only substantive lines.
+[x] Top-level `# ` heading: outline depth 1 under the File Node, `takesChildren = false`, active heading depth 0.
+[x] `##` through `######` headings: target depth `hashCount - 1` (1 through 5), normalized to active + 1 when skipping levels.
+[x] Heading lines stay one Node: no sentence split on read and no plain-child join on write.
+[x] `MdOutline.spanTree` in `src/Shared/documents/MdOutline.fs`: shared by `DocumentFormat` cold parse and `MdReconcile` warm reconcile.
+[x] `MdWrite` heading hash assignment: `##` for depth-1 with substantive descendants; `#` for childless depth-1 when first or followed by a non-heading substantive line, else `##`; `min(6, depth + 1)` for depth greater than 1.
+[x] `MdWrite` list indentation: reads `listIndent` recorded during serialization.
 
 ## Depends on
 

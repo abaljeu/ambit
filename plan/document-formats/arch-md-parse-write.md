@@ -15,20 +15,20 @@ Persist of a markdown File Node already turns the Graph into artifact bytes thro
 
 1. **Cold read builds the Graph** — A person opens a markdown File Node that has not been read yet. Parse reads the file bytes into Nodes.
    1. [ ] Flatten — `MdOutline.flattenText` emits one row per substantive file line. `parseOutlineLines` is that same grain. A pipe line is one row. Sentence children and the empty table carrier stay out of these rows.
-   2. [ ] Tree — `MdRead.read` folds those rows by depth into Owned children, then splits sentences. The first sentence stays on the file-line Node. Each later sentence is a child Node. Numbered and star lists use depth active heading + 1 + indent steps. The first pipe line is at active heading + 2. When no Node at active heading + 1 is the open parent, the fold inserts the empty carrier at that depth.
+   2. [ ] Tree — `MdRead.read` folds those rows by depth into Owned children, then splits sentences on non-heading lines. A `# ` heading sits at outline depth 1 with `takesChildren = false` and sets active heading depth to 0 so following lines attach to the File Node. `##` through `######` map to target depth `hashCount - 1`, normalized to active + 1 when skipping levels. Heading lines stay one Node. Numbered and star lists use depth active heading + 1 + indent steps. The first pipe line is at active heading + 2. When no Node at active heading + 1 is the open parent, the fold inserts the empty carrier at that depth.
    3. [ ] Classes — The fold sets `md-list`, `md-list-star`, `md-number`, or `md-table` from the file line. Sentence children and the carrier get no structural class.
-   4. [ ] Spans — [MdReconcile](src/Shared/documents/MdReconcile.fs) `toSpanTree` indexes one flatten row to one substantive file line. Later sentences are child span nodes on that line's span. Blank lines after the file line still extend that span.
+   4. [ ] Spans — `MdOutline.spanTree` builds the span tree from full `OutlineLine` rows, indexing one row to one substantive file line. `DocumentFormat` cold parse and [MdReconcile](src/Shared/documents/MdReconcile.fs) both call it. Later sentences on non-heading lines are child span nodes on that line's span. Blank lines after the file line still extend that span.
    5. [ ] Carrier id — The carrier is absent from flatten rows. `MdRead.read` and `MdRead.rebuildFromAligned` insert it. When an empty child with no structural class already sits at the carrier depth under that parent, the fold reuses that child id. Otherwise the fold mints a new id.
 2. **Warm write keeps bytes when the person edits** — Write sends the Graph through `MdWrite.writeWarm` and the LCS in `OutlineDocumentWarm`.
    1. [ ] File-line rows — `writeWarmImpl` diffs one row per substantive file line. The previous side is `parseOutlineLines` of `previousText` inside `buildPrevEntities`. The graph side is `serializeLines` after the sentence join, then `isSubstantive`. Sentence children and the empty carrier stay out of these rows.
-   2. [ ] File lines are joined — `serializeLines` joins a prefix of direct children onto the parent line. Take childless children that have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts with one space. Those children have no row of their own. A plain child that has children is its own file line.
-   3. [ ] Markers come from the class — `formatLine` reads the class. `md-head` writes `#` repeated to the heading depth, then a space, then the joined text. `md-list` writes `- `. `md-list-star` writes `* `. `md-number` writes `N. ` with `N` the 1-based index among sibling `md-number` Nodes. `md-table` writes the Node text with no added indent. List indent is two spaces per indent step.
+   2. [ ] File lines are joined — `serializeLines` joins a prefix of direct children onto a non-heading parent line. Take childless children that have no structural class, in order. Stop at the first child that has a structural class or that has children of its own. Join the taken texts with one space. Those children have no row of their own. A plain child that has children is its own file line. Heading lines skip `plainTails`.
+   3. [ ] Markers come from the class — `formatLine` reads the class. `md-head` writes `line.hashCount` hashes (`##` for depth-1 with substantive descendants; `#` for childless depth-1 when first or followed by a non-heading substantive line, else `##`; `min(6, depth + 1)` for depth greater than 1), then a space, then the text. `md-list` writes `- `. `md-list-star` writes `* `. `md-number` writes `N. ` with `N` the 1-based index among sibling `md-number` Nodes. `md-table` writes the Node text with no added indent. List indent is two spaces per `line.listIndent` step.
    4. [ ] Unchanged lines keep raw bytes — `writeWarmImpl` EmitKeep keeps the previous line's raw bytes, its ending, and the blank lines absorbed after it when the formatted line equals the previous substantive text. A list-run blank is inserted on EmitInsert. A kept line stays as stored.
    5. [ ] List run and table gap — `needsPreBlank` treats `md-list`, `md-list-star`, and `md-number` as one run: one blank file line before the run, and no blank file line inside the run. It inserts one blank file line before an `md-table` whose parent is not `md-table` when the previous emitted line is `md-table`. Pipe lines under an `md-table` parent stay contiguous.
 
 Shared segments:
 
-1. [ ] File-line flatten — Cold read and span build use `MdOutline.flattenText`. Warm write uses `serializeLines` and `parseOutlineLines` at that same grain. Sentence split is the tree fold. Sentence join is `serializeLines`.
+1. [ ] File-line flatten — Cold read uses `MdOutline.parseOutlineLines` (and `MdOutline.flattenText` stays at the same grain). Warm write uses `serializeLines` and `parseOutlineLines` at that same grain. Sentence split is the tree fold. Sentence join is `serializeLines`.
 2. [ ] Class on the Node — Read sets it. Write reads it. The file does not store the class.
 
 Test seam: [MdDocumentTests](tests/Shared.Tests/MdDocumentTests.fs) calls `MdRead.read`, `MdWrite.write`, and `MdWrite.writeWarm`. One MdReconcile fact calls parse on a two-sentence line and expects two span nodes. Those tests cover the bytes Persist writes. Cold persist bytes are `MdWrite.write`. Warm persist bytes are `MdWrite.writeWarm`. The tests leave `DocumentPersistWrite` uncalled.
@@ -45,7 +45,7 @@ This is Graph to artifact bytes when Persist runs. The section names the functio
 4. **Warm** — `previousText` is `Some`. `DocumentWarm.writeWarm` calls `MdReconcile.handler` write. That calls `MdRead.writeArtifactWarm`, then `MdWrite.writeWarm`, then `writeWarmImpl`.
 5. **Warm failure** — An Error or an exception from that warm call makes `DocumentWarm.writeArtifact` call `DocumentFormat.writeArtifact` with `None`. `stableUpdateFailed` becomes true. `persistArtifactText` writes the cold bytes. The ack message is `stableFileUpdateFailed`.
 6. **Same bytes** — When the artifact text equals `previousText`, `persistArtifactText` leaves the file unchanged.
-7. **MdReconcile on this path** — Persist calls `MdReconcile.handler` write. `toSpanTree`, `readWarm`, and `reconcile` stay on warm read.
+7. **MdReconcile on this path** — Persist calls `MdReconcile.handler` write. `readWarm` and `reconcile` stay on warm read; span construction lives in `MdOutline.spanTree`.
 8. **Complement** — `write` and `writeWarm` ignore `MdComplement`. Markers come from `Node.cssClasses` on the Graph.
 
 ### Validated, no code change
@@ -80,18 +80,21 @@ Today `kindOfNode` treats `md-head` and `md-list` as structural. `md-list-star`,
 1. **MdOutline** — [Md outline](src/Shared/documents/MdOutline.fs)
    1. State
       1. [ ] `MdLineKind` is the line kind. The cases are Blank, Head, ListItem, StarItem, NumberItem, Table, and Plain.
-      2. [ ] Flatten rows are one substantive file line. Sentence children and the empty carrier stay out of those rows.
+      2. [ ] `OutlineLine` carries `depth`, `text`, `kind`, `tableHeader`, and `takesChildren`. Flatten rows are one substantive file line. Sentence children and the empty carrier stay out of those rows.
    2. Interface
       1. [ ] `MdOutline.flattenText` emits one row per substantive file line.
+      2. [ ] `MdOutline.spanTree` builds the Fable-safe `SpanNode` tree matching `MdRead` nesting.
+      3. [ ] `MdOutline.outlineLine` constructs default `OutlineLine` values (`tableHeader = false`, `takesChildren = true`).
    3. Uses
       1. [ ] `DocumentOutlineOps` for line split.
+      2. [ ] `OutlineDocument` for `lineSpans`, `flatLine`, `asLeaf`, and `nestByDepth`.
 2. **MdWrite** — [Md write](src/Shared/documents/MdWrite.fs)
    1. State
-      1. [ ] Write rows are one substantive file line. Sentence children and the empty carrier stay out of those rows.
+      1. [ ] Write rows are one substantive file line and carry `listIndent`, `hasSubstantiveDescendant`, and `hashCount`. Sentence children and the empty carrier stay out of those rows.
    2. Interface
       1. [ ] `MdWrite.write` returns cold file text whose read matches that Graph.
       2. [ ] `MdWrite.writeWarm` returns file text whose read matches that Graph, and keeps raw bytes on an unchanged line.
-      3. [ ] `kindOfNode`, `serializeLines`, `formatLine`, and `needsPreBlank` implement the amendments in Persist file-format processing.
+      3. [ ] `kindOfNode`, `serializeLines`, `buildSerializedLine`, `assignHeadingHashes`, `formatLine`, and `needsPreBlank` implement Persist file-format processing and heading hash assignment.
    3. Uses
       1. [ ] `MdLineKind` for the line kind on each serialized row.
       2. [ ] `OutlineDocumentWarm` for the LCS plan.
@@ -100,30 +103,30 @@ Today `kindOfNode` treats `md-head` and `md-list` as structural. `md-list-star`,
    1. State
       1. [ ] Structural classes are `md-head`, `md-list`, `md-list-star`, `md-number`, and `md-table`. `structuralNames` holds that set.
    2. Interface
-      1. [ ] `MdRead.read` returns the Graph for the fenced files in the format spec, including sentence children and the carrier Node.
+      1. [ ] `MdRead.read` returns the Graph for the fenced files in the format spec, including sentence children on non-heading lines and the carrier Node.
       2. [ ] `MdRead.writeArtifact` calls `MdWrite.write`.
       3. [ ] `MdRead.writeArtifactWarm` calls `MdWrite.writeWarm`.
    3. Uses
-      1. [ ] `MdOutline` for the outline rows.
+      1. [ ] `MdOutline` for the outline rows and `outlineLine`.
       2. [ ] `DocumentOutlineOps` for the depth fold.
       3. [ ] `MdWrite` for cold and warm bytes.
 4. **MdReconcile** — [MdReconcile](src/Shared/documents/MdReconcile.fs)
    1. State
-      1. [ ] A file-line span covers that line. Sentence child spans share it.
+      1. [ ] A file-line span covers that line. Sentence child spans on non-heading lines share it.
    2. Interface
-      1. [ ] Parse of a two-sentence line returns two span nodes and does not throw.
-      2. [ ] Warm reconcile reuses Node ids when the flatten rows match. Sentence children hang on the reused file-line node.
+      1. [ ] Parse of a two-sentence plain line returns two span nodes and does not throw.
+      2. [ ] Warm reconcile compares full `parseOutlineLines` and reuses Node ids when they match.
       3. [ ] `handler` write stays the persist door. `None` calls `MdRead.writeArtifact`. `Some` calls `MdRead.writeArtifactWarm`.
    3. Uses
-      1. [ ] `MdOutline.flattenText`, `MdRead.read`, `MdRead.writeArtifact`, and `MdRead.writeArtifactWarm`.
+      1. [ ] `MdOutline.spanTree`, `MdOutline.parseOutlineLines`, `MdRead.read`, `MdRead.writeArtifact`, and `MdRead.writeArtifactWarm`.
 5. **Md door** — [DocumentFormat](src/Shared/documents/DocumentFormat.fs)
    1. State
       1. [ ] The Md codec has no second flatten.
    2. Interface
-      1. [ ] Cold parse calls `MdRead.read`.
+      1. [ ] Cold parse delegates to `MdOutline.spanTree`. Cold read calls `MdRead.read`.
       2. [ ] Cold artifact write calls `MdRead.writeArtifact` with `None`.
    3. Uses
-      1. [ ] `MdOutline.flattenText`, `MdRead.read`, and `MdRead.writeArtifact`.
+      1. [ ] `MdOutline.spanTree`, `MdRead.read`, and `MdRead.writeArtifact`.
 6. **Persist router** — [DocumentWarm](src/Shared/documents/DocumentWarm.fs)
    1. Interface
       1. [ ] `writeArtifact` sends `None` to `DocumentFormat.writeArtifact` and `Some` to the codec handler write. This ticket leaves that function as it is.
