@@ -4,68 +4,32 @@ Ticket: [[21-warm-markdown-reload-times-out-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is pull request [21: Warm markdown reload times out](https://github.com/abaljeu/ambit/pull/749) against `origin/staging`, through `5a5e99c1`.
+The range is pull request [21: Warm markdown reload times out](https://github.com/abaljeu/ambit/pull/749) against `origin/staging`, through `140a7cf6`.
 
 A non-append `GraphMutate.replace` in [Graph mutate](src/Shared/GraphMutate.fs) calls `GraphBuild.replaceChildren`. An append still calls `GraphBuild.appendChildren`. `replaceChildren` in [Graph build](src/Shared/GraphBuild.fs) writes `childMap` for the edited parent, then rewrites `parentsByChild`, `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `node.owner` for the children named by the old list and the new list. `parentsByChild` maps each child to every structural parent and that parent's first index. A removal reads the lowest remaining parent from that map. `focus` stays. Root owner stays root.
 
-`fromNodes`, `fromExtracted`, `reindex`, and `Graph.create` fill `parentsByChild` in `buildParentMaps`. `addDetachedNode` and `newNode` add a Loaded empty `childMap` key and leave `parentsByChild` unchanged. History undo of `NewNode`, Document assembly, Snapshot, Serialization, Resident projection, Graph span, Database projection, and [Graph child-map helpers](tests/Shared.Tests/GraphChildMapHelpers.fs) rebuild through `fromNodes` or `fromExtracted`. `{ graph with }` copies that change `nodes` or `focus` keep `parentsByChild`.
+`addParentEdgesFrom` records every structural parent of each child, and that parent's first index. `buildParentMaps` calls it with start index 0 while folding `childMap`. `appendChildren` calls it with the first appended index. `replaceChildren` drops the edited parent's old edges, then calls it with start index 0. A parent already listed for a child keeps that index. `fromNodes`, `fromExtracted`, `reindex`, and `Graph.create` fill `parentsByChild` in `buildParentMaps`. `addDetachedNode` and `newNode` add a Loaded empty `childMap` key and leave `parentsByChild` unchanged. History undo of `NewNode`, Document assembly, Snapshot, Serialization, Resident projection, Graph span, Database projection, and [Graph child-map helpers](tests/Shared.Tests/GraphChildMapHelpers.fs) rebuild through `fromNodes` or `fromExtracted`. `{ graph with }` copies that change `nodes` or `focus` keep `parentsByChild`.
+
+`OwnerMaps` holds `ownerParentByChild` and `ownerParentsByChild`. `updateChildOwners` takes `parentId`, `childId`, `newKids`, and `OwnerMaps`. It counts Owner edges of that child on the new list, rewrites that parent's count, and writes both maps through `writeOwnerMaps`. An empty count removes the child from both maps. A remaining count writes the highest Owner parent and the parent-id descending list, with each parent repeated. `replaceOwnerMaps` folds `updateChildOwners` over `OwnerMaps`, then returns the two Graph fields. `setReplacedOwners` writes `node.owner` from `ownerParentByChild`, keeps the prior owner when that child has no Owner edge, and keeps root owner as root.
 
 ## 1. Standards
 
-- **Judgement** — Duplicated Code in [Smell baseline](plan/context/SMELLS.md). `addAllStructuralEdges` in Graph build records every structural parent and first index while folding `childMap`. `addParentEdgesFrom` in the same file records that same edge while appending or replacing one parent list.
-
-```
-    let private addAllStructuralEdges parentId (kids: ChildNode list) acc =
-        kids
-        |> List.indexed
-        |> List.fold
-            (fun a (i, child) ->
-                let parents =
-                    Map.tryFind child.id a |> Option.defaultValue Map.empty
-                if Map.containsKey parentId parents then
-                    a
-                else
-                    Map.add child.id (Map.add parentId i parents) a)
-            acc
-```
-
-```
-    let private addParentEdgesFrom
-        (parentId: NodeId)
-        (startIndex: int)
-        (kids: ChildNode list)
-        (parentsByChild: Map<NodeId, Map<NodeId, int>>)
-        =
-        kids
-        |> List.indexed
-        |> List.fold
-            (fun acc (i, child) ->
-                let parents =
-                    Map.tryFind child.id acc |> Option.defaultValue Map.empty
-                if Map.containsKey parentId parents then
-                    acc
-                else
-                    Map.add child.id (Map.add parentId (startIndex + i) parents) acc)
-            parentsByChild
-```
-
-- **Judgement** — Argument Count in Smell baseline. `updateChildOwners` in Graph build takes `parentId`, `childId`, `newKids`, `one`, and `many`.
+- No findings.
 - `python3 scripts/standards-scan.py --diff origin/staging` exits 0. The scan of the source diff printed no F# size or glossary line.
-- `addAllStructuralEdges` is lines 78–90 (13 lines).
-- `addParentEdgesFrom` is lines 346–363 (18 lines).
-- `dropParentEdges` is lines 364–381 (18 lines).
-- `lowestStructuralParent` is lines 382–389 (8 lines).
-- `refreshParentByChild` is lines 390–402 (13 lines).
-- `appendChildren` is lines 461–491 (31 lines). On `origin/staging` it is lines 385–411 (27 lines).
-- `idsOf` is lines 492–494 (3 lines).
-- `ownerEdgesTo` is lines 495–504 (10 lines).
-- `writeOwnerMaps` is lines 521–532 (12 lines).
-- `updateChildOwners` is lines 533–549 (17 lines).
-- `setOwnerField` is lines 550–569 (20 lines).
-- `setReplacedOwners` is lines 570–580 (11 lines).
-- `replaceOwnerMaps` is lines 581–592 (12 lines).
-- `replaceChildren` is lines 598–630 (33 lines).
-- `GraphBuild.fs` is 650 lines. `origin/staging` holds 431 lines.
+- `addParentEdgesFrom` is lines 80–97 (18 lines).
+- `dropParentEdges` is lines 353–370 (18 lines).
+- `lowestStructuralParent` is lines 371–378 (8 lines).
+- `refreshParentByChild` is lines 379–391 (13 lines).
+- `appendChildren` is lines 450–480 (31 lines). On `origin/staging` it is lines 385–411 (27 lines).
+- `idsOf` is lines 481–483 (3 lines).
+- `ownerEdgesTo` is lines 484–493 (10 lines).
+- `writeOwnerMaps` is lines 515–529 (15 lines).
+- `updateChildOwners` is lines 530–547 (18 lines).
+- `setOwnerField` is lines 548–567 (20 lines).
+- `setReplacedOwners` is lines 568–578 (11 lines).
+- `replaceOwnerMaps` is lines 579–593 (15 lines).
+- `replaceChildren` is lines 599–631 (33 lines).
+- `GraphBuild.fs` is 651 lines. `origin/staging` holds 431 lines.
 
 ## 2. Spec
 
@@ -75,6 +39,8 @@ A non-append `GraphMutate.replace` in [Graph mutate](src/Shared/GraphMutate.fs) 
 - `replaceChildren` keeps `graph.focus`. `fromNodes` writes `focus = None`. Ticket Inputs name both facts.
 - Ticket Inputs name `parentsByChild` as the map from each child to every structural parent and that parent's first index.
 - After `replaceChildren`, `parentByChild`, `parentsByChild`, `ownerParentByChild`, `ownerParentsByChild`, `node.owner`, `childMap`, and root owner match `Graph.fromNodes` across removal, empty list, reorder, mid-list insert, Owner to Ref, Ref to Owner, a remaining Ref, two Owner parents, removing the last Owner edge, a self-Ref, a duplicate child id, and dropping the lowest of two structural parents.
+- `addParentEdgesFrom` in Graph build writes the same parent id and first index that `addAllStructuralEdges` wrote when start index is 0. `buildParentMaps` now calls `addParentEdgesFrom pid 0`. `appendChildren` and `replaceChildren` still call `addParentEdgesFrom` with the same start indexes as before the refactor.
+- `OwnerMaps` in Graph build carries the same two maps that `updateChildOwners` and `writeOwnerMaps` took as `one` and `many`. Empty counts still remove the child from both maps. Remaining counts still write `List.max parents` and `ownerListFromCounts`.
 
 ## 3. Arch
 
@@ -92,11 +58,8 @@ A non-append `GraphMutate.replace` in [Graph mutate](src/Shared/GraphMutate.fs) 
 - `Graph.create`, `Graph.addDetachedNode`, `Graph.replace`, `Graph.children`, `Graph.fromNodes`, `Graph.rootId`, and `Graph.workspacesId` live in [Graph ops](src/Shared/GraphOps.fs).
 - `Node.Create`, `NodeId.New`, `ChildNode.owner`, and `ChildNode.reference` live in [Model](src/Shared/Model.fs).
 - `Ev.apply` lives in [History](src/Shared/History.fs).
-- `scripts/check-test.sh 2705` printed `DONE` and `/tmp/ambit-full-suite-20261225-145644.log`. The log ends `full suite finished`. `tests/Server.Tests` passed 853, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``. `tests/Shared.Tests` passed 1996, skipped 4, failed 0. The skips are ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, ``recover silently drops a stale Replace and freezes the parent's children empty``, and ``listForPush without git still returns walk``.
-- `scripts/agent-test.sh --filter "FullyQualifiedName~Graph.replace matches fromNodes|FullyQualifiedName~warm nested parse Replace" shared` passed 2.
-- `scripts/agent-test.sh --filter FullyQualifiedName~LargeChangeApply shared` passed 6.
-- `scripts/agent-test.sh --filter FullyQualifiedName~ownerParentsByChild shared` passed 1.
-- `scripts/agent-test.sh --filter "FullyQualifiedName~Graph parent indexes" shared` passed 1.
+- `scripts/check-test.sh 2757` printed `DONE` and `/tmp/ambit-full-suite-20261225-150704.log`. The log ends `full suite finished`. `tests/Server.Tests` passed 853, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``. `tests/Shared.Tests` passed 1996, skipped 4, failed 0. The skips are ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, ``recover silently drops a stale Replace and freezes the parent's children empty``, and ``listForPush without git still returns walk``.
+- `scripts/agent-test.sh --filter "FullyQualifiedName~Graph.replace matches fromNodes|FullyQualifiedName~warm nested parse Replace|FullyQualifiedName~LargeChangeApply|FullyQualifiedName~ownerParentsByChild|FullyQualifiedName~Graph parent indexes" shared` passed 10.
 
 ## 5. Miss
 
