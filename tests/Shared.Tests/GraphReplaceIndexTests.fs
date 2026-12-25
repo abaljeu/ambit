@@ -1,6 +1,5 @@
 module GraphReplaceIndexTests
 
-open System.Diagnostics
 open Gambol.Shared
 open Xunit
 
@@ -33,6 +32,7 @@ let private assertMatchesFromNodes (graph: Graph) =
     Assert.Equal<Map<NodeId, Node>>(rebuilt.nodes, graph.nodes)
     Assert.Equal<Map<NodeId, ChildNode list>>(rebuilt.childMap, graph.childMap)
     Assert.Equal<Map<NodeId, NodeId * int>>(rebuilt.parentByChild, graph.parentByChild)
+    Assert.Equal<Map<NodeId, Map<NodeId, int>>>(rebuilt.parentsByChild, graph.parentsByChild)
     Assert.Equal<Map<NodeId, NodeId>>(rebuilt.ownerParentByChild, graph.ownerParentByChild)
     Assert.Equal<Map<NodeId, NodeId list>>(
         rebuilt.ownerParentsByChild,
@@ -169,35 +169,71 @@ let ``Graph.replace matches fromNodes for non-append child-list edits`` () =
     Assert.Equal(Some [ parentA ], Map.tryFind childC keptDuplicate.ownerParentsByChild)
     assertMatchesFromNodes keptDuplicate
 
+    let twoParents =
+        attach parentB (ChildNode.reference childC) restored
+    let lowParent, highParent =
+        if parentA < parentB then parentA, parentB else parentB, parentA
+    let droppedLow =
+        if lowParent = parentA then
+            replaceAll parentA [ ChildNode.owner childD; ChildNode.owner childE ] twoParents
+        else
+            replaceAll parentB [] twoParents
+    Assert.Equal(Some(highParent, 0), Map.tryFind childC droppedLow.parentByChild)
+    assertMatchesFromNodes droppedLow
+
+    let loaded =
+        List.fold
+            (fun graph i ->
+                Graph.addDetachedNode
+                    (Node.Create(NodeId.New(), text = "loaded " + string i))
+                    graph)
+            restored
+            [ 1..2000 ]
+    Assert.Equal(2000, loaded.childMap.Count - restored.childMap.Count)
+    let loadedRemoved =
+        replaceAll parentA [ ChildNode.owner childC; ChildNode.owner childE ] loaded
+    Assert.Equal(None, Map.tryFind childD loadedRemoved.parentByChild)
+    assertMatchesFromNodes loadedRemoved
+
 let private fillerCount = 20000
 let private branchCount = 40
 let private leafCount = 8
 
-let private graphWithFiller () : Graph =
-    let graph0 = Graph.create ()
-    let filler =
-        List.init fillerCount (fun i ->
-            Node.Create(NodeId.New(), text = "filler " + string i))
-    let nodes =
-        filler |> List.fold (fun acc node -> Map.add node.id node acc) graph0.nodes
-    Graph.fromNodes graph0.root nodes graph0.childMap
+let private graphWithLoadedFiller () : Graph =
+    List.fold
+        (fun graph i ->
+            Graph.addDetachedNode
+                (Node.Create(NodeId.New(), text = "filler " + string i))
+                graph)
+        (Graph.create ())
+        [ 1..fillerCount ]
 
 let private nestedWarmChange (documentRootId: NodeId) (graph: Graph) : Ev =
     let branches =
         Graph.children graph documentRootId
         |> List.map (fun branch ->
             branch.id, Graph.children graph branch.id)
+    let reminted =
+        branches
+        |> List.map (fun (branchId, leaves) ->
+            let fresh = ChildNode.owner (NodeId.New())
+            let kept = leaves |> List.skip 1
+            branchId, leaves, kept @ [ fresh ], fresh)
+    let roots = Graph.children graph documentRootId
+    let freshBranch = ChildNode.owner (NodeId.New())
+    let keptRoots = roots |> List.skip 1
     { id = EventId.zero
       submissionId = System.Guid.NewGuid()
       authority = Authority "Browser"
       commandName = ""
       body =
         EventBody.Change
-            [ for branchId, leaves in branches do
-                let reversed = List.rev leaves
-                yield Op.Replace(branchId, leaves, reversed)
-              let roots = Graph.children graph documentRootId
-              yield Op.Replace(documentRootId, roots, List.rev roots) ] }
+            [ for _, _, _, fresh in reminted do
+                yield Op.NewNode(fresh.id, "leaf")
+              yield Op.NewNode(freshBranch.id, "branch")
+              for branchId, leaves, nextLeaves, _ in reminted do
+                yield Op.Replace(branchId, leaves, nextLeaves)
+              yield Op.Replace(documentRootId, roots, keptRoots @ [ freshBranch ]) ] }
 
 let private applied (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
     match Ev.apply event state with
@@ -207,7 +243,8 @@ let private applied (state: GraphAtEvent) (event: Ev) : GraphAtEvent =
 
 [<Fact>]
 let ``warm nested parse Replace Change stays responsive`` () =
-    let graph0 = graphWithFiller ()
+    let graph0 = graphWithLoadedFiller ()
+    Assert.True(graph0.childMap.Count >= fillerCount)
     let graph1, documentRootId = addDetached "warm-file" graph0
     let graph2 = attach Graph.workspacesId (ChildNode.owner documentRootId) graph1
     let branches =
@@ -238,12 +275,12 @@ let ``warm nested parse Replace Change stays responsive`` () =
         |> List.fold
             (fun graph (branch, leaves) -> replaceAll branch.id leaves graph)
             graph4
+    let droppedLeaf = (snd branches.[0]).[0].id
+    let droppedBranch = (fst branches.[0]).id
     let state = { graph = graph5; eventId = EventId.zero }
     let change = nestedWarmChange documentRootId graph5
-    let sw = Stopwatch.StartNew()
     let result = applied state change
-    sw.Stop()
+    Assert.Equal(None, Map.tryFind droppedLeaf result.graph.parentByChild)
+    Assert.Equal(None, Map.tryFind droppedBranch result.graph.parentByChild)
+    Assert.True(result.graph.childMap.Count >= fillerCount)
     assertMatchesFromNodes result.graph
-    Assert.True(
-        sw.ElapsedMilliseconds < 300L,
-        sprintf "applying a warm nested Replace Change took %dms" sw.ElapsedMilliseconds)

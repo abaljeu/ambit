@@ -248,6 +248,8 @@ type Graph =
       childMap: Map<NodeId, ChildNode list>
       /// Child id -> structural parent and index (min parent NodeId wins when shared).
       parentByChild: Map<NodeId, NodeId * int>
+      /// Child id -> every structural parent and that parent's first index of the child.
+      parentsByChild: Map<NodeId, Map<NodeId, int>>
       /// Child id -> one Owner parent (highest parent id when several exist).
       ownerParentByChild: Map<NodeId, NodeId>
       /// Child id -> every Owner parent. A repeated parent stays listed.
