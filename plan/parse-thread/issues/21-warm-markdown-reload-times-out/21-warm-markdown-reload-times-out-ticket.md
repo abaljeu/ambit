@@ -1,5 +1,5 @@
 # 21 — Warm markdown reload times out
-**Status**: doc
+**Status**: try
 One job: A user Loads a File Node whose markdown already has outline children, and Parse finishes with the Nodes built instead of the message "change processing timed out".
 
 Alan hit that message on 2026-12-25 while Loading a markdown File of about 30 KB on Azure. Cold Parse of a File of that size applies in about 170–180 ms. Warm reparse of a File that already has outline children emits non-append Replace ops, and each of those ops rebuilds the whole Graph.
