@@ -319,10 +319,11 @@ module GraphMutate =
                                 updatedParent
                                 graph
                         else
-                            GraphBuild.fromNodes
-                                graph.root
-                                (graph.nodes |> Map.add parentId updatedParent)
-                                (Map.add parentId updatedChildren graph.childMap)
+                            GraphBuild.replaceChildren
+                                parentId
+                                updatedChildren
+                                updatedParent
+                                graph
                     finishPersist changedVersion parentId committed
 
                 match placementError with

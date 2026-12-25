@@ -409,6 +409,222 @@ module GraphBuild =
           ownerParentsByChild = ownerParentsByChild
           focus = graph.focus }
 
+    let private idsOf (kids: ChildNode list) : Set<NodeId> =
+        kids |> List.fold (fun acc child -> Set.add child.id acc) Set.empty
+
+    let private firstIndexOf (childId: NodeId) (kids: ChildNode list) : int option =
+        kids |> List.tryFindIndex (fun child -> child.id = childId)
+
+    let private ownerEdgesTo (childId: NodeId) (kids: ChildNode list) : int =
+        kids
+        |> List.fold
+            (fun n child ->
+                if child.id = childId && child.ref = Ownership.Owner then
+                    n + 1
+                else
+                    n)
+            0
+
+    let private countsOfOwners (parents: NodeId list) : Map<NodeId, int> =
+        parents
+        |> List.fold
+            (fun acc parentId ->
+                let n = Map.tryFind parentId acc |> Option.defaultValue 0
+                Map.add parentId (n + 1) acc)
+            Map.empty
+
+    /// `fromNodes` folds parents in ascending id and prepends each Owner edge,
+    /// so the stored list is parent-id descending with each parent repeated.
+    let private ownerListFromCounts (counts: Map<NodeId, int>) : NodeId list =
+        counts
+        |> Map.toList
+        |> List.rev
+        |> List.collect (fun (parentId, n) -> List.replicate n parentId)
+
+    let private remainingStructural
+        (wanted: Set<NodeId>)
+        (childMap: Map<NodeId, ChildNode list>)
+        : Map<NodeId, NodeId * int> =
+        childMap
+        |> Map.fold
+            (fun acc parentId kids ->
+                kids
+                |> List.indexed
+                |> List.fold
+                    (fun found (i, child) ->
+                        if
+                            Set.contains child.id wanted
+                            && not (Map.containsKey child.id found)
+                        then
+                            Map.add child.id (parentId, i) found
+                        else
+                            found)
+                    acc)
+            Map.empty
+
+    let private setPresentParents
+        (parentId: NodeId)
+        (newKids: ChildNode list)
+        (parentByChild: Map<NodeId, NodeId * int>)
+        =
+        idsOf newKids
+        |> Set.fold
+            (fun acc childId ->
+                let firstIndex = firstIndexOf childId newKids |> Option.defaultValue 0
+                match Map.tryFind childId acc with
+                | Some(existing, _) when existing < parentId -> acc
+                | _ -> Map.add childId (parentId, firstIndex) acc)
+            parentByChild
+
+    let private dropOrphanParents
+        (orphans: Set<NodeId>)
+        (childMap: Map<NodeId, ChildNode list>)
+        (parentByChild: Map<NodeId, NodeId * int>)
+        =
+        let cleared =
+            orphans
+            |> Set.fold (fun acc childId -> Map.remove childId acc) parentByChild
+        if Set.isEmpty orphans then
+            cleared
+        else
+            remainingStructural orphans childMap
+            |> Map.fold (fun acc childId entry -> Map.add childId entry acc) cleared
+
+    let private updateReplacedParents
+        (parentId: NodeId)
+        (oldKids: ChildNode list)
+        (newKids: ChildNode list)
+        (childMap: Map<NodeId, ChildNode list>)
+        (parentByChild: Map<NodeId, NodeId * int>)
+        =
+        let present = setPresentParents parentId newKids parentByChild
+        let left = Set.difference (idsOf oldKids) (idsOf newKids)
+        let orphans =
+            left
+            |> Set.filter (fun childId ->
+                match Map.tryFind childId present with
+                | Some(existing, _) -> existing = parentId
+                | None -> true)
+        dropOrphanParents orphans childMap present
+
+    let private writeOwnerMaps
+        (childId: NodeId)
+        (counts: Map<NodeId, int>)
+        (one: Map<NodeId, NodeId>)
+        (many: Map<NodeId, NodeId list>)
+        =
+        if Map.isEmpty counts then
+            Map.remove childId one, Map.remove childId many
+        else
+            let parents = ownerListFromCounts counts
+            Map.add childId (List.max parents) one, Map.add childId parents many
+
+    let private updateChildOwners
+        (parentId: NodeId)
+        (childId: NodeId)
+        (oldKids: ChildNode list)
+        (newKids: ChildNode list)
+        (one: Map<NodeId, NodeId>)
+        (many: Map<NodeId, NodeId list>)
+        =
+        let newCount = ownerEdgesTo childId newKids
+        let current = Map.tryFind childId many |> Option.defaultValue []
+        let counts =
+            let prior = countsOfOwners current
+            if newCount = 0 then
+                Map.remove parentId prior
+            else
+                Map.add parentId newCount prior
+        writeOwnerMaps childId counts one many
+
+    let private setOwnerField
+        (root: NodeId)
+        (ownerParentByChild: Map<NodeId, NodeId>)
+        (nodeId: NodeId)
+        (nodes: Map<NodeId, Node>)
+        =
+        match Map.tryFind nodeId nodes with
+        | None -> nodes
+        | Some node ->
+            let owner =
+                if nodeId = root then
+                    root
+                else
+                    Map.tryFind nodeId ownerParentByChild
+                    |> Option.defaultValue node.owner
+            if node.owner = owner then
+                nodes
+            else
+                Map.add nodeId { node with owner = owner } nodes
+
+    let private setReplacedOwners
+        (root: NodeId)
+        (ownerParentByChild: Map<NodeId, NodeId>)
+        (affected: Set<NodeId>)
+        (nodes: Map<NodeId, Node>)
+        =
+        affected
+        |> Set.fold
+            (fun acc nodeId -> setOwnerField root ownerParentByChild nodeId acc)
+            nodes
+
+    let private replaceOwnerMaps
+        (parentId: NodeId)
+        (oldChildren: ChildNode list)
+        (updatedChildren: ChildNode list)
+        (affected: Set<NodeId>)
+        (graph: Graph)
+        =
+        affected
+        |> Set.fold
+            (fun (one, many) childId ->
+                updateChildOwners
+                    parentId
+                    childId
+                    oldChildren
+                    updatedChildren
+                    one
+                    many)
+            (graph.ownerParentByChild, graph.ownerParentsByChild)
+
+    /// Index update for a Replace that is not an append. Sibling indexes and
+    /// removed edges change, so the children named by the old list and the new
+    /// list are rewritten. Other nodes keep their index entries.
+    /// The maps match `fromNodes`: lowest structural parent, highest Owner
+    /// parent, and every Owner parent in parent-id descending order.
+    let replaceChildren
+        (parentId: NodeId)
+        (updatedChildren: ChildNode list)
+        (updatedParent: Node)
+        (graph: Graph)
+        : Graph =
+        let oldChildren = kidsOf graph.childMap parentId
+        let childMap = Map.add parentId updatedChildren graph.childMap
+        let affected = Set.union (idsOf oldChildren) (idsOf updatedChildren)
+        let parentByChild =
+            updateReplacedParents
+                parentId
+                oldChildren
+                updatedChildren
+                childMap
+                graph.parentByChild
+        let ownerParentByChild, ownerParentsByChild =
+            replaceOwnerMaps parentId oldChildren updatedChildren affected graph
+        let nodes =
+            graph.nodes
+            |> Map.add parentId updatedParent
+            |> setReplacedOwners
+                graph.root
+                ownerParentByChild
+                (Set.add parentId affected)
+        { root = graph.root
+          nodes = nodes
+          childMap = childMap
+          parentByChild = parentByChild
+          ownerParentByChild = ownerParentByChild
+          ownerParentsByChild = ownerParentsByChild
+          focus = graph.focus }
+
     let nodeCount (graph: Graph) =
         graph.nodes.Count
 
