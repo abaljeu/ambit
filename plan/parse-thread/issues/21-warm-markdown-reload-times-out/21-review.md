@@ -4,39 +4,75 @@ Ticket: [[21-warm-markdown-reload-times-out-ticket.md]]
 Spec: [[../../spec.md]]
 Arch: [[../../arch.md]]
 
-The range is pull request [21: Warm markdown reload times out](https://github.com/abaljeu/ambit/pull/749) against `origin/staging`, through `2de9034d`.
+The range is pull request [21: Warm markdown reload times out](https://github.com/abaljeu/ambit/pull/749) against `origin/staging`, through `b9ccc6d2`.
 
-A non-append `GraphMutate.replace` in [Graph mutate](../../../../src/Shared/GraphMutate.fs) now calls `GraphBuild.replaceChildren`. An append still calls `GraphBuild.appendChildren`. `replaceChildren` in [Graph build](../../../../src/Shared/GraphBuild.fs) writes `childMap` for the edited parent, then rewrites `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `node.owner` for the children named by the old list and the new list. `focus` stays. Root owner stays root.
+A non-append `GraphMutate.replace` in [Graph mutate](../../../../src/Shared/GraphMutate.fs) calls `GraphBuild.replaceChildren`. An append still calls `GraphBuild.appendChildren`. `replaceChildren` in [Graph build](../../../../src/Shared/GraphBuild.fs) writes `childMap` for the edited parent, then rewrites `parentsByChild`, `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `node.owner` for the children named by the old list and the new list. `parentsByChild` maps each child to every structural parent and that parent's first index. A removal reads the lowest remaining parent from that map. `focus` stays. Root owner stays root.
 
-When a child leaves the edited parent and `parentByChild` still names that parent, `dropOrphanParents` calls `remainingStructural`. That helper `Map.fold`s every loaded child list in `childMap`. A reorder or a mid-list insert leaves `orphans` empty and skips that walk. A warm markdown reparse that deletes a line, or that replaces a line with a new NodeId, removes children, so that walk runs.
+`fromNodes`, `fromExtracted`, `reindex`, and `Graph.create` fill `parentsByChild` in `buildParentMaps`. `addDetachedNode` and `newNode` add a Loaded empty `childMap` key and leave `parentsByChild` unchanged. History undo of `NewNode`, Document assembly, Snapshot, Serialization, Resident projection, Graph span, Database projection, and [Graph child-map helpers](../../../../tests/Shared.Tests/GraphChildMapHelpers.fs) rebuild through `fromNodes` or `fromExtracted`. `{ graph with }` copies that change `nodes` or `focus` keep `parentsByChild`.
 
 ## 1. Standards
 
-- **Hard** — [F# source](../../../../.agents/rules/fsharp-source.md) says hot paths avoid O(nodes) full-graph scans, and a per-op full scan is quadratic across a parse tail. `remainingStructural` in Graph build walks every loaded child list in `childMap` whenever a Replace removes a child whose recorded parent is the edited parent. One such Replace on a 300,366-node loaded tree took 210 ms. Forty such Replaces took 6,089 ms. Forty such Replaces on a 1,000,366-node loaded holder took 28,180 ms.
-- **Judgement** — Mysterious Name in [Smell baseline](../../../context/SMELLS.md). `updateChildOwners` in Graph build takes `oldKids` and never reads it. The owner rewrite uses `newKids` and the current `ownerParentsByChild` list.
-- `python3 scripts/standards-scan.py --diff origin/staging` printed no lines. Exit code 0.
-- `idsOf` is lines 412–414 (3 lines).
-- `firstIndexOf` is lines 415–417 (3 lines).
-- `ownerEdgesTo` is lines 418–427 (10 lines).
-- `countsOfOwners` is lines 428–435 (8 lines).
-- `ownerListFromCounts` is lines 438–443 (6 lines).
-- `remainingStructural` is lines 444–464 (21 lines).
-- `setPresentParents` is lines 465–478 (14 lines).
-- `dropOrphanParents` is lines 479–492 (14 lines).
-- `updateReplacedParents` is lines 493–509 (17 lines).
-- `writeOwnerMaps` is lines 510–521 (12 lines).
-- `updateChildOwners` is lines 522–539 (18 lines).
-- `setOwnerField` is lines 540–559 (20 lines).
-- `setReplacedOwners` is lines 560–570 (11 lines).
-- `replaceOwnerMaps` is lines 571–589 (19 lines).
-- `replaceChildren` is lines 595–627 (33 lines).
-- `GraphBuild.fs` is 647 lines. `origin/staging` holds 431 lines.
+- **Judgement** — Duplicated Code in [Smell baseline](../../../context/SMELLS.md). `addAllStructuralEdges` in Graph build records every structural parent and first index while folding `childMap`. `addParentEdgesFrom` in the same file records that same edge while appending or replacing one parent list.
+
+```
+    let private addAllStructuralEdges parentId (kids: ChildNode list) acc =
+        kids
+        |> List.indexed
+        |> List.fold
+            (fun a (i, child) ->
+                let parents =
+                    Map.tryFind child.id a |> Option.defaultValue Map.empty
+                if Map.containsKey parentId parents then
+                    a
+                else
+                    Map.add child.id (Map.add parentId i parents) a)
+            acc
+```
+
+```
+    let private addParentEdgesFrom
+        (parentId: NodeId)
+        (startIndex: int)
+        (kids: ChildNode list)
+        (parentsByChild: Map<NodeId, Map<NodeId, int>>)
+        =
+        kids
+        |> List.indexed
+        |> List.fold
+            (fun acc (i, child) ->
+                let parents =
+                    Map.tryFind child.id acc |> Option.defaultValue Map.empty
+                if Map.containsKey parentId parents then
+                    acc
+                else
+                    Map.add child.id (Map.add parentId (startIndex + i) parents) acc)
+            parentsByChild
+```
+
+- `python3 scripts/standards-scan.py --diff origin/staging` printed BARE_ID on the prior review file. This rewrite names the Process line that asks for an incremental update. The scan of the source diff printed no F# size or glossary line.
+- `addAllStructuralEdges` is lines 78–90 (13 lines).
+- `addParentEdgesFrom` is lines 346–363 (18 lines).
+- `dropParentEdges` is lines 364–381 (18 lines).
+- `lowestStructuralParent` is lines 382–389 (8 lines).
+- `refreshParentByChild` is lines 390–402 (13 lines).
+- `idsOf` is lines 492–494 (3 lines).
+- `ownerEdgesTo` is lines 495–504 (10 lines).
+- `writeOwnerMaps` is lines 521–532 (12 lines).
+- `updateChildOwners` is lines 533–549 (17 lines).
+- `setOwnerField` is lines 550–569 (20 lines).
+- `setReplacedOwners` is lines 570–580 (11 lines).
+- `replaceOwnerMaps` is lines 581–592 (12 lines).
+- `replaceChildren` is lines 598–630 (33 lines).
+- `appendChildren` is lines 461–491 (31 lines).
+- `GraphBuild.fs` is 650 lines. `origin/staging` holds 431 lines.
 
 ## 2. Spec
 
-- **Partial** — One job of [21 — Warm markdown reload times out](21-warm-markdown-reload-times-out-ticket.md): Parse of a File Node whose markdown already has outline children finishes with the Nodes built. `replaceOps` in [Document cold parse](../../../../src/Shared/documents/DocumentColdParse.fs) emits `Op.Replace` with non-empty `remainingOld` when a warm reparse drops or remints outline children. Each such Replace calls `remainingStructural`. Forty removal Replaces on a 300,366-node loaded tree took 6,089 ms, against `ChangeProcessingTimeoutMs` 8000 in [Core mailbox events](../../../../src/Server/Core/CoreMailboxEvents.fs). Forty removal Replaces on a 1,000,366-node loaded holder took 28,180 ms.
-- **Partial** — Process item 2 asks for an incremental update of every derived index. `replaceChildren` updates the named children in place on a reorder. A removal still scans `childMap`.
-- Equivalence on a small Graph holds. ``Graph.replace matches fromNodes for non-append child-list edits`` and a loaded-graph removal probe both matched `Graph.fromNodes` on `nodes`, `childMap`, `parentByChild`, `ownerParentByChild`, and `ownerParentsByChild`. `node.owner` follows `ownerParentByChild`, a child with no Owner edge keeps its prior owner, and root owner stays root. `replaceChildren` keeps `focus`. `Graph.fromNodes` writes `focus = None`.
+- **Unnamed** — `Graph` in [Model](../../../../src/Shared/Model.fs) gains `parentsByChild`. [21 — Warm markdown reload times out](21-warm-markdown-reload-times-out-ticket.md) Inputs name `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `focus`. The ticket and [Parse thread spec](../../spec.md) leave `parentsByChild` unnamed.
+- **Extra** — `replaceChildren` in Graph build keeps `graph.focus`. `GraphBuild.fromNodes` writes `focus = None`. The named tests start from `Graph.create`, whose `focus` is `None`, so `assertMatchesFromNodes` holds.
+- One job of 21 — Warm markdown reload times out holds on this range. A warm Replace that removes children reads `parentsByChild`. Forty removal Replaces took 26 ms at 20,053 loaded `childMap` entries, 4 ms at 300,053, and 3 ms at 1,000,053. Those Graphs matched `Graph.fromNodes` on `nodes`, `childMap`, `parentByChild`, `parentsByChild`, `ownerParentByChild`, and `ownerParentsByChild`. Root owner stayed root.
+- The Process line that asks for an incremental update of every derived index holds. `replaceChildren` walks the old list and the new list. `GraphBuild.fs` has no `Map.fold` of `childMap` on that path.
+- After `replaceChildren`, `parentByChild`, `parentsByChild`, `ownerParentByChild`, `ownerParentsByChild`, `node.owner`, `childMap`, and root owner match `Graph.fromNodes` across removal, empty list, reorder, mid-list insert, Owner to Ref, Ref to Owner, a remaining Ref, two Owner parents, removing the last Owner edge, a self-Ref, a duplicate child id, and dropping the lowest of two structural parents.
 
 ## 3. Arch
 
@@ -44,15 +80,15 @@ When a child leaves the edited parent and `parentByChild` still names that paren
 
 ## 4. Tests
 
-- **Partial** — ``warm nested parse Replace Change stays responsive`` in [Graph replace index tests](../../../../tests/Shared.Tests/GraphReplaceIndexTests.fs) builds `nestedWarmChange` by reversing each branch list and the document-root list. Those Replace ops keep the same child ids, so `orphans` stays empty and `remainingStructural` stays uncalled. `graphWithFiller` adds 20,000 nodes through `Graph.fromNodes` with the create-time `childMap`, so those filler nodes stay off `childMap`. The 300 ms bound therefore measures the reorder path on a small loaded `childMap`.
-- ``Graph.replace matches fromNodes for non-append child-list edits`` calls `Graph.replace` through a removal, an empty child list, a reorder, a mid-list insert, Owner to Ref, Ref to Owner, a remaining Ref under another parent, two Owner parents, removing the last Owner edge, a self-Ref, and a duplicate child id. `assertMatchesFromNodes` compares `nodes`, `childMap`, `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, `root`, and `focus` with `Graph.fromNodes`. The Graph is the seed of two parents and three children.
+- **Partial** — ``warm nested parse Replace Change stays responsive`` in [Graph replace index tests](../../../../tests/Shared.Tests/GraphReplaceIndexTests.fs) applies a Change whose `Op.Replace` ops carry non-empty old lists, drops a leaf and a branch, keeps the 20,000 loaded filler keys on `childMap`, and matches `Graph.fromNodes`. Outputs of 21 — Warm markdown reload times out also ask that elapsed time stays bounded. The fact records no elapsed time.
+- ``Graph.replace matches fromNodes for non-append child-list edits`` calls `Graph.replace` through a removal, an empty child list, a reorder, a mid-list insert, Owner to Ref, Ref to Owner, a remaining Ref under another parent, two Owner parents, removing the last Owner edge, a self-Ref, a duplicate child id, dropping the lowest of two structural parents, and a removal on a Graph whose `childMap` holds 2,000 loaded filler nodes. `assertMatchesFromNodes` compares `nodes`, `childMap`, `parentByChild`, `parentsByChild`, `ownerParentByChild`, `ownerParentsByChild`, `root`, and `focus` with `Graph.fromNodes`.
 - Both named tests call `Graph.replace`, `Graph.fromNodes`, `Graph.addDetachedNode`, `Graph.children`, `Graph.create`, and `Ev.apply`. Those are the Shared definitions.
-- The 300 ms wall-clock assert matches Outputs of this ticket. [TDD](../../../../.agents/skills/tdd/SKILL.md) keeps a time limit only when the spec names that time. The reorder path finished well under 300 ms on this run. The same bound would miss a removal walk on a large loaded `childMap`.
-- `requireReplaced`, `addDetached`, `attach`, `replaceAll`, `reindex`, `assertMatchesFromNodes`, `seedParents`, `graphWithFiller`, `nestedWarmChange`, and `applied` live in `tests/Shared.Tests/GraphReplaceIndexTests.fs`.
+- The two-Owner append in ``Graph.replace matches fromNodes for non-append child-list edits`` checks list length 2, then a later `replaceChildren` matches `fromNodes`. An append of a lower Owner parent after a higher Owner parent can leave `ownerParentsByChild` in a different order from `fromNodes`. That order is the Found elsewhere append path.
+- `requireReplaced`, `addDetached`, `attach`, `replaceAll`, `reindex`, `assertMatchesFromNodes`, `seedParents`, `graphWithLoadedFiller`, `nestedWarmChange`, and `applied` live in `tests/Shared.Tests/GraphReplaceIndexTests.fs`.
 - `Graph.create`, `Graph.addDetachedNode`, `Graph.replace`, `Graph.children`, `Graph.fromNodes`, `Graph.rootId`, and `Graph.workspacesId` live in `src/Shared/GraphOps.fs`.
 - `Node.Create`, `NodeId.New`, `ChildNode.owner`, and `ChildNode.reference` live in `src/Shared/Model.fs`.
 - `Ev.apply` lives in `src/Shared/History.fs`.
-- `scripts/check-test.sh 2754` printed `DONE` and `/tmp/ambit-full-suite-20261225-143157.log`. The log ends `full suite finished`. `tests/Server.Tests` passed 853, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``. `tests/Shared.Tests` passed 1996, skipped 4, failed 0. The skips are ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, ``recover silently drops a stale Replace and freezes the parent's children empty``, and ``listForPush without git still returns walk``.
+- `scripts/check-test.sh 2766` printed `DONE` and `/tmp/ambit-full-suite-20261225-144631.log`. The log ends `full suite finished`. `tests/Server.Tests` passed 853, skipped 1, failed 0. The skip is ``Change.upload structure persistence preserves existing file mtime``. `tests/Shared.Tests` passed 1996, skipped 4, failed 0. The skips are ``reuses existing owned path without duplicating``, ``planServerFilePresentOps transitions only matching absent files``, ``recover silently drops a stale Replace and freezes the parent's children empty``, and ``listForPush without git still returns walk``.
 - `scripts/agent-test.sh --filter "FullyQualifiedName~Graph.replace matches fromNodes|FullyQualifiedName~warm nested parse Replace" shared` passed 2.
 - `scripts/agent-test.sh --filter FullyQualifiedName~LargeChangeApply shared` passed 6.
 - `scripts/agent-test.sh --filter FullyQualifiedName~ownerParentsByChild shared` passed 1.
@@ -60,14 +96,13 @@ When a child leaves the edited parent and `parentByChild` still names that paren
 
 ## 5. Miss
 
-- **Partial** — One job of 21 — Warm markdown reload times out. A warm Replace that removes children still walks `childMap` in `remainingStructural` in `src/Shared/GraphBuild.fs`. The test that belongs here is ``warm nested parse Replace Change stays responsive`` in `tests/Shared.Tests/GraphReplaceIndexTests.fs`, rewritten so the Change removes old children on a Graph whose `childMap` holds the large node set.
-- **Partial** — Process item 2 of 21 — Warm markdown reload times out. `replaceChildren` in `src/Shared/GraphBuild.fs` still scans `childMap` on that removal. The test that belongs here is the same warm nested Replace test, plus ``Graph.replace matches fromNodes for non-append child-list edits`` on that loaded Graph.
+- **Partial** — ``warm nested parse Replace Change stays responsive`` in `tests/Shared.Tests/GraphReplaceIndexTests.fs` checks dropped ids and `fromNodes` match. Outputs of 21 — Warm markdown reload times out ask that same fact to assert elapsed time stays bounded.
 
 ## 6. Found elsewhere
 
 "The following issues were found beyond the ticket scope.  The fixes are suggested."
 
-- **Problem.** `appendChildren` in Graph build prepends each appended Owner parent onto `ownerParentsByChild`. `fromNodes` folds parents in id order, so a second Owner parent whose id is lower than the first can leave that list in a different order from `fromNodes`.
+- **Problem.** `appendChildren` in Graph build prepends each appended Owner parent onto `ownerParentsByChild`. `fromNodes` folds parents in id order, so a second Owner parent whose id is lower than the first can leave that list in a different order from `fromNodes`. A probe that appended the lower parent after the higher parent showed that order difference. `parentsByChild`, `parentByChild`, `ownerParentByChild`, and `node.owner` still matched. A later `replaceChildren` restored the `fromNodes` order.
 - **Fix.** Make `addAppendedOwnerParents` insert the parent in the same descending-id order `fromNodes` uses.
 - Accepted as a pre-existing append-path order difference. This ticket's `replaceChildren` rebuilds that list through `ownerListFromCounts`.
 - **Problem.** Non-append `GraphMutate.replace` used to call `fromNodes`, which also ran `ensureRootKind`, `ensureWorkspacesNode`, `ensureSystemNode`, and `ensureTrashNode`. The append path already skipped those helpers.
@@ -76,9 +111,6 @@ When a child leaves the edited parent and `parentByChild` still names that paren
 
 ## Fix brief
 
-- Read `replaceChildren`, `remainingStructural`, `dropOrphanParents`, `updateReplacedParents`, `setPresentParents`, and `appendChildren` in `src/Shared/GraphBuild.fs`.
-- Read `replace` in `src/Shared/GraphMutate.fs`.
-- Read `replaceOps` in `src/Shared/documents/DocumentColdParse.fs`.
-- Change `remainingStructural` so a removal finds a remaining structural parent without walking every loaded child list.
-- Change ``warm nested parse Replace Change stays responsive`` in `tests/Shared.Tests/GraphReplaceIndexTests.fs` so the Change removes old children, and so the large node set is present in `childMap`.
-- Keep ``Graph.replace matches fromNodes for non-append child-list edits`` as the equivalence seam, and add the loaded-graph removal case to that file.
+- Read ``warm nested parse Replace Change stays responsive`` in `tests/Shared.Tests/GraphReplaceIndexTests.fs`.
+- Change that fact so it asserts elapsed time stays bounded, as Outputs of 21 — Warm markdown reload times out ask.
+- Keep ``Graph.replace matches fromNodes for non-append child-list edits`` as the equivalence seam.
