@@ -9,11 +9,11 @@ Blockers: [22 — Pace File Parse posts in ownership-complete chunks](https://gi
 
 ## Decisions
 
-Alan signs each item before build. An unsigned item stops Process step 2.
+Alan signed each item on 2026-12-25.
 
-- [ ] **Per-pull Directory cap** — Choose one. Drain every remaining Unparsed `containingDirectoryIds` id from that pull. Or add `backgroundDirectoryCap` as a named constant, push at most that many ids from that pull, and leave each overflow Directory Node Unparsed until a user Loads it. If the cap is chosen, Alan names the value of `backgroundDirectoryCap` on this line.
-- [ ] **Background slice pause** — Choose one. Keep `ServerRunRegistry.sliceMilliseconds` for each background Directory drain. Or add `backgroundSliceMilliseconds` as a named constant, slower than `sliceMilliseconds`, and use that pause after each background Directory drain. User Load drain keeps `sliceMilliseconds`.
-- [ ] **08 — Re-enable recursive update: enqueue on MarkUnparsed** — Choose one. Mark that ticket Status `superseded` when this ticket builds. Or leave that ticket Status as it is.
+- [x] **Per-pull Directory cap** — Uncapped. After `reconcileFromChanges`, the enqueue pushes every distinct `containingDirectoryIds` id that remains Unparsed. The enqueue uses no `backgroundDirectoryCap`.
+- [x] **Background slice pause** — Keep `ServerRunRegistry.sliceMilliseconds`, which is 100. Background drain and user Load drain both use `ServerRunRegistry.afterSlice`. That pause is the one 25 — Pace server functions set for the Azure Free plan short window of under 60% CPU. The build keeps that one timing constant. Field testing may later show a need for a second timing constant.
+- [x] **08 — Re-enable recursive update: enqueue on MarkUnparsed** — That ticket is the same job. When this ticket builds, mark 08 — Re-enable recursive update: enqueue on MarkUnparsed Status `superseded`.
 
 ## Inputs
 
@@ -55,6 +55,9 @@ Alan signs each item before build. An unsigned item stops Process step 2.
 [ ] Parse a received File on the background queue. A File stays Unparsed until a user Loads it.
 [ ] Walk more than one level in Directory reconcile, or give `planDirectoryReconcile` a non-empty `push` list.
 [ ] Change `DocumentParseLimits`, `GraphOnlyChangeChunks.maxOps`, or the ownership-complete chunker that 22 — Pace File Parse posts in ownership-complete chunks builds.
+[ ] Add `backgroundDirectoryCap`.
+[ ] Add `backgroundSliceMilliseconds`.
+[ ] Edit 08 — Re-enable recursive update: enqueue on MarkUnparsed in this ticket's pull request. That Status change waits until this ticket builds.
 [ ] [plan/parse-thread/project.md](plan/parse-thread/project.md) and [plan/index.md](plan/index.md) in this ticket's pull request. Those files stay with 22 — Pace File Parse posts in ownership-complete chunks.
 
 ## Process
@@ -62,17 +65,19 @@ Alan signs each item before build. An unsigned item stops Process step 2.
 1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
 2. [ ] If a Decisions item is unsigned, stop and name that item.
 3. [ ] Expand `ParseStack.create` in `src/Server/ParseStack.fs` so user Load still pushes onto the foreground LIFO stack, a background `push` adds a Directory Node id onto a separate background queue, a background id already on that queue is skipped, and the consumer drains the foreground stack first and drains the background queue only when the foreground stack is empty. Stop still returns `None` after both queues are empty.
-4. [ ] Change `ParseThread.bootCore` in `src/Server/ParseThread.fs` to start that consumer, keep user Load on the foreground push, and register the background push on `ServerRunRegistry`. After each background Directory drain, apply the pause Alan signed in Decisions **Background slice pause**. User Load drain keeps `ServerRunRegistry.afterSlice`.
-5. [ ] After `reconcileFromChanges` posts a successful Change, read the Graph, keep each `containingDirectoryIds` id whose parse state is still Unparsed, apply the cap Alan signed in Decisions **Per-pull Directory cap**, and push those ids onto the background queue. Workspace Load and Save's pull both reach this enqueue through `GithubTransportActor.markChanged`. Directory reconcile stays one-level and directory-only. Received File Nodes stay off the background queue.
+4. [ ] Change `ParseThread.bootCore` in `src/Server/ParseThread.fs` to start that consumer, keep user Load on the foreground push, and register the background push on `ServerRunRegistry`. After each background Directory drain, keep `ServerRunRegistry.afterSlice`. User Load drain keeps `ServerRunRegistry.afterSlice`.
+5. [ ] After `reconcileFromChanges` posts a successful Change, read the Graph, keep each `containingDirectoryIds` id whose parse state is still Unparsed, and push every remaining id onto the background queue. The enqueue has no `backgroundDirectoryCap`. Workspace Load and Save's pull both reach this enqueue through `GithubTransportActor.markChanged`. Directory reconcile stays one-level and directory-only. Received File Nodes stay off the background queue.
 6. [ ] Keep `requeueOnUnparsed` false. Keep `planDirectoryReconcile` `push = []`.
-7. [ ] Add the four tests named in Outputs. Write `23-build.md`.
+7. [ ] Mark 08 — Re-enable recursive update: enqueue on MarkUnparsed Status `superseded`.
+8. [ ] Add the four tests named in Outputs. Write `23-build.md`.
 
 ## Outputs
 
 [ ] `src/Server/ParseStack.fs` — foreground LIFO stack, background queue, deduplicated background push, consumer that drains foreground first.
-[ ] `src/Server/ParseThread.fs` — boot wires both pushes and the consumer. Background drain uses the signed pause.
-[ ] `src/Server/ServerRunRegistry.fs` — background push handle, and `backgroundSliceMilliseconds` when that Decision is signed.
-[ ] `src/Server/LazyLoadReconciliationServer.fs` — after a successful `reconcileFromChanges`, push each remaining Unparsed containing Directory Node id onto the background queue.
+[ ] `src/Server/ParseThread.fs` — boot wires both pushes and the consumer. Background drain uses `ServerRunRegistry.afterSlice`.
+[ ] `src/Server/ServerRunRegistry.fs` — background push handle. `sliceMilliseconds` stays the pause.
+[ ] `src/Server/LazyLoadReconciliationServer.fs` — after a successful `reconcileFromChanges`, push every remaining Unparsed containing Directory Node id onto the background queue.
+[ ] 08 — Re-enable recursive update: enqueue on MarkUnparsed — Status `superseded` when this ticket builds.
 [ ] `tests/Server.Tests/ParseThreadLoadTests.fs` — the Parse stack tests named below.
 [ ] `tests/Server.Tests/GithubTransportLoadPullTests.fs` — the pull tests named below.
 [ ] ``background Parse queue drains after the foreground Load stack`` — push one background Directory Node id, then push one user Load id; the consumer returns the user Load id first, then the background id.
