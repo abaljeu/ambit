@@ -1,5 +1,5 @@
 # 21 — Warm markdown reload times out
-**Status**: build
+**Status**: review
 One job: A user Loads a File Node whose markdown already has outline children, and Parse finishes with the Nodes built instead of the message "change processing timed out".
 
 Alan hit that message on 2026-12-25 while Loading a markdown File of about 30 KB on Azure. Cold Parse of a File of that size applies in about 170–180 ms. Warm reparse of a File that already has outline children emits non-append Replace ops, and each of those ops rebuilds the whole Graph.
@@ -19,7 +19,8 @@ Blockers: none
 [x] **Append gate** — `GraphMutate.replace` in `src/Shared/GraphMutate.fs` sets `isAppend` when `oldCount = 0 && index = childCount`. An append calls `GraphBuild.appendChildren`. Any other Replace called `GraphBuild.fromNodes` on the entire Graph.
 [x] **Cold path** — Cold Parse of a File of about 30 KB builds about 1,100 Nodes and about 1,700 ops. Those Replace ops append onto empty child lists, so they take `appendChildren`. Apply stays about 170–180 ms even on a 300,000-node Graph.
 [x] **Warm rebuild cost** — A warm rewrite of that File measured 41 rebuild Replace ops. Apply took 63.2 s on a 100,000-node Graph and 240 s on a 300,000-node Graph.
-[x] **Graph indexes** — `Graph` in `src/Shared/Model.fs` holds `nodes`, `childMap`, `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `focus`. `parentByChild` keeps the lowest parent id, and the first index on that parent. `ownerParentByChild` keeps the highest Owner parent id. `ownerParentsByChild` lists every Owner parent, and a repeated parent stays listed.
+[x] **Graph indexes** — `Graph` in `src/Shared/Model.fs` holds `nodes`, `childMap`, `parentByChild`, `parentsByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `focus`. `parentByChild` keeps the lowest parent id, and the first index on that parent. `parentsByChild` maps each child to every structural parent and that parent's first index. `ownerParentByChild` keeps the highest Owner parent id. `ownerParentsByChild` lists every Owner parent, and a repeated parent stays listed.
+[x] **Replace focus** — `replaceChildren` in `src/Shared/GraphBuild.fs` keeps `graph.focus`. Live edits keep focus. `fromNodes` sets `focus = None`.
 [x] **fromNodes maps** — `buildParentMaps` in `src/Shared/GraphBuild.fs` folds `childMap` in parent-id order. `addStructuralEdges` keeps the first parent and the first index. `addOwnerEdges` writes the last Owner parent and prepends each Owner parent onto `ownerParentsByChild`. `applyOwnerField` sets `node.owner` from `ownerParentByChild`, and keeps the prior `node.owner` when that child has no Owner edge. Root owner stays root.
 [x] **Append helper** — `appendChildren` updates those same indexes for children appended at the end. Nothing is removed and no sibling index shifts.
 [x] **Existing tests** — ``nested parse tail with many Replace ops stays responsive`` in `tests/Shared.Tests/LargeChangeApplyTests.fs` applies append Replace ops. ``ownerParentsByChild records an add, a second Owner, and a missing Owner`` in `tests/Shared.Tests/HistoryTests.fs` drops an Owner edge through a non-append Replace. ``Graph parent indexes match linear scans`` and ``Graph fromNodes is idempotent on shared-node graph`` in `tests/Shared.Tests/ModelTests.fs` check the rebuilt indexes.
@@ -41,7 +42,7 @@ Blockers: none
 ## Process
 
 1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [x] Build replaces the `GraphBuild.fromNodes` call in `GraphMutate.replace` with an incremental update of every derived index on `Graph`. The result matches `GraphBuild.fromNodes` on `nodes`, `childMap`, `parentByChild`, `ownerParentByChild`, `ownerParentsByChild`, and `focus`. Share helpers with `appendChildren` in `GraphBuild.fs` when that keeps the two paths on the same index rules. Write `21-build.md`.
+2. [x] Build replaces the `GraphBuild.fromNodes` call in `GraphMutate.replace` with an incremental update of every derived index on `Graph`. The result matches `GraphBuild.fromNodes` on `nodes`, `childMap`, `parentByChild`, `parentsByChild`, `ownerParentByChild`, and `ownerParentsByChild`. `replaceChildren` keeps `focus`. `fromNodes` sets `focus = None`. Share helpers with `appendChildren` in `GraphBuild.fs` when that keeps the two paths on the same index rules. Write `21-build.md`.
 
 Targeted tests. Run these.
 
@@ -55,7 +56,7 @@ Targeted tests. Run these.
 [x] `src/Shared/GraphMutate.fs` — non-append `replace` updates the Graph indexes in place.
 [x] `src/Shared/GraphBuild.fs` — the incremental Replace helper, if the shared index rules live with `appendChildren`.
 [x] `tests/Shared.Tests/` — the new tests named in Process.
-[x] ``Graph.replace matches fromNodes for non-append child-list edits`` observes `Graph.replace` through removals, reorders, mid-list inserts, Owner and Ref transitions, multiple Owner parents, and removing the last Owner edge; asserts `parentByChild`, `ownerParentByChild`, and `ownerParentsByChild` match `Graph.fromNodes` on the same `nodes` and `childMap`.
+[x] ``Graph.replace matches fromNodes for non-append child-list edits`` observes `Graph.replace` through removals, reorders, mid-list inserts, Owner and Ref transitions, multiple Owner parents, and removing the last Owner edge; asserts `parentByChild`, `parentsByChild`, `ownerParentByChild`, and `ownerParentsByChild` match `Graph.fromNodes` on the same `nodes` and `childMap`.
 [x] ``warm nested parse Replace Change stays responsive`` observes `Change.apply` on a Change whose `Op.Replace` ops carry non-empty `oldChildren`, on a large nested Graph; asserts elapsed time stays bounded and those indexes match `Graph.fromNodes`.
 [x] `21-build.md` with the targeted test counts.
 

@@ -1,5 +1,6 @@
 module GraphReplaceIndexTests
 
+open System.Diagnostics
 open Gambol.Shared
 open Xunit
 
@@ -278,9 +279,16 @@ let ``warm nested parse Replace Change stays responsive`` () =
     let droppedLeaf = (snd branches.[0]).[0].id
     let droppedBranch = (fst branches.[0]).id
     let state = { graph = graph5; eventId = EventId.zero }
+    let warmup = nestedWarmChange documentRootId graph5
+    applied state warmup |> ignore
     let change = nestedWarmChange documentRootId graph5
+    let sw = Stopwatch.StartNew()
     let result = applied state change
+    sw.Stop()
     Assert.Equal(None, Map.tryFind droppedLeaf result.graph.parentByChild)
     Assert.Equal(None, Map.tryFind droppedBranch result.graph.parentByChild)
     Assert.True(result.graph.childMap.Count >= fillerCount)
     assertMatchesFromNodes result.graph
+    Assert.True(
+        sw.ElapsedMilliseconds < 300L,
+        sprintf "applying a warm nested parse Replace Change took %dms" sw.ElapsedMilliseconds)
