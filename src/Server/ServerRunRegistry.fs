@@ -21,6 +21,7 @@ module internal ServerRunRegistry =
     let private stops = ref ([] : ServerRunStop list)
     let private tasks = ref ([] : Task list)
     let private persistQueued = ref 0
+    let private parseStopped = ref false
 
     /// A persist request was pushed.
     let notePersistQueued () =
@@ -40,6 +41,15 @@ module internal ServerRunRegistry =
 
     let registerParseUnblock stop =
         register (ServerRunStop.ParseUnblock stop)
+
+    /// Parse thread start clears this. Unblock sets it so chunk posts halt.
+    let clearParseStopped () =
+        parseStopped.Value <- false
+
+    let noteParseStopped () =
+        parseStopped.Value <- true
+
+    let parseIsStopped () = parseStopped.Value
 
     let registerParseJoin stop =
         register (ServerRunStop.ParseJoin stop)
@@ -193,7 +203,9 @@ module internal ServerRunRegistry =
 
     /// Finish parse, mailbox, and persist. Host stops stay registered.
     let drainBackground () : Result<unit, string list> =
-        resultOfHits (drainCollect ())
+        let result = resultOfHits (drainCollect ())
+        clearParseStopped ()
+        result
 
     /// Stop background work, then the host. Actor bodies are cancelled.
     let stopAll () : Result<unit, string list> =
@@ -202,8 +214,11 @@ module internal ServerRunRegistry =
             run (function
                 | ServerRunStop.Host stop -> Some stop
                 | _ -> None) "host stop" (takeStops ())
-        resultOfHits (
-            workerHits @ hostHits @ waitOutstanding ())
+        let result =
+            resultOfHits (
+                workerHits @ hostHits @ waitOutstanding ())
+        clearParseStopped ()
+        result
 
     /// Sleep between one-node slices.
     /// A 5-minute window at 60% CPU is 3 CPU minutes.

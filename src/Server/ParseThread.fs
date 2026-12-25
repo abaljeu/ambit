@@ -186,7 +186,9 @@ module ParseThread =
     /// Hosts the consumer. Reset joins this thread after the stack stops.
     let private startInner (deps: InnerDeps) (pace: unit -> unit) =
         let stop = TaskCompletionSource<unit>()
+        ServerRunRegistry.clearParseStopped ()
         ServerRunRegistry.registerParseUnblock (fun () ->
+            ServerRunRegistry.noteParseStopped ()
             stop.TrySetResult() |> ignore)
         let thread =
             Thread(ThreadStart(fun () -> loop deps pace stop))
@@ -236,11 +238,58 @@ module ParseThread =
     let start (deps: ParseThreadDeps) =
         ParseThreadStart.start(deps)
 
-    /// Posts NodeParsing for this node, then the graph Change.
+    let private postOneChunk
+        (handle: CoreChangesDoor)
+        (chunk: Op list)
+        : Async<Result<unit, string>> =
+        async {
+            let event = GraphOnlyChangePost.mint "Parse" chunk
+            match! CoreDoor.postGraphOnly handle event with
+            | Ok _ -> return Ok ()
+            | Error err -> return Error err
+        }
+
+    let rec internal postChunksPaced
+        (postNotice: Notice -> unit)
+        (postChunk: Op list -> Async<Result<unit, string>>)
+        (pace: unit -> unit)
+        (isStopped: unit -> bool)
+        (nodeId: NodeId)
+        (chunks: Op list list)
+        : Async<Result<unit, string>> =
+        match chunks with
+        | [] -> async.Return(Ok ())
+        | chunk :: rest ->
+            async {
+                match! postChunk chunk with
+                | Error err ->
+                    postNotice (Notice.ParseFailed(nodeId, err))
+                    return Error err
+                | Ok () when List.isEmpty rest -> return Ok ()
+                | Ok () when isStopped () ->
+                    return Error "parse stopped"
+                | Ok () ->
+                    pace ()
+                    if isStopped () then
+                        return Error "parse stopped"
+                    else
+                        return!
+                            postChunksPaced
+                                postNotice
+                                postChunk
+                                pace
+                                isStopped
+                                nodeId
+                                rest
+            }
+
+    /// Posts NodeParsing, then ownership-complete Parse chunks.
     /// Notices go through postNotice, which boot hands in.
-    let postParseOps
+    let postParseOpsPaced
         (postNotice: Notice -> unit)
         (handle: CoreChangesDoor)
+        (pace: unit -> unit)
+        (isStopped: unit -> bool)
         (nodeId: NodeId)
         (ops: Op list)
         : Async<Result<unit, string>> =
@@ -249,13 +298,38 @@ module ParseThread =
             if List.isEmpty ops then
                 return Ok ()
             else
-                let event = GraphOnlyChangePost.mint "Parse" ops
-                match! CoreDoor.postGraphOnly handle event with
-                | Ok _ -> return Ok ()
+                match! CoreMailboxApi.tryGraphAtEvent handle.host with
                 | Error err ->
                     postNotice (Notice.ParseFailed(nodeId, err))
                     return Error err
+                | Ok state ->
+                    let chunks =
+                        GraphOnlyChangeChunks.splitOwnershipComplete
+                            state.graph
+                            ops
+                    return!
+                        postChunksPaced
+                            postNotice
+                            (postOneChunk handle)
+                            pace
+                            isStopped
+                            nodeId
+                            chunks
         }
+
+    let postParseOps
+        (postNotice: Notice -> unit)
+        (handle: CoreChangesDoor)
+        (nodeId: NodeId)
+        (ops: Op list)
+        : Async<Result<unit, string>> =
+        postParseOpsPaced
+            postNotice
+            handle
+            ServerRunRegistry.afterSlice
+            ServerRunRegistry.parseIsStopped
+            nodeId
+            ops
 
     let graphFromHost
         (host: MailboxHost)
@@ -279,7 +353,12 @@ module ParseThread =
               consumer = consumer
               push = push
               getGraph = graphFromHost core.host
-              postOps = postParseOps postNotice parseHandle
+              postOps =
+                postParseOpsPaced
+                    postNotice
+                    parseHandle
+                    ServerRunRegistry.afterSlice
+                    ServerRunRegistry.parseIsStopped
               markUnparsed = ignore
               finishParse =
                 fun nodeId ->
