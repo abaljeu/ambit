@@ -24,7 +24,8 @@ What it does: A git pull happens only when the subject is a Workspace. Workspace
 [x] The file, folder, or workspace stays Unparsed.
 [x] A poll that reports a failed write and a failed parse shows the parse message.
 [x] Load of a markdown File of about 200 lines finishes with the Nodes built.
-[x] That Load does not fail with "change processing timed out".
+[x] Load of a File Node whose markdown already has outline children finishes with the Nodes built.
+[x] Those Loads do not fail with "change processing timed out".
 
 ## Save
 

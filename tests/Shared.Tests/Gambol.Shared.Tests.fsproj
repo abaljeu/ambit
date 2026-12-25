@@ -36,6 +36,7 @@
     <Compile Include="ChangeAmendmentTests.fs" />
     <Compile Include="ChildListMergeTests.fs" />
     <Compile Include="LargeChangeApplyTests.fs" />
+    <Compile Include="GraphReplaceIndexTests.fs" />
     <Compile Include="WorkspaceOpsTests.fs" />
     <Compile Include="RefExprTestTree.fs" />
     <Compile Include="RefExprTests.fs" />
