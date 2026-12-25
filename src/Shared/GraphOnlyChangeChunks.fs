@@ -130,6 +130,9 @@ module GraphOnlyChangeChunks =
             let op = Op.Replace(parentId, current, nextChildren)
             applyOrSame graph [ op ], [ op ]
 
+    let private prependOps (emittedRev: Op list) (ops: Op list) =
+        ops |> List.fold (fun acc op -> op :: acc) emittedRev
+
     let rec private packComplete
         (created: Set<NodeId>)
         (graph: Graph)
@@ -167,7 +170,7 @@ module GraphOnlyChangeChunks =
         (parentId: NodeId)
         (target: ChildNode list)
         (graph: Graph)
-        (emitted: Op list)
+        (emittedRev: Op list)
         =
         let pendingNew =
             target
@@ -175,7 +178,7 @@ module GraphOnlyChangeChunks =
                 Map.containsKey child.id bundles
                 && not (Map.containsKey child.id graph.parentByChild))
         match pendingNew with
-        | [] -> graph, emitted
+        | [] -> graph, emittedRev
         | child :: _ ->
             let bundle =
                 Map.tryFind child.id bundles
@@ -184,23 +187,20 @@ module GraphOnlyChangeChunks =
             let working =
                 insertChild (childrenOf graph1 parentId) target child
             let graph2, replaceOps = replaceTo parentId graph1 working
-            attachNewChildren
-                bundles
-                parentId
-                target
-                graph2
-                (emitted @ bundle @ replaceOps)
+            let emittedRev' =
+                prependOps (prependOps emittedRev bundle) replaceOps
+            attachNewChildren bundles parentId target graph2 emittedRev'
 
     let rec private walkParent
         (bundles: Map<NodeId, Op list>)
         (targets: Map<NodeId, ChildNode list>)
         (parentId: NodeId)
         (graph: Graph)
-        (emitted: Op list)
+        (emittedRev: Op list)
         =
-        let graph1, emitted1 =
+        let graph1, emittedRev1 =
             match Map.tryFind parentId targets with
-            | None -> graph, emitted
+            | None -> graph, emittedRev
             | Some target ->
                 let existing = existingInTarget graph target
                 let graphA, reorderOps = replaceTo parentId graph existing
@@ -209,7 +209,7 @@ module GraphOnlyChangeChunks =
                     parentId
                     target
                     graphA
-                    (emitted @ reorderOps)
+                    (prependOps emittedRev reorderOps)
         childrenOf graph1 parentId
         |> List.fold
             (fun (g, e) child ->
@@ -217,7 +217,7 @@ module GraphOnlyChangeChunks =
                     walkParent bundles targets child.id g e
                 else
                     g, e)
-            (graph1, emitted1)
+            (graph1, emittedRev1)
 
     let private startParents
         (graph: Graph)
@@ -254,13 +254,13 @@ module GraphOnlyChangeChunks =
         | Ok afterPrelude ->
             let targets = targetMap childReplaces
             let starts = startParents afterPrelude targets
-            let _, attached =
+            let _, attachedRev =
                 starts
                 |> List.fold
                     (fun (g, e) parentId ->
                         walkParent bundles targets parentId g e)
                     (afterPrelude, [])
-            Ok(prelude @ attached @ stamps)
+            Ok(prelude @ List.rev attachedRev @ stamps)
 
     /// Ownership-complete chunks: every prefix attaches created nodes.
     let splitOwnershipComplete

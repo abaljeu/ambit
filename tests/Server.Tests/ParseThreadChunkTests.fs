@@ -6,6 +6,7 @@ open Xunit
 open Gambol.Server
 open Gambol.Shared
 open Gambol.Server.Tests.TestBackend
+open ParseChunkTestHelpers
 
 let private requireOk label result =
     match result with
@@ -26,13 +27,6 @@ let private postGraph (host: MailboxHost) (ops: Op list) =
     |> requireOk "seed"
     |> ignore
 
-let private nestedMarkdown (itemCount: int) =
-    let items =
-        [ 1..itemCount ]
-        |> List.map (fun i -> sprintf "- item %d\n  - nested %d" i i)
-        |> String.concat "\n"
-    "# Title\n\n## Section\n\n" + items + "\n"
-
 let private seedFile host =
     let wsId, wsOps =
         FileNodeOps.planCreateWorkspace (stateOf host).graph "home"
@@ -45,22 +39,6 @@ let private seedFile host =
     postGraph host fileOps
     CoreMailboxApi.postNotice host (Notice.NodeUnparsed fileId)
     fileId
-
-let private outlineTexts (graph: Graph) (rootId: NodeId) =
-    let rec walk nodeId =
-        graph.nodes.[nodeId].text
-        :: (Graph.children graph nodeId
-            |> List.collect (fun child -> walk child.id))
-    walk rootId
-
-let private detachedCreated (before: Graph) (after: Graph) =
-    after.nodes
-    |> Map.toList
-    |> List.choose (fun (nodeId, _) ->
-        if Map.containsKey nodeId before.nodes then None
-        else Some nodeId)
-    |> List.filter (fun nodeId ->
-        not (Map.containsKey nodeId after.parentByChild))
 
 let private hasNotice host pred =
     CoreMailboxApi.eventsSince host EventId.zero
@@ -101,6 +79,10 @@ let ``parse chunk post failure keeps committed ops and converges on retry`` () =
                 GraphOnlyChangeChunks.splitOwnershipComplete before ops
             Assert.True(chunks.Length > 1)
             let postNotice = CoreMailboxApi.postNotice host
+            let notice: ParseThread.ParseNotice =
+                { postNotice = postNotice; nodeId = fileId }
+            let pacing: ParseThread.ParsePacing =
+                { pace = ignore; isStopped = fun () -> false }
             let mutable posted = 0
             let postChunk chunk =
                 async {
@@ -115,13 +97,7 @@ let ``parse chunk post failure keeps committed ops and converges on retry`` () =
                 }
             postNotice (Notice.NodeParsing fileId)
             let! failed =
-                ParseThread.postChunksPaced
-                    postNotice
-                    postChunk
-                    ignore
-                    (fun () -> false)
-                    fileId
-                    chunks
+                ParseThread.postChunksPaced notice postChunk pacing chunks
                 |> Async.StartAsTask
             match failed with
             | Ok () -> Assert.Fail("expected chunk timeout")
@@ -147,11 +123,9 @@ let ``parse chunk post failure keeps committed ops and converges on retry`` () =
             let parseHandle = CoreDoor.create true host testCaller
             let! retried =
                 ParseThread.postParseOpsPaced
-                    postNotice
+                    notice
                     parseHandle
-                    ignore
-                    (fun () -> false)
-                    fileId
+                    pacing
                     warmOps
                 |> Async.StartAsTask
             requireOk "retry post" retried
@@ -186,6 +160,8 @@ let ``parse stop between chunk posts leaves committed chunks and Unparsed file``
                 GraphOnlyChangeChunks.splitOwnershipComplete before ops
             Assert.True(chunks.Length > 1)
             let postNotice = CoreMailboxApi.postNotice host
+            let notice: ParseThread.ParseNotice =
+                { postNotice = postNotice; nodeId = fileId }
             let stopped = ref false
             let postChunk chunk =
                 async {
@@ -194,16 +170,12 @@ let ``parse stop between chunk posts leaves committed chunks and Unparsed file``
                     | Ok _ -> return Ok ()
                     | Error err -> return Error err
                 }
-            let pace () = stopped.Value <- true
+            let pacing: ParseThread.ParsePacing =
+                { pace = (fun () -> stopped.Value <- true)
+                  isStopped = fun () -> stopped.Value }
             postNotice (Notice.NodeParsing fileId)
             let! result =
-                ParseThread.postChunksPaced
-                    postNotice
-                    postChunk
-                    pace
-                    (fun () -> stopped.Value)
-                    fileId
-                    chunks
+                ParseThread.postChunksPaced notice postChunk pacing chunks
                 |> Async.StartAsTask
             match result with
             | Ok () -> Assert.Fail("expected parse stop")

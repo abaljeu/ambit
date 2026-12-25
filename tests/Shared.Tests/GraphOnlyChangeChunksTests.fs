@@ -4,6 +4,7 @@ open System
 open System.Diagnostics
 open System.IO
 open Gambol.Shared
+open ParseChunkTestHelpers
 open Xunit
 
 let private dummyOps (count: int) : Op list =
@@ -96,25 +97,6 @@ let private stubMarkdownFile () =
         FileNodeOps.planCreateOwnedFile graph1 wsId "note.md"
     fileId, ParseApplyHelpers.applyGraphOnly graph1 fileOps
 
-let private nestedMarkdown (itemCount: int) =
-    let items =
-        [ 1..itemCount ]
-        |> List.map (fun i -> sprintf "- item %d\n  - nested %d" i i)
-        |> String.concat "\n"
-    "# Title\n\n## Section\n\n" + items + "\n"
-
-let private createdIds (before: Graph) (after: Graph) =
-    after.nodes
-    |> Map.toList
-    |> List.choose (fun (nodeId, _) ->
-        if Map.containsKey nodeId before.nodes then None
-        else Some nodeId)
-
-let private detachedCreated (before: Graph) (after: Graph) =
-    createdIds before after
-    |> List.filter (fun nodeId ->
-        not (Map.containsKey nodeId after.parentByChild))
-
 let private applyChunks (graph: Graph) (chunks: Op list list) =
     chunks
     |> List.fold ParseApplyHelpers.applyGraphOnly graph
@@ -127,13 +109,6 @@ let private assertPrefixesAttached
     |> List.scan ParseApplyHelpers.applyGraphOnly graph
     |> List.iter (fun after ->
         Assert.Empty(detachedCreated graph after))
-
-let private outlineTexts (graph: Graph) (rootId: NodeId) =
-    let rec walk nodeId =
-        graph.nodes.[nodeId].text
-        :: (Graph.children graph nodeId
-            |> List.collect (fun child -> walk child.id))
-    walk rootId
 
 let private stampOp (graph: Graph) (fileId: NodeId) =
     let node = graph.nodes.[fileId]
