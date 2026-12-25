@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: A continuous Server parse thread turns file-shaped disk into Graph, takes priority from Browser wants, and emits Changes. A continuous persist thread turns Graph into disk. Both add Notice through the mailbox private function. The core loop sets the axes.
-Updated: 2026-12-13
+Updated: 2026-12-25
 Started: 2026-09-28
 Actual: 10h 25m
 
@@ -63,3 +63,5 @@ Actual: 10h 25m
 - 2026-12-13 — 20 — Load of a mid-size markdown File times out is `refactor`. [20 — Review](issues/20-load-of-a-mid-size-markdown-file-times-out/20-review.md) Miss is empty. Two Hard line-size findings stay for the refactor step. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
 - 2026-12-13 — [20 — Load of a mid-size markdown File times out](issues/20-load-of-a-mid-size-markdown-file-times-out/20-load-of-a-mid-size-markdown-file-times-out-ticket.md) is `doc`. [20 — Refactor](issues/20-load-of-a-mid-size-markdown-file-times-out/20-refactor.md) splits the append index updates and shortens the ownership fact name. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
 - 2026-12-13 — [20 — Load of a mid-size markdown File times out](issues/20-load-of-a-mid-size-markdown-file-times-out/20-load-of-a-mid-size-markdown-file-times-out-ticket.md) is `try`. [20 — Doc](issues/20-load-of-a-mid-size-markdown-file-times-out/20-doc.md) links [Persistence model](../../doc/current/persistence-model.md) and [Files](../../doc/user/reference/commands/files.md). The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
+- 2026-12-25 — [21 — Warm markdown reload times out](issues/21-warm-markdown-reload-times-out/21-warm-markdown-reload-times-out-ticket.md) is `build`. Warm reparse of a File that already has outline children emits non-append Replace ops. Each such Replace rebuilds the whole Graph through `fromNodes`. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
+- 2026-12-25 — [21 — Warm markdown reload times out](issues/21-warm-markdown-reload-times-out/21-warm-markdown-reload-times-out-ticket.md) is `review`. Non-append `Graph.replace` updates `parentByChild`, `ownerParentByChild`, and `ownerParentsByChild` in place. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
