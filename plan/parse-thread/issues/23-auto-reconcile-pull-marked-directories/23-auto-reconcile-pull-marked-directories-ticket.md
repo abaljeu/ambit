@@ -42,7 +42,7 @@ Alan signs each item before build. An unsigned item stops Process step 2.
 
 [ ] [Ticket sequence](plan/context/ticket-sequence.md)
 [ ] Parse thread spec story path 18 **Pull handoff stays the pull sentence**
-[ ] [Parse thread architecture](plan/parse-thread/arch.md) story path 18 **Containing Directory** and §2 Module map item 1 **Directory reconcile**
+[ ] [Parse thread architecture](plan/parse-thread/arch.md) story path 18 **Containing Directory** and §2 Module map **Directory reconcile**
 [ ] [12 — Git pull marks each received file Unparsed](plan/parse-thread/issues/12-git-pull-marks-each-received-file-unparsed.md)
 [ ] [13 — Git pull marks containing Directories Unparsed](plan/parse-thread/issues/13-git-pull-marks-containing-directories-unparsed.md)
 [ ] [18 — A Save's pull marks received files Unparsed](plan/parse-thread/issues/18-a-saves-pull-marks-received-files-unparsed/18-a-saves-pull-marks-received-files-unparsed-ticket.md)
