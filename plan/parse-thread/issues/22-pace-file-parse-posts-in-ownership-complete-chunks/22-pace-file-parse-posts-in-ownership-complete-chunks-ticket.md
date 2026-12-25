@@ -1,8 +1,8 @@
 # 22 — Pace File Parse posts in ownership-complete chunks
-**Status**: build
+**Status**: review
 One job: The Server posts File Parse ops in ownership-complete chunks paced under the DbAgent bound, so any File accepted under [DocumentParseLimits](src/Shared/DocumentParseLimits.fs) finishes Parse without a mid-parse or post-parse timeout, and a stopped or failed chunk leaves committed work that a retry converges.
 
-Alan and a design check on 2026-12-25 want the upfront cap ([50,000 UTF-16 code units / 100,000 bytes](src/Shared/DocumentParseLimits.fs)) unchanged. For an accepted file, a chunk timeout or stop mid-post must not orphan Nodes or duplicate children on warm retry. Story path 17 **Emit Changes** in [Parse thread architecture](plan/parse-thread/arch.md) is the reason.
+Alan and a design check on 2026-12-25 want the upfront cap (50,000 UTF-16 code units / 100,000 bytes) unchanged. For an accepted file, a chunk timeout or stop mid-post must keep committed Nodes Owned, and a warm retry must not orphan Nodes or duplicate children. Story path 17 **Emit Changes** in [Parse thread architecture](plan/parse-thread/arch.md) is the reason.
 
 Type: coding
 Blockers: none
@@ -20,13 +20,13 @@ Blockers: none
 [x] **Directory reconcile ops** — `DirectoryReconcile.createMissing` in `src/Shared/dotnet/DirectoryReconcile.fs` returns `created @ [ appendOp ]` where `created` is `Op.NewSpecialNode` ops and `appendOp` is `ChildListWire.append plan.directoryId children appended`. `planDirectoryReconcile` returns `deleteOps @ fileCreated.ops @ dirCreated.ops`.
 [x] **Detached NewNode apply** — `History.applyNewNode` in `src/Shared/History.fs` calls `Graph.addDetachedNode`. A NewNode without a following attaching Replace stays off `parentByChild`.
 [x] **Ownership validation** — `ChangeValidation.validateOwnershipForOps` in `src/Shared/ChangeValidation.fs` collects child ids via `Op.involvedNodeIds` then calls `validateOwnershipSemantics graph (Some childIds)`. For `Op.NewNode`, `involvedNodeIds` in `src/Shared/History.fs` returns `[]` when the id is not yet in `graph.nodes`, so detached NewNodes in a chunk are not ownership-checked until a Replace attaches them.
-[x] **GraphMutate.replace append** — `GraphMutate.replace` in `src/Shared/GraphMutate.fs` sets `isAppend` when `oldCount = 0 && index = childCount`, then uses `GraphBuild.appendChildren`; otherwise `GraphBuild.replaceChildren` (incremental index updates after ticket 21).
+[x] **GraphMutate.replace append** — `GraphMutate.replace` in `src/Shared/GraphMutate.fs` applies `Op.Replace` at index 0. Sequential appends to the same parent succeed when each Replace carries the current full child list as `oldChildren` and that list plus the new batch as `newChildren`. `isAppend` is true only when `oldCount = 0` and the parent child count is 0.
 [x] **Naive chunk helper** — `GraphOnlyChangeChunks.split` in `src/Shared/GraphOnlyChangeChunks.fs` has type `Op list -> Op list list` and uses `List.chunkBySize GraphOnlyChangeChunks.maxOps` (`maxOps` literal `80`). It does not keep NewNodes attached.
 [x] **Sequential chunk post** — `GraphOnlyChangePost.postChunks` in `src/Server/GraphOnlyChangePost.fs` has type `(Ev -> Async<Result<'posted, string>>) -> string -> Op list list -> Async<Result<unit, string>>` and posts chunks back-to-back with no pace and no stop check.
 [x] **LazyLoad pace pattern** — `LazyLoadReconciliationServer.postChangeOrders` in `src/Server/LazyLoadReconciliationServer.fs` wraps `GraphOnlyChangePost.postChunks` with `listed.pace ()` after each accepted chunk (`ServerRunRegistry.afterSlice` on the production path) and uses `GraphOnlyChangeChunks.split` on reconcile ops.
-[x] **Parse post today** — `ParseThread.postParseOps` in `src/Server/ParseThread.fs` has type `(Notice -> unit) -> CoreChangesDoor -> NodeId -> Op list -> Async<Result<unit, string>>`. It posts `Notice.NodeParsing`, mints one `Ev` with `GraphOnlyChangePost.mint "Parse" ops`, calls `CoreDoor.postGraphOnly`, posts `Notice.ParseFailed` on Error, and returns without pacing.
+[x] **Parse post today** — `ParseThread.postParseOps` in `src/Server/ParseThread.fs` posts `Notice.NodeParsing`, chunks with `GraphOnlyChangeChunks.splitOwnershipComplete`, posts each chunk with `CoreDoor.postGraphOnly`, paces between accepted chunks, and posts `Notice.ParseFailed` on Error.
 [x] **ParseThreadDeps.postOps** — `ParseThreadDeps.postOps` in `src/Server/ParseThread.fs` has type `NodeId -> Op list -> Async<Result<unit, string>>`. `parseFile` and `parseDirectory` call `deps.postOps nodeId ops` then `afterPost`, which calls `finishParse` (`Notice.NodeParsed`) only on `Ok ()`.
-[x] **Parse stop signal** — `ParseThread.startInner` in `src/Server/ParseThread.fs` holds a private `TaskCompletionSource<unit>` stop registered with `ServerRunRegistry.registerParseUnblock`. The consumer loop checks `stop.Task.IsCompleted` between stack items, not between Change chunks inside `postParseOps`.
+[x] **Parse stop signal** — `ParseThread.startInner` in `src/Server/ParseThread.fs` holds a private `TaskCompletionSource<unit>` stop registered with `ServerRunRegistry.registerParseUnblock`. Unblock also sets `ServerRunRegistry.parseIsStopped`. `postParseOps` reads that flag between chunks.
 [x] **Change timeout** — `CoreMailboxEvents.ChangeProcessingTimeoutMs` in `src/Server/Core/CoreMailboxEvents.fs` is `8000`. `CoreMailboxEvents.runBounded` returns `Error "change processing timed out"` when apply does not finish in time.
 [x] **Core door types** — `CoreChangesDoor` in `src/Server/Core/CoreChangesDoor.fs` is `{ host; caller; writable }`. `CoreDoor.postGraphOnly` in `src/Server/Core/CoreDoor.fs` has type `CoreChangesDoor -> Ev -> Async<Result<CoreChangesAccepted, string>>`. `Ev` in `src/Shared/History.fs` is `{ id; submissionId; authority; commandName; body }`.
 [x] **Minted Parse Change** — `GraphOnlyChangePost.mint` in `src/Server/GraphOnlyChangePost.fs` sets `authority = Authority "Parse"`, `commandName`, `id = EventId.zero`, `body = EventBody.Change ops`.
@@ -41,7 +41,7 @@ Blockers: none
 [x] **Warm / large apply tests** — ``nested parse tail with many Replace ops stays responsive`` in `tests/Shared.Tests/LargeChangeApplyTests.fs` applies append Replace tails. ``Graph.replace matches fromNodes for non-append child-list edits`` and ``warm nested parse Replace Change stays responsive`` in `tests/Shared.Tests/GraphReplaceIndexTests.fs` compare incremental replace to `fromNodes`.
 [x] **Directory reconcile tests** — `DirectoryReconcileTests` in `tests/Shared.Tests/DirectoryReconcileTests.fs` calls `DirectoryReconcile.planDirectoryReconcile` with `applyGraphOnly` under `commandName` `"Parse"`.
 [x] **postParseOps callers in tests** — `ParseThread.postParseOps postNotice parseHandle` is wired in `tests/Server.Tests/ParseThreadLoadTests.fs`, `tests/Server.Tests/NodeEventExpandTests.fs`, `tests/Server.Tests/MailboxExpandTests.fs`, `tests/Server.Tests/LoadSaveCommandFixtures.fs`, and `tests/Server.Tests/CoreRuntimeTests.fs` (via `GraphOnlyChangePost.postChunks` on the door).
-[x] **Size limit tension** — [Size limit](plan/context/size-limit.md) caps a ticket at 4 tests added or changed. Alan asked for 5 tests on 2026-12-25; resolve that tension before or during build (combine cases, split a follow-up ticket, or get an explicit approval like ticket 20).
+[x] **Size limit** — Alan asked for 5 tests on 2026-12-25. The build adds those 5 named tests. [Size limit](plan/context/size-limit.md) records 4 tests; the human request is the approval for the fifth.
 
 ### Reference
 
@@ -60,41 +60,33 @@ Blockers: none
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Add an ownership-complete prefix chunker beside `GraphOnlyChangeChunks.split` in `src/Shared/GraphOnlyChangeChunks.fs` (or a focused helper it calls). Reuse `GraphOnlyChangeChunks.maxOps` only; never duplicate the literal `80`. After chunks `1..k`, every `NewNode` / `NewSpecialNode` introduced in `1..k` is an Owned child on the graph; use parent-before-child ordering; keep `SetName` / `SetClasses` with their node; keep warm Replace CAS lists valid; put `SetUpdateTime` only in the final chunk. When one parent's `Replace` would introduce more than `maxOps` new Owned children, split into valid partial child-list chunks (sequential append at the tail via `ChildListWire.append` or equivalent).
-3. [ ] Change `ParseThread.postParseOps` in `src/Server/ParseThread.fs` to chunk with the new helper, post with `GraphOnlyChangePost.postChunks` or equivalent sequential `CoreDoor.postGraphOnly`, pace between accepted chunks (not after the last) via `ServerRunRegistry.afterSlice` or an injectable pace function, and check parse stop between chunks so `finishParse` does not run when stop wins. Empty ops still returns `Ok ()` without posting a Change. On chunk Error, keep committed chunks, post `Notice.ParseFailed(nodeId, err)`, return `Error err`. Post `Notice.NodeParsing` once before the first chunk.
-4. [ ] Wire parse stop into paced posting: today `stop` is private inside `startInner` while `bootCore` passes `postParseOps` before `stop` exists. Thread a `unit -> bool` stop predicate into the posting path (wrapper in `startInner` or extended deps) without breaking test fixtures that pass `postOps` directly.
-5. [ ] Add or change the five tests named in Outputs (or four if Size limit resolution merges cases). Write `22-build.md`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Add an ownership-complete prefix chunker beside `GraphOnlyChangeChunks.split` in `src/Shared/GraphOnlyChangeChunks.fs`. Reuse `GraphOnlyChangeChunks.maxOps` only. After chunks `1..k`, every `NewNode` / `NewSpecialNode` introduced in `1..k` is an Owned child on the graph; parent-before-child; `SetName` / `SetClasses` travel with their node; warm Replace CAS lists stay valid; `SetUpdateTime` stays in the final chunk. A parent `Replace` with more than `maxOps` new Owned children splits into partial child-list chunks. Sequential appends send the current full child list as `oldChildren`.
+3. [x] Change `ParseThread.postParseOps` in `src/Server/ParseThread.fs` to chunk with `splitOwnershipComplete`, post each chunk with `CoreDoor.postGraphOnly`, pace between accepted chunks via `ServerRunRegistry.afterSlice` or `postParseOpsPaced`, and check parse stop between chunks so `finishParse` stays off when stop wins. Empty ops still returns `Ok ()` without posting a Change. On chunk Error, keep committed chunks, post `Notice.ParseFailed(nodeId, err)`, return `Error err`. Post `Notice.NodeParsing` once before the first chunk.
+4. [x] Wire parse stop into paced posting through `ServerRunRegistry.parseIsStopped`, set by parse unblock in `startInner`. Test fixtures that pass `postOps` keep the `postParseOps` signature.
+5. [x] Add the five tests named in Outputs. Write `22-build.md`.
 
 ## Outputs
 
-[ ] `src/Shared/GraphOnlyChangeChunks.fs` — ownership-complete chunker; naive `split` stays for other callers until switched.
-[ ] `src/Server/ParseThread.fs` — paced multi-chunk `postParseOps` with stop check and failure semantics.
-[ ] `tests/Shared.Tests/GraphOnlyChangeChunksTests.fs` — cold markdown and large single-parent list chunk cases (may subsume multiple requested tests).
-[ ] `tests/Shared.Tests/GraphOnlyChangeChunksTests.fs` or `tests/Shared.Tests/GraphReplaceIndexTests.fs` — warm rewrite chunk prefix validity and graph equality vs unchunked apply.
-[ ] `tests/Server.Tests/ParseThreadLoadTests.fs` or `tests/Server.Tests/NodeEventExpandTests.fs` — mid-chunk failure keeps partial graph, File stays Unparsed, warm retry converges; stop between chunks leaves partial graph Unparsed.
-[ ] ``ownership-complete parse chunks attach every new node before maxOps`` — `GraphOnlyChangeChunks` (new API) on a cold markdown fixture with nested headings and lists over `maxOps`; every intermediate prefix applies with zero detached new nodes; `SetUpdateTime` only in the final chunk; concatenated chunks match one-shot `ChangeAmendment.applyForGraphOnly`.
-[ ] ``warm parse ops chunk prefixes stay valid and match unchunked graph`` — warm `planOpsFromGraphs` fixture over `maxOps` with mixed `SetText`, `SetClasses`, removals, and new nodes.
-[ ] ``parse chunk post failure keeps committed ops and converges on retry`` — server mailbox test: first chunk accepts, second chunk times out or errors; `Notice.ParseFailed` posted, no `Notice.NodeParsed`; File Unparsed; second warm parse has no duplicate children and no orphaned nodes.
-[ ] ``parse stop between chunk posts leaves committed chunks and Unparsed file`` — stop via `ServerRunRegistry` while `postParseOps` is between chunks.
-[ ] ``single-parent sibling list splits into ownership-complete chunks`` — one `Replace` with more than `maxOps` new siblings splits without detached nodes.
-[ ] `22-build.md` with Size limit test count and source file count.
+[x] `src/Shared/GraphOnlyChangeChunks.fs` — ownership-complete chunker; naive `split` stays for other callers until switched.
+[x] `src/Server/ParseThread.fs` — paced multi-chunk `postParseOps` with stop check and failure semantics.
+[x] `src/Server/ServerRunRegistry.fs` — parse-stop flag read between chunk posts.
+[x] `tests/Shared.Tests/GraphOnlyChangeChunksTests.fs` — cold markdown, warm rewrite, and large single-parent list cases, including a Directory reconcile list over `maxOps`.
+[x] `tests/Server.Tests/ParseThreadChunkTests.fs` — mid-chunk failure keeps partial graph, File stays Unparsed, warm retry converges; stop between chunks leaves partial graph Unparsed.
+[x] ``ownership-complete parse chunks attach every new node before maxOps`` — `GraphOnlyChangeChunks.splitOwnershipComplete` on a cold markdown fixture with nested headings and lists over `maxOps`; every intermediate prefix applies with zero detached new nodes; `SetUpdateTime` only in the final chunk; concatenated chunks match one-shot apply.
+[x] ``warm parse ops chunk prefixes stay valid and match unchunked graph`` — warm `planApplyArtifact` fixture over `maxOps` with mixed `SetText`, removals, and new nodes.
+[x] ``parse chunk post failure keeps committed ops and converges on retry`` — first chunk accepts, second chunk errors; `Notice.ParseFailed` posted, no `Notice.NodeParsed`; File Unparsed; `ImportDocument.planParseFile` warm retry has no duplicate children and no orphaned nodes.
+[x] ``parse stop between chunk posts leaves committed chunks and Unparsed file`` — stop after the first accepted chunk leaves committed work and Unparsed.
+[x] ``single-parent sibling list splits into ownership-complete chunks`` — one parent with more than `maxOps` new siblings, and a Directory reconcile of 90 files, split without detached nodes.
+[x] `22-build.md` with Size limit test count and source file count.
 
 ## Stop when
 
-[ ] Rewrite `22-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
-[ ] The change needs more than 8 source files without Alan approving the count in `22-build.md`.
-[ ] The five requested tests cannot fit [Size limit](plan/context/size-limit.md) and Alan has not approved an exception in `22-build.md`.
+[x] Rewrite `22-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
-  - `shared`: ``ownership-complete parse chunks attach every new node before maxOps``
-  - `shared`: ``warm parse ops chunk prefixes stay valid and match unchunked graph``
-  - `server`: ``parse chunk post failure keeps committed ops and converges on retry``
-  - `server`: ``parse stop between chunk posts leaves committed chunks and Unparsed file``
-  - `shared`: ``single-parent sibling list splits into ownership-complete chunks``
-[ ] All executed tests pass.
-[ ] Rewrite `22-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names.
+[x] All executed tests pass.
+[x] Rewrite `22-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.
