@@ -55,6 +55,7 @@
     <Compile Include="GithubTransportActorTests.fs" />
     <Compile Include="GithubTransportLoadPullTests.fs" />
     <Compile Include="ParseThreadLoadTests.fs" />
+    <Compile Include="ParseThreadChunkTests.fs" />
     <Compile Include="PersistThreadTests.fs" />
     <Compile Include="PersistRequestStackTests.fs" />
     <Compile Include="CoreLoopNoticeTests.fs" />
