@@ -1,5 +1,5 @@
 # 35 — Serialize git operations per repository
-**Status**: review
+**Status**: build
 One job: Two Ambit git operations targeting the same repository wait in order instead of overlapping and failing with a `.git/index.lock` conflict.
 
 Type: bug-fixing
