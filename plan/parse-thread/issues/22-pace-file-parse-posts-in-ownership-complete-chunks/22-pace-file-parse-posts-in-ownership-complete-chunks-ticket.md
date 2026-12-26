@@ -1,5 +1,5 @@
 # 22 — Pace File Parse posts in ownership-complete chunks
-**Status**: try
+**Status**: build
 One job: The Server posts File Parse ops in ownership-complete chunks paced under the DbAgent bound, so any File accepted under [DocumentParseLimits](src/Shared/DocumentParseLimits.fs) finishes Parse without a mid-parse or post-parse timeout, and a stopped or failed chunk leaves committed work that a retry converges.
 
 Alan and a design check on 2026-12-25 want the upfront cap (50,000 UTF-16 code units / 100,000 bytes) unchanged. For an accepted file, a chunk timeout or stop mid-post must keep committed Nodes Owned, and a warm retry must not orphan Nodes or duplicate children. Story path 17 **Emit Changes** in [Parse thread architecture](plan/parse-thread/arch.md) is the reason.
