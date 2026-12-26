@@ -12,6 +12,7 @@
     <Compile Include="..\Shared.Tests\EventIdFixtures.fs" Link="EventIdFixtures.fs" />
     <Compile Include="..\Shared.Tests\VmTestHelpers.fs" Link="VmTestHelpers.fs" />
     <Compile Include="..\Shared.Tests\SplitOriginFixtures.fs" Link="SplitOriginFixtures.fs" />
+    <Compile Include="..\Shared.Tests\ParseChunkTestHelpers.fs" Link="ParseChunkTestHelpers.fs" />
     <Compile Include="HeadPresenceTests.fs" />
     <Compile Include="DataDirTests.fs" />
     <Compile Include="TestDbConfigTests.fs" />
@@ -55,6 +56,7 @@
     <Compile Include="GithubTransportActorTests.fs" />
     <Compile Include="GithubTransportLoadPullTests.fs" />
     <Compile Include="ParseThreadLoadTests.fs" />
+    <Compile Include="ParseThreadChunkTests.fs" />
     <Compile Include="PersistThreadTests.fs" />
     <Compile Include="PersistRequestStackTests.fs" />
     <Compile Include="CoreLoopNoticeTests.fs" />
