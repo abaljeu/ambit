@@ -42,6 +42,30 @@ On 2026-12-25 Alan hit a git lock error on Azure for a repository used exclusive
 
 [x] [35-investigate.md](35-investigate.md).
 
+## Implement
+
+### Inputs rechecked
+
+[x] `GitRun.gitExec` at lines 24–34 and `GitRun.gitCapture` at lines 37–44 in `src/Shared/dotnet/GitRun.fs` call `ProcessExec.runCapture "git"` with no per-repository lock or serialization.
+[x] `GitSave.runGit` at lines 13–14 and `GitSave.commitAll` at lines 38–54 in `src/Server/GitSave.fs` call `GitRun.gitExec` through `runGit`; `commitAll` runs `add -A` (or excluded nested repos) then `commit` as two separate `runGit` calls with no sequence lock.
+[x] `WorkspaceGit` in `src/Server/WorkspaceGit.fs` routes git through `GitSave.runGit` or `GitSave.commitAll` from `gitMove`, `currentBranch`, `runGitCondensed`, `ensureCanonicalBranch`, `ensurePushConfig`, `ensureInit`, `statusPorcelain`, `commitAll`, `tryHead`, and `changedPathsBetween`, and through multi-step helpers `commitTracked`, `saveTracked`, `jitCommitBeforeWorkspacePush`, `mergeFetchedBranch`, `pullTracked`, and `remoteTip`.
+[x] `GithubTransportActor` in `src/Server/GithubTransportActor.fs` runs git through `workspaceGit` (`remoteExists`, `fetchTrackedBranch`, `mergeFetchedBranch` as `pullTracked`, `commitTracked` as `commitAll`, `pushTrackedBranch`), `commitSaveRepository` (`GitSave.commitAll`), `tryHead`, and `changedPathsBetween`; Load uses `commitFetchAndMark` then parse; remote Save uses `saveFetched` (`commitFetchAndMark` then unlocked `pushTracked`); no-remote Save uses locked `GitSave.commitAll`.
+[x] `DailyGitSave.walk` in `src/Server/DailyGitSave.fs` calls `GitSave.commitAll` on DataDir and `WorkspaceGit.commitAll` on each immediate child with `.git`. `DocumentPersistWrite.ensureWorkspaceRepo` calls `WorkspaceGit.ensureInit` when a Workspace folder has no `.git`. `DocumentPersistChange.executePathMove` uses `File.Move` and `Directory.Move`. `WorkspaceGit.gitMove` is defined only in `src/Server/WorkspaceGit.fs` and has no caller under `src/`.
+
+### Build code facts
+
+[x] `GitRun.gitExec : string -> string -> Result<string, string>` and `GitRun.gitCapture : (ProcessStartInfo -> unit) -> (StreamWriter -> unit) option -> Result<int * string * string, string>` in `src/Shared/dotnet/GitRun.fs` remain the sole `git` process entry points; `GitRun.isAvailable` is at lines 46–49.
+[x] `GitSave.commitAll : string -> string -> Result<string, string>` in `src/Server/GitSave.fs` chains two `runGit` calls; `nothingToCommitMessage` is internal at line 36.
+[x] `WorkspaceGit.ensureInit`, `mergeFetchedBranch`, `commitTracked`, `saveTracked`, `jitCommitBeforeWorkspacePush`, `remoteTip`, and `pullTracked` in `src/Server/WorkspaceGit.fs` match the investigate signatures; `fetchTrackedBranch` and `mergeFetchedBranch` are `internal`; `mergeLocked` calls delegate `pullTracked`, which is `mergeFetchedBranch`, not `pullTracked`.
+[x] `GithubTransportActor` Load git sequence is `commitInLock` (`commitTracked`) → unlocked `fetchTracked` → `lockMergeAndMark` (`mergeFetchedBranch` via delegate `pullTracked`, then `tryHead` / `changedPathsBetween`) → parse. Remote Save is persist → `saveFetched` (same commit/fetch/merge sequence) → parse → unlocked `pushTracked`. No-remote Save is persist → locked `GitSave.commitAll` in `commitSaveRepository`.
+[x] `GitCheckIgnore` in `src/Shared/dotnet/GitCheckIgnore.fs` sets `psi.Environment["GIT_DIR"]` and `GIT_WORK_TREE` in `baseConfigure` (line 109); `isIgnored`, `classify`, and `listIncluded` call `GitRun.gitCapture` inside `withSharedGitDir`, which holds `sharedGitDirLock` on the shared temp `.git`; `initSharedGitDir` uses `GitRun.gitExec` on `sharedRepoRoot`.
+[x] `tests/Shared.Tests/GitRunTests.fs` has one fact ``gitExec has no private work tree gate`` (assembly reflection: `gitExec` present, `withWorkTreeGate` absent).
+[x] `tests/Server.Tests/GitSaveTests.fs` has ``isRepo is false without git directory``, ``isRepo is true after git init``, ``commitAll creates a commit for tracked changes``, and ``commitAll succeeds when nothing to commit``; no concurrent `commitAll` test exists.
+
+### Outputs — new test seams
+
+Outputs names [35-investigate.md](35-investigate.md) only. Outputs names no new test. Seam-observation lines apply after the build adds a named test under Outputs.
+
 ## Stop when
 
 [x] Write `35-investigate.md` and set Status to `build` (or stop and ask if scope needs a decision).
