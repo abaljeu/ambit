@@ -28,6 +28,8 @@ module ParseThread =
           finishParse: NodeId -> unit
           reportPlanFailure: NodeId -> string -> unit }
 
+    let private activeStop = AsyncLocal<Task option>()
+
     let private reportPost (err: string) =
         eprintfn "ParseThread: content post failed: %s" err
 
@@ -155,11 +157,16 @@ module ParseThread =
         (stop: TaskCompletionSource<unit>)
         : bool =
         let finished = TaskCompletionSource<unit>()
-        Async.StartWithContinuations(
-            work,
-            (fun () -> finished.TrySetResult() |> ignore),
-            (fun ex -> finished.TrySetException ex |> ignore),
-            (fun _ -> finished.TrySetCanceled() |> ignore))
+        let priorStop = activeStop.Value
+        activeStop.Value <- Some stop.Task
+        try
+            Async.StartWithContinuations(
+                work,
+                (fun () -> finished.TrySetResult() |> ignore),
+                (fun ex -> finished.TrySetException ex |> ignore),
+                (fun _ -> finished.TrySetCanceled() |> ignore))
+        finally
+            activeStop.Value <- priorStop
         if Task.WaitAny(finished.Task, stop.Task) = 0 then
             finished.Task.GetAwaiter().GetResult()
             true
@@ -186,9 +193,7 @@ module ParseThread =
     /// Hosts the consumer. Reset joins this thread after the stack stops.
     let private startInner (deps: InnerDeps) (pace: unit -> unit) =
         let stop = TaskCompletionSource<unit>()
-        ServerRunRegistry.clearParseStopped ()
         ServerRunRegistry.registerParseUnblock (fun () ->
-            ServerRunRegistry.noteParseStopped ()
             stop.TrySetResult() |> ignore)
         let thread =
             Thread(ThreadStart(fun () -> loop deps pace stop))
@@ -250,18 +255,34 @@ module ParseThread =
         }
 
     /// Pace between accepted Parse chunks, and the stop check after each.
-    type ParsePacing =
-        { pace: unit -> unit
+    type internal ParsePacing =
+        { paceAsync: unit -> Async<unit>
           isStopped: unit -> bool }
 
     /// Notice sink for one Parse post of one Node.
-    type ParseNotice =
+    type internal ParseNotice =
         { postNotice: Notice -> unit
           nodeId: NodeId }
 
-    let private parseRunPacing =
-        { pace = ServerRunRegistry.afterSlice
-          isStopped = ServerRunRegistry.parseIsStopped }
+    let private paceWithStop (stopTask: Task) (delayMs: int) : Async<unit> =
+        async {
+            if not stopTask.IsCompleted then
+                let delayTask = Task.Delay delayMs
+                let! _ = Task.WhenAny(delayTask, stopTask) |> Async.AwaitTask
+                ()
+        }
+
+    let internal activeParsePacing () : ParsePacing =
+        match activeStop.Value with
+        | Some stopTask ->
+            { paceAsync =
+                fun () ->
+                    paceWithStop stopTask ServerRunRegistry.sliceMilliseconds
+              isStopped = fun () -> stopTask.IsCompleted }
+        | None ->
+            { paceAsync =
+                fun () -> Async.Sleep ServerRunRegistry.sliceMilliseconds
+              isStopped = fun () -> false }
 
     let rec internal postChunksPaced
         (notice: ParseNotice)
@@ -273,26 +294,31 @@ module ParseThread =
         | [] -> async.Return(Ok ())
         | chunk :: rest ->
             async {
-                match! postChunk chunk with
-                | Error err ->
-                    notice.postNotice
-                        (Notice.ParseFailed(notice.nodeId, err))
-                    return Error err
-                | Ok () when List.isEmpty rest -> return Ok ()
-                | Ok () when pacing.isStopped () ->
+                if pacing.isStopped () then
                     return Error "parse stopped"
-                | Ok () ->
-                    pacing.pace ()
-                    if pacing.isStopped () then
+                else
+                    match! postChunk chunk with
+                    | Error _ when pacing.isStopped () ->
                         return Error "parse stopped"
-                    else
-                        return!
-                            postChunksPaced notice postChunk pacing rest
+                    | Error err ->
+                        notice.postNotice
+                            (Notice.ParseFailed(notice.nodeId, err))
+                        return Error err
+                    | Ok () when List.isEmpty rest -> return Ok ()
+                    | Ok () when pacing.isStopped () ->
+                        return Error "parse stopped"
+                    | Ok () ->
+                        do! pacing.paceAsync ()
+                        if pacing.isStopped () then
+                            return Error "parse stopped"
+                        else
+                            return!
+                                postChunksPaced notice postChunk pacing rest
             }
 
     /// Posts NodeParsing, then ownership-complete Parse chunks.
     /// Notices go through postNotice, which boot hands in.
-    let postParseOpsPaced
+    let internal postParseOpsPaced
         (notice: ParseNotice)
         (handle: CoreChangesDoor)
         (pacing: ParsePacing)
@@ -321,6 +347,17 @@ module ParseThread =
                             chunks
         }
 
+    let internal postParseOpsWithPace
+        (notice: ParseNotice)
+        (handle: CoreChangesDoor)
+        (paceAsync: unit -> Async<unit>)
+        (ops: Op list)
+        : Async<Result<unit, string>> =
+        let pacing =
+            { paceAsync = paceAsync
+              isStopped = (activeParsePacing ()).isStopped }
+        postParseOpsPaced notice handle pacing ops
+
     let postParseOps
         (postNotice: Notice -> unit)
         (handle: CoreChangesDoor)
@@ -330,7 +367,7 @@ module ParseThread =
         postParseOpsPaced
             { postNotice = postNotice; nodeId = nodeId }
             handle
-            parseRunPacing
+            (activeParsePacing ())
             ops
 
     let graphFromHost
@@ -355,13 +392,7 @@ module ParseThread =
               consumer = consumer
               push = push
               getGraph = graphFromHost core.host
-              postOps =
-                fun nodeId ops ->
-                    postParseOpsPaced
-                        { postNotice = postNotice; nodeId = nodeId }
-                        parseHandle
-                        parseRunPacing
-                        ops
+              postOps = postParseOps postNotice parseHandle
               markUnparsed = ignore
               finishParse =
                 fun nodeId ->

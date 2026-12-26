@@ -26,4 +26,11 @@ let private createdIds (before: Graph) (after: Graph) =
 let detachedCreated (before: Graph) (after: Graph) =
     createdIds before after
     |> List.filter (fun nodeId ->
-        not (Map.containsKey nodeId after.parentByChild))
+        not (Map.containsKey nodeId after.ownerParentByChild))
+
+let replaceCount (chunks: Op list list) =
+    chunks
+    |> List.collect id
+    |> List.sumBy (function
+        | Op.Replace _ -> 1
+        | _ -> 0)

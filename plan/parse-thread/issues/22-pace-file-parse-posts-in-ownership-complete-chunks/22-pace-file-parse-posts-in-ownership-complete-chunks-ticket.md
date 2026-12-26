@@ -1,5 +1,5 @@
 # 22 — Pace File Parse posts in ownership-complete chunks
-**Status**: build
+**Status**: review
 One job: The Server posts File Parse ops in ownership-complete chunks paced under the DbAgent bound, so any File accepted under [DocumentParseLimits](src/Shared/DocumentParseLimits.fs) finishes Parse without a mid-parse or post-parse timeout, and a stopped or failed chunk leaves committed work that a retry converges.
 
 Alan and a design check on 2026-12-25 want the upfront cap (50,000 UTF-16 code units / 100,000 bytes) unchanged. For an accepted file, a chunk timeout or stop mid-post must keep committed Nodes Owned, and a warm retry must not orphan Nodes or duplicate children. Story path 17 **Emit Changes** in [Parse thread architecture](plan/parse-thread/arch.md) is the reason.
@@ -26,7 +26,7 @@ Blockers: none
 [x] **LazyLoad pace pattern** — `LazyLoadReconciliationServer.postChangeOrders` in `src/Server/LazyLoadReconciliationServer.fs` wraps `GraphOnlyChangePost.postChunks` with `listed.pace ()` after each accepted chunk (`ServerRunRegistry.afterSlice` on the production path) and uses `GraphOnlyChangeChunks.split` on reconcile ops.
 [x] **Parse post today** — `ParseThread.postParseOps` in `src/Server/ParseThread.fs` posts `Notice.NodeParsing`, chunks with `GraphOnlyChangeChunks.splitOwnershipComplete`, posts each chunk with `CoreDoor.postGraphOnly`, paces between accepted chunks, and posts `Notice.ParseFailed` on Error.
 [x] **ParseThreadDeps.postOps** — `ParseThreadDeps.postOps` in `src/Server/ParseThread.fs` has type `NodeId -> Op list -> Async<Result<unit, string>>`. `parseFile` and `parseDirectory` call `deps.postOps nodeId ops` then `afterPost`, which calls `finishParse` (`Notice.NodeParsed`) only on `Ok ()`.
-[x] **Parse stop signal** — `ParseThread.startInner` in `src/Server/ParseThread.fs` holds a private `TaskCompletionSource<unit>` stop registered with `ServerRunRegistry.registerParseUnblock`. Unblock also sets `ServerRunRegistry.parseIsStopped`. `postParseOps` reads that flag between chunks.
+[x] **Parse stop signal** — `ParseThread.startInner` in `src/Server/ParseThread.fs` holds a private `TaskCompletionSource<unit>` stop registered with `ServerRunRegistry.registerParseUnblock`. `runUntilStop` binds `stop.Task` to an `AsyncLocal<Task option>` so `postChunksPaced` observes that thread's monotonic stop signal with no process-wide flag.
 [x] **Change timeout** — `CoreMailboxEvents.ChangeProcessingTimeoutMs` in `src/Server/Core/CoreMailboxEvents.fs` is `8000`. `CoreMailboxEvents.runBounded` returns `Error "change processing timed out"` when apply does not finish in time.
 [x] **Core door types** — `CoreChangesDoor` in `src/Server/Core/CoreChangesDoor.fs` is `{ host; caller; writable }`. `CoreDoor.postGraphOnly` in `src/Server/Core/CoreDoor.fs` has type `CoreChangesDoor -> Ev -> Async<Result<CoreChangesAccepted, string>>`. `Ev` in `src/Shared/History.fs` is `{ id; submissionId; authority; commandName; body }`.
 [x] **Minted Parse Change** — `GraphOnlyChangePost.mint` in `src/Server/GraphOnlyChangePost.fs` sets `authority = Authority "Parse"`, `commandName`, `id = EventId.zero`, `body = EventBody.Change ops`.
@@ -63,14 +63,14 @@ Blockers: none
 1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
 2. [x] Add an ownership-complete prefix chunker beside `GraphOnlyChangeChunks.split` in `src/Shared/GraphOnlyChangeChunks.fs`. Reuse `GraphOnlyChangeChunks.maxOps` only. After chunks `1..k`, every `NewNode` / `NewSpecialNode` introduced in `1..k` is an Owned child on the graph; parent-before-child; `SetName` / `SetClasses` travel with their node; warm Replace CAS lists stay valid; `SetUpdateTime` stays in the final chunk. A parent `Replace` with more than `maxOps` new Owned children splits into partial child-list chunks. Sequential appends send the current full child list as `oldChildren`.
 3. [x] Change `ParseThread.postParseOps` in `src/Server/ParseThread.fs` to chunk with `splitOwnershipComplete`, post each chunk with `CoreDoor.postGraphOnly`, pace between accepted chunks via `ServerRunRegistry.afterSlice` or `postParseOpsPaced`, and check parse stop between chunks so `finishParse` stays off when stop wins. Empty ops still returns `Ok ()` without posting a Change. On chunk Error, keep committed chunks, post `Notice.ParseFailed(nodeId, err)`, return `Error err`. Post `Notice.NodeParsing` once before the first chunk.
-4. [x] Wire parse stop into paced posting through `ServerRunRegistry.parseIsStopped`, set by parse unblock in `startInner`. Test fixtures that pass `postOps` keep the `postParseOps` signature.
+4. [x] Wire parse stop into paced posting through `AsyncLocal<Task option>` holding the per-thread `stop.Task` from `startInner` in `src/Server/ParseThread.fs` (no `ServerRunRegistry.fs` change). Test fixtures that pass `postOps` keep the `postParseOps` signature.
 5. [x] Add the five tests named in Outputs. Write `22-build.md`.
 
 ## Outputs
 
 [x] `src/Shared/GraphOnlyChangeChunks.fs` — ownership-complete chunker; naive `split` stays for other callers until switched.
-[x] `src/Server/ParseThread.fs` — paced multi-chunk `postParseOps` with stop check and failure semantics.
-[x] `src/Server/ServerRunRegistry.fs` — parse-stop flag read between chunk posts.
+[x] `src/Server/ParseThread.fs` — paced multi-chunk `postParseOps` with per-thread `stop.Task` check and failure semantics.
+[x] `src/Server/ServerRunRegistry.fs` — unchanged from `origin/staging` (reverted process-wide stop flag).
 [x] `tests/Shared.Tests/GraphOnlyChangeChunksTests.fs` — cold markdown, warm rewrite, and large single-parent list cases, including a Directory reconcile list over `maxOps`.
 [x] `tests/Server.Tests/ParseThreadChunkTests.fs` — mid-chunk failure keeps partial graph, File stays Unparsed, warm retry converges; stop between chunks leaves partial graph Unparsed.
 [x] ``ownership-complete parse chunks attach every new node before maxOps`` — `GraphOnlyChangeChunks.splitOwnershipComplete` on a cold markdown fixture with nested headings and lists over `maxOps`; every intermediate prefix applies with zero detached new nodes; `SetUpdateTime` only in the final chunk; concatenated chunks match one-shot apply.
