@@ -2,6 +2,7 @@ module Gambol.Server.Tests.GitSaveTests
 
 open System
 open System.IO
+open System.Threading.Tasks
 open Xunit
 open Gambol.Server
 open Gambol.Shared
@@ -52,3 +53,23 @@ let ``commitAll succeeds when nothing to commit`` () =
     match GitSave.commitAll dir "second" with
     | Ok detail -> Assert.Contains("nothing", detail, StringComparison.OrdinalIgnoreCase)
     | Error err -> Assert.Fail(err)
+
+[<SkippableFact>]
+let ``two commitAll calls on one repository both return Ok`` () =
+    Skip.IfNot(gitOnPath(), "git not on PATH")
+    let dir = newTempDir ()
+    initRepo dir
+    File.WriteAllText(Path.Combine(dir, "seed.txt"), "seed")
+    match GitSave.commitAll dir "seed" with
+    | Error err -> Assert.Fail(err)
+    | Ok _ -> ()
+    File.WriteAllText(Path.Combine(dir, "one.txt"), "one")
+    File.WriteAllText(Path.Combine(dir, "two.txt"), "two")
+    let first = Task.Run(fun () -> GitSave.commitAll dir "first concurrent")
+    let second = Task.Run(fun () -> GitSave.commitAll dir "second concurrent")
+    Task.WaitAll(first, second)
+    match first.Result, second.Result with
+    | Ok _, Ok _ -> ()
+    | Error err, _
+    | _, Error err -> Assert.Fail(err)
+    Assert.False(File.Exists(Path.Combine(dir, ".git", "index.lock")))

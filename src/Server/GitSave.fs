@@ -39,16 +39,19 @@ module GitSave =
         if not (isRepo dataDir) then
             Error "No git repository in data directory."
         else
-            match runGit dataDir (addAllArguments dataDir) with
-            | Error err -> Error err
-            | Ok _ ->
-                let args =
-                    sprintf "-c user.email=gambol@save -c user.name=gambol commit -m \"%s\"" message
-                match runGit dataDir args with
-                | Ok out -> Ok out
-                | Error err when
-                    err.Contains(
-                        nothingToCommitMessage,
-                        StringComparison.OrdinalIgnoreCase) ->
-                    Ok nothingToCommitMessage
+            GitRun.withRepository dataDir (fun () ->
+                match runGit dataDir (addAllArguments dataDir) with
                 | Error err -> Error err
+                | Ok _ ->
+                    let args =
+                        sprintf
+                            "-c user.email=gambol@save -c user.name=gambol commit -m \"%s\""
+                            message
+                    match runGit dataDir args with
+                    | Ok out -> Ok out
+                    | Error err when
+                        err.Contains(
+                            nothingToCommitMessage,
+                            StringComparison.OrdinalIgnoreCase) ->
+                        Ok nothingToCommitMessage
+                    | Error err -> Error err)

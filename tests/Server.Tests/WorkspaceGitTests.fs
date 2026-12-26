@@ -656,6 +656,26 @@ let ``parse reads wait while the Workspace lock is held`` () =
     holderDir.Wait()
     Assert.Equal(beforeDir, NodeLockPool.entryCount ())
 
+[<SkippableFact>]
+let ``commitAll and ensureInit on one repository both return Ok`` () =
+    Skip.IfNot(gitOnPath(), "git not on PATH")
+    let home = newTempDir ()
+    requireOk "init" (WorkspaceGit.ensureInit home) |> ignore
+    configureIdentity home
+    File.WriteAllText(Path.Combine(home, "note.txt"), "one")
+    requireOk "seed" (WorkspaceGit.commitAll home "seed" None) |> ignore
+    File.WriteAllText(Path.Combine(home, "note.txt"), "two")
+    let commit = Task.Run(fun () -> WorkspaceGit.commitAll home "concurrent" None)
+    let init = Task.Run(fun () -> WorkspaceGit.ensureInit home)
+    Task.WaitAll(commit, init)
+    match commit.Result with
+    | Ok _ -> ()
+    | Error err -> Assert.Fail(err)
+    match init.Result with
+    | Ok () -> ()
+    | Error err -> Assert.Fail(err)
+    Assert.False(File.Exists(Path.Combine(home, ".git", "index.lock")))
+
 [<Fact>]
 let ``Persist and git paths have no work tree gate`` () =
     let flags =
