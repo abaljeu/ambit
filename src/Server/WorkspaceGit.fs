@@ -19,6 +19,9 @@ module WorkspaceGit =
     let isRepo (workspaceRoot: string) : bool =
         Directory.Exists(Path.Combine(workspaceRoot, ".git"))
 
+    let private withRepo workspaceRoot action =
+        GitRun.withRepository workspaceRoot action
+
     /// One `git mv -- old new` in the workspace repository.
     let gitMove
         (repositoryRoot: string)
@@ -153,22 +156,23 @@ module WorkspaceGit =
         if not (isRepo workspaceRoot) then
             Ok None
         else
-            remoteNames workspaceRoot
-            |> Result.bind (fun names ->
-                match preferredRemoteName workspaceRoot names with
-                | None -> Ok None
-                | Some name ->
-                    runGitCondensed workspaceRoot $"remote get-url {name}"
-                    |> Result.map (fun url ->
-                        let trimmed = url.Trim()
-                        if trimmed.Length = 0 then
-                            None
-                        else
-                            let ahead, behind = aheadBehind workspaceRoot
-                            Some
-                                { remote = trimmed
-                                  ahead = ahead
-                                  behind = behind }))
+            withRepo workspaceRoot (fun () ->
+                remoteNames workspaceRoot
+                |> Result.bind (fun names ->
+                    match preferredRemoteName workspaceRoot names with
+                    | None -> Ok None
+                    | Some name ->
+                        runGitCondensed workspaceRoot $"remote get-url {name}"
+                        |> Result.map (fun url ->
+                            let trimmed = url.Trim()
+                            if trimmed.Length = 0 then
+                                None
+                            else
+                                let ahead, behind = aheadBehind workspaceRoot
+                                Some
+                                    { remote = trimmed
+                                      ahead = ahead
+                                      behind = behind })))
 
     let private unmergedPath (workspaceRoot: string) : Result<string option, string> =
         runGitCondensed workspaceRoot "diff --name-only --diff-filter=U"
@@ -248,44 +252,50 @@ module WorkspaceGit =
         (workspaceRoot: string)
         (_tracked: WorkspaceTrackedBranch)
         : Result<string, string> =
-        unmergedPath workspaceRoot
-        |> Result.bind (function
-            | Some path -> Error $"Git conflict: {path}"
-            | None ->
-                completeRemoteWins
-                    workspaceRoot
-                    (runGitCondensed
+        withRepo workspaceRoot (fun () ->
+            unmergedPath workspaceRoot
+            |> Result.bind (function
+                | Some path -> Error $"Git conflict: {path}"
+                | None ->
+                    completeRemoteWins
                         workspaceRoot
-                        "merge --no-edit -X theirs FETCH_HEAD"))
+                        (runGitCondensed
+                            workspaceRoot
+                            "merge --no-edit -X theirs FETCH_HEAD")))
 
     let internal pullTrackedBranch
         (workspaceRoot: string)
         (tracked: WorkspaceTrackedBranch)
         : Result<string, string> =
-        fetchTrackedBranch workspaceRoot tracked
-        |> Result.bind (fun _ ->
-            mergeFetchedBranch workspaceRoot tracked)
+        withRepo workspaceRoot (fun () ->
+            fetchTrackedBranch workspaceRoot tracked
+            |> Result.bind (fun _ ->
+                mergeFetchedBranch workspaceRoot tracked))
 
     let pullTracked (workspaceRoot: string) : Result<string, string> =
-        trackedBranch workspaceRoot
-        |> Result.bind (pullTrackedBranch workspaceRoot)
+        withRepo workspaceRoot (fun () ->
+            trackedBranch workspaceRoot
+            |> Result.bind (pullTrackedBranch workspaceRoot))
 
     let internal commitTracked
         (workspaceRoot: string)
         (baseMsg: string)
         (clientHint: string option)
         : Result<WorkspaceTrackedBranch * string, string> =
-        trackedBranch workspaceRoot
-        |> Result.bind (fun tracked ->
-            unmergedPath workspaceRoot
-            |> Result.bind (function
-                | Some path -> Error $"Git conflict: {path}"
-                | None ->
-                    let message =
-                        ClientIdentity.formatCommitMessage baseMsg clientHint
-                    GitSave.commitAll workspaceRoot message
-                    |> Result.mapError condenseGitError
-                    |> Result.map (fun output -> tracked, output)))
+        withRepo workspaceRoot (fun () ->
+            trackedBranch workspaceRoot
+            |> Result.bind (fun tracked ->
+                unmergedPath workspaceRoot
+                |> Result.bind (function
+                    | Some path -> Error $"Git conflict: {path}"
+                    | None ->
+                        let message =
+                            ClientIdentity.formatCommitMessage
+                                baseMsg
+                                clientHint
+                        GitSave.commitAll workspaceRoot message
+                        |> Result.mapError condenseGitError
+                        |> Result.map (fun output -> tracked, output))))
 
     let internal pushTrackedBranch
         (workspaceRoot: string)
@@ -306,9 +316,10 @@ module WorkspaceGit =
         (baseMsg: string)
         (clientHint: string option)
         : Result<string, string> =
-        commitTracked workspaceRoot baseMsg clientHint
-        |> Result.bind (fun (tracked, commitOutput) ->
-            pushTrackedBranch workspaceRoot tracked commitOutput)
+        withRepo workspaceRoot (fun () ->
+            commitTracked workspaceRoot baseMsg clientHint
+            |> Result.bind (fun (tracked, commitOutput) ->
+                pushTrackedBranch workspaceRoot tracked commitOutput))
 
     let private masterBranchExists (workspaceRoot: string) : bool =
         match
@@ -376,23 +387,26 @@ module WorkspaceGit =
         match created with
         | Error err -> Error err
         | Ok () ->
-            let initResult =
-                if isRepo workspaceRoot then
-                    Ok ()
-                else
-                    match
-                        GitSave.runGit
-                            workspaceRoot
-                            $"init -b {canonicalBranch}"
-                    with
-                    | Error err -> Error err
-                    | Ok _ -> Ok ()
-            match initResult with
-            | Error err -> Error err
-            | Ok () ->
-                ensureCanonicalBranch workspaceRoot
-                |> Result.bind (fun () -> ensureManagedExcludes workspaceRoot)
-                |> Result.bind (fun () -> ensurePushConfig workspaceRoot)
+            withRepo workspaceRoot (fun () ->
+                let initResult =
+                    if isRepo workspaceRoot then
+                        Ok ()
+                    else
+                        match
+                            GitSave.runGit
+                                workspaceRoot
+                                $"init -b {canonicalBranch}"
+                        with
+                        | Error err -> Error err
+                        | Ok _ -> Ok ()
+                match initResult with
+                | Error err -> Error err
+                | Ok () ->
+                    ensureCanonicalBranch workspaceRoot
+                    |> Result.bind (fun () ->
+                        ensureManagedExcludes workspaceRoot)
+                    |> Result.bind (fun () ->
+                        ensurePushConfig workspaceRoot))
 
     /// `git status --porcelain` under the workspace root.
     let statusPorcelain
@@ -437,11 +451,12 @@ module WorkspaceGit =
         (workspaceRoot: string)
         (clientHint: string option)
         : Result<unit, string> =
-        jitCommitIfDirtyWithBaseMsg
-            workspaceRoot
-            "gambol: autosave before workspace-push"
-            clientHint
-        |> Result.map ignore
+        withRepo workspaceRoot (fun () ->
+            jitCommitIfDirtyWithBaseMsg
+                workspaceRoot
+                "gambol: autosave before workspace-push"
+                clientHint
+            |> Result.map ignore)
 
     let tryHead (workspaceRoot: string) : Result<string option, string> =
         match GitSave.runGit workspaceRoot "rev-parse --verify HEAD" with

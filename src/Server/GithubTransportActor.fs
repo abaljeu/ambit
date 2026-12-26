@@ -123,15 +123,17 @@ module GithubTransportActor =
         with
         | Error err -> Error err
         | Ok (tracked, output) ->
-            git.fetchTracked locked.root tracked
-            |> Result.map (fun _ -> tracked, output)
+            GitRun.withRepository locked.root (fun () ->
+                git.fetchTracked locked.root tracked
+                |> Result.map (fun _ -> tracked, output))
 
     let private mergeLocked git locked tracked =
-        let beforeHead = WorkspaceGit.tryHead locked.root
-        git.pullTracked locked.root tracked
-        |> Result.map (fun _ ->
-            { beforeHead = beforeHead
-              afterHead = WorkspaceGit.tryHead locked.root })
+        GitRun.withRepository locked.root (fun () ->
+            let beforeHead = WorkspaceGit.tryHead locked.root
+            git.pullTracked locked.root tracked
+            |> Result.map (fun _ ->
+                { beforeHead = beforeHead
+                  afterHead = WorkspaceGit.tryHead locked.root }))
 
     /// Paths the pull changed. None when either head cannot be read.
     let private changedAfterPull workspaceRoot heads =
@@ -180,14 +182,20 @@ module GithubTransportActor =
     /// Merge, then await the Unparsed mark, under one Workspace lock.
     let internal lockMergeAndMark git locked target tracked = async {
         let mergeAndMark = async {
-            match mergeLocked git locked tracked with
+            match
+                GitRun.withRepository locked.root (fun () ->
+                    match mergeLocked git locked tracked with
+                    | Error err -> Error err
+                    | Ok heads ->
+                        Ok(heads, changedPaths heads locked.root))
+            with
             | Error err -> return Error err
-            | Ok heads ->
+            | Ok (_, paths) ->
                 return!
                     markChanged
                         target
                         (reconcileLabel locked)
-                        (changedPaths heads locked.root)
+                        paths
         }
         let! held =
             NodeLockPool.withLockAsync
@@ -281,12 +289,13 @@ module GithubTransportActor =
     /// A remote is git. No remote, and a directory that is not a
     /// repository, are Neither. Any other git error fails the actor.
     let private gitRemoteArm git root =
-        match git.remoteExists root with
-        | Ok true -> Ok GitRemoteArm.Remote
-        | Ok false -> Ok GitRemoteArm.Neither
-        | Error message when gitHasNoRepository root message ->
-            Ok GitRemoteArm.Neither
-        | Error message -> Error message
+        GitRun.withRepository root (fun () ->
+            match git.remoteExists root with
+            | Ok true -> Ok GitRemoteArm.Remote
+            | Ok false -> Ok GitRemoteArm.Neither
+            | Error message when gitHasNoRepository root message ->
+                Ok GitRemoteArm.Neither
+            | Error message -> Error message)
 
     /// A remote pulls. No work tree, no remote, and a directory that is
     /// not a repository are Neither. Any other git error fails the actor.
@@ -426,7 +435,8 @@ module GithubTransportActor =
             | Error err -> return Error err
             | Ok () ->
                 return
-                    git.pushTracked root tracked output
+                    GitRun.withRepository root (fun () ->
+                        git.pushTracked root tracked output)
                     |> Result.map ignore
         }
 
