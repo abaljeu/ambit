@@ -1,5 +1,5 @@
 # 35 — Serialize git operations per repository
-**Status**: build
+**Status**: review
 One job: Two Ambit git operations targeting the same repository wait in order instead of overlapping and failing with a `.git/index.lock` conflict.
 
 Type: bug-fixing
@@ -37,10 +37,18 @@ On 2026-12-25 Alan hit a git lock error on Azure for a repository used exclusive
 1. [x] Investigate: list every caller in `src/Server/` (and `src/Shared/`) that invokes `GitRun`, `GitSave`, or `WorkspaceGit`, identify which callers can run concurrently on the same repository (including nested Workspace repos vs the outer `DataDir` repo), and trace how multi-step git sequences (such as `add` + `commit`, or `fetch` + `merge` + `commit` + `push`) can collide on `.git/index.lock`. Persist file-move uses `File.Move` and `Directory.Move`. `WorkspaceGit.gitMove` has no production caller.
 2. [x] Investigate: check existing workspace locking (such as `WorkspaceUploadLock` or actor mailbox serialization) to see what is already serialized and which git callers bypass it.
 3. [x] Investigate: write `35-investigate.md` with the exact concurrent paths, whether locking belongs at the per-repository `GitRun` level, the multi-step sequence level, or both, and the smallest safe fix. Change no source code.
+4. [x] Build: add a reentrant per-repository lock in `GitRun`, hold that lock across the multi-step git sequences named in `35-investigate.md`, and add targeted tests that concurrent git operations on one repository return without `.git/index.lock`.
 
 ## Outputs
 
 [x] [35-investigate.md](35-investigate.md).
+[x] [35-build.md](35-build.md).
+[x] `GitRun.withRepository` and the per-repository lock in `src/Shared/dotnet/GitRun.fs`.
+[x] Sequence holds in `src/Server/GitSave.fs`, `src/Server/WorkspaceGit.fs`, and `src/Server/GithubTransportActor.fs`.
+[x] ``withRepository holds one repository until the holder returns``
+[x] ``withRepository lets the holder run gitExec on that repository``
+[x] ``two commitAll calls on one repository both return Ok``
+[x] ``commitAll and ensureInit on one repository both return Ok``
 
 ## Implement
 
@@ -64,8 +72,12 @@ On 2026-12-25 Alan hit a git lock error on Azure for a repository used exclusive
 
 ### Outputs — new test seams
 
-Outputs names [35-investigate.md](35-investigate.md) only. Outputs names no new test. Seam-observation lines apply after the build adds a named test under Outputs.
+[x] ``withRepository holds one repository until the holder returns`` observes `GitRun.withRepository` and `GitRun.waitUntilQueued`: a second caller on the same root stays outside until the holder returns.
+[x] ``withRepository lets the holder run gitExec on that repository`` observes `GitRun.gitExec` inside `GitRun.withRepository` on the same thread: the nested `git --version` returns Ok.
+[x] ``two commitAll calls on one repository both return Ok`` observes `GitSave.commitAll` from two threads on one temp repository: both results are Ok and `.git/index.lock` is absent.
+[x] ``commitAll and ensureInit on one repository both return Ok`` observes `WorkspaceGit.commitAll` and `WorkspaceGit.ensureInit` from two threads on one Workspace root: both results are Ok and `.git/index.lock` is absent.
 
 ## Stop when
 
 [x] Write `35-investigate.md` and set Status to `build` (or stop and ask if scope needs a decision).
+[x] Write `35-build.md` and set Status to `review`.
