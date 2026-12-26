@@ -12,8 +12,8 @@
 
 ## 3. Found elsewhere
 
-[[../../../spec.md]]
+[[../../spec.md]]
 
-[[../../../arch.md]]
+[[../../arch.md]]
 
 The review lists no accepted Fix to write in this step. LazyLoad stays on naive `GraphOnlyChangeChunks.split` until a follow-up.

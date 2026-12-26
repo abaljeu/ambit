@@ -30,8 +30,8 @@ Parse and persist move text between disk and the graph.
 [x] `pollDone` in [Client update](../../src/Client/Update.fs) sets `lastCmdResult` from `persistFailedMessage`, then from `parseFailedMessage`. A poll that holds both notices shows the parse message. `loadDone` sets the Load result from `parseFailedMessage` after the Load payload applies.
 [o] File parse posts ops through [Parse thread](../../src/Server/ParseThread.fs) `postParseOps`. That post is the existing graph-only Change door.
 [x] `postParseOps` splits File Parse and Directory reconcile ops with [Graph only change chunks](../../src/Shared/GraphOnlyChangeChunks.fs) `splitOwnershipComplete`. The chunk bound is `GraphOnlyChangeChunks.maxOps`.
-[x] After each accepted chunk that still has a later chunk, `postParseOps` paces with [Server run registry](../../src/Server/ServerRunRegistry.fs) `afterSlice`.
-[x] Between chunks, `postParseOps` reads `ServerRunRegistry.parseIsStopped`.
+[x] After each accepted chunk that still has a later chunk, `postParseOps` paces with a stop-cancellable async wait using [Server run registry](../../src/Server/ServerRunRegistry.fs) `sliceMilliseconds`.
+[x] Between chunks, `postParseOps` checks the per-thread parse stop signal in `ParseThread`.
 [x] `SetUpdateTime` sits on the final chunk. `Notice.NodeParsed` posts after that final chunk accepts.
 [x] A chunk Error posts `Notice.ParseFailed`. Committed chunks stay. The File Node, Directory Node, or Workspace Node stays Unparsed.
 [x] A parse stop between chunks keeps committed chunks. The File Node, Directory Node, or Workspace Node stays Unparsed. `Notice.NodeParsed` stays off.
