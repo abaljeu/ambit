@@ -28,6 +28,8 @@ module ParseThread =
           finishParse: NodeId -> unit
           reportPlanFailure: NodeId -> string -> unit }
 
+    let private activeStop = AsyncLocal<Task option>()
+
     let private reportPost (err: string) =
         eprintfn "ParseThread: content post failed: %s" err
 
@@ -155,11 +157,16 @@ module ParseThread =
         (stop: TaskCompletionSource<unit>)
         : bool =
         let finished = TaskCompletionSource<unit>()
-        Async.StartWithContinuations(
-            work,
-            (fun () -> finished.TrySetResult() |> ignore),
-            (fun ex -> finished.TrySetException ex |> ignore),
-            (fun _ -> finished.TrySetCanceled() |> ignore))
+        let priorStop = activeStop.Value
+        activeStop.Value <- Some stop.Task
+        try
+            Async.StartWithContinuations(
+                work,
+                (fun () -> finished.TrySetResult() |> ignore),
+                (fun ex -> finished.TrySetException ex |> ignore),
+                (fun _ -> finished.TrySetCanceled() |> ignore))
+        finally
+            activeStop.Value <- priorStop
         if Task.WaitAny(finished.Task, stop.Task) = 0 then
             finished.Task.GetAwaiter().GetResult()
             true
@@ -236,26 +243,132 @@ module ParseThread =
     let start (deps: ParseThreadDeps) =
         ParseThreadStart.start(deps)
 
-    /// Posts NodeParsing for this node, then the graph Change.
+    let private postOneChunk
+        (handle: CoreChangesDoor)
+        (chunk: Op list)
+        : Async<Result<unit, string>> =
+        async {
+            let event = GraphOnlyChangePost.mint "Parse" chunk
+            match! CoreDoor.postGraphOnly handle event with
+            | Ok _ -> return Ok ()
+            | Error err -> return Error err
+        }
+
+    /// Pace between accepted Parse chunks, and the stop check after each.
+    type internal ParsePacing =
+        { paceAsync: unit -> Async<unit>
+          isStopped: unit -> bool }
+
+    /// Notice sink for one Parse post of one Node.
+    type internal ParseNotice =
+        { postNotice: Notice -> unit
+          nodeId: NodeId }
+
+    let private paceWithStop (stopTask: Task) (delayMs: int) : Async<unit> =
+        async {
+            if not stopTask.IsCompleted then
+                let delayTask = Task.Delay delayMs
+                let! _ = Task.WhenAny(delayTask, stopTask) |> Async.AwaitTask
+                ()
+        }
+
+    let internal activeParsePacing () : ParsePacing =
+        match activeStop.Value with
+        | Some stopTask ->
+            { paceAsync =
+                fun () ->
+                    paceWithStop stopTask ServerRunRegistry.sliceMilliseconds
+              isStopped = fun () -> stopTask.IsCompleted }
+        | None ->
+            { paceAsync =
+                fun () -> Async.Sleep ServerRunRegistry.sliceMilliseconds
+              isStopped = fun () -> false }
+
+    let rec internal postChunksPaced
+        (notice: ParseNotice)
+        (postChunk: Op list -> Async<Result<unit, string>>)
+        (pacing: ParsePacing)
+        (chunks: Op list list)
+        : Async<Result<unit, string>> =
+        match chunks with
+        | [] -> async.Return(Ok ())
+        | chunk :: rest ->
+            async {
+                if pacing.isStopped () then
+                    return Error "parse stopped"
+                else
+                    match! postChunk chunk with
+                    | Error _ when pacing.isStopped () ->
+                        return Error "parse stopped"
+                    | Error err ->
+                        notice.postNotice
+                            (Notice.ParseFailed(notice.nodeId, err))
+                        return Error err
+                    | Ok () when List.isEmpty rest -> return Ok ()
+                    | Ok () when pacing.isStopped () ->
+                        return Error "parse stopped"
+                    | Ok () ->
+                        do! pacing.paceAsync ()
+                        if pacing.isStopped () then
+                            return Error "parse stopped"
+                        else
+                            return!
+                                postChunksPaced notice postChunk pacing rest
+            }
+
+    /// Posts NodeParsing, then ownership-complete Parse chunks.
     /// Notices go through postNotice, which boot hands in.
+    let internal postParseOpsPaced
+        (notice: ParseNotice)
+        (handle: CoreChangesDoor)
+        (pacing: ParsePacing)
+        (ops: Op list)
+        : Async<Result<unit, string>> =
+        async {
+            notice.postNotice (Notice.NodeParsing notice.nodeId)
+            if List.isEmpty ops then
+                return Ok ()
+            else
+                match! CoreMailboxApi.tryGraphAtEvent handle.host with
+                | Error err ->
+                    notice.postNotice
+                        (Notice.ParseFailed(notice.nodeId, err))
+                    return Error err
+                | Ok state ->
+                    let chunks =
+                        GraphOnlyChangeChunks.splitOwnershipComplete
+                            state.graph
+                            ops
+                    return!
+                        postChunksPaced
+                            notice
+                            (postOneChunk handle)
+                            pacing
+                            chunks
+        }
+
+    let internal postParseOpsWithPace
+        (notice: ParseNotice)
+        (handle: CoreChangesDoor)
+        (paceAsync: unit -> Async<unit>)
+        (ops: Op list)
+        : Async<Result<unit, string>> =
+        let pacing =
+            { paceAsync = paceAsync
+              isStopped = (activeParsePacing ()).isStopped }
+        postParseOpsPaced notice handle pacing ops
+
     let postParseOps
         (postNotice: Notice -> unit)
         (handle: CoreChangesDoor)
         (nodeId: NodeId)
         (ops: Op list)
         : Async<Result<unit, string>> =
-        async {
-            postNotice (Notice.NodeParsing nodeId)
-            if List.isEmpty ops then
-                return Ok ()
-            else
-                let event = GraphOnlyChangePost.mint "Parse" ops
-                match! CoreDoor.postGraphOnly handle event with
-                | Ok _ -> return Ok ()
-                | Error err ->
-                    postNotice (Notice.ParseFailed(nodeId, err))
-                    return Error err
-        }
+        postParseOpsPaced
+            { postNotice = postNotice; nodeId = nodeId }
+            handle
+            (activeParsePacing ())
+            ops
 
     let graphFromHost
         (host: MailboxHost)

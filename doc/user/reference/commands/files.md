@@ -26,6 +26,9 @@ What it does: A git pull happens only when the subject is a Workspace. Workspace
 [x] Load of a markdown File of about 200 lines finishes with the Nodes built.
 [x] Load of a File Node whose markdown already has outline children finishes with the Nodes built.
 [x] Those Loads do not fail with "change processing timed out".
+[x] Load of a File whose text is at most 50,000 UTF-16 code units finishes with the Nodes built.
+[x] A parse that stops or fails mid-post leaves that File Unparsed.
+[x] A later Load of that File finishes with the Nodes built.
 
 ## Save
 
