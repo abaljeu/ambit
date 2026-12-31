@@ -40,6 +40,7 @@ What it does: `Ctrl+S` and `Ctrl+Shift+<` both run Save. Plain Save runs git Sav
 [x] A file that arrives is Unparsed.
 [x] A new file, a removed file, or a renamed file marks the folder it enters or leaves Unparsed. A file at the top of the workspace marks the workspace Unparsed.
 [x] A changed file that stays in its folder leaves that folder Current.
+[x] Overlapping git operations on one repository wait in order instead of failing on a git lock.
 
 ## Insert…
 
