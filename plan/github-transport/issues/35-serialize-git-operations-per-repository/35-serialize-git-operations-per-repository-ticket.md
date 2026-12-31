@@ -1,5 +1,5 @@
 # 35 — Serialize git operations per repository
-**Status**: build
+**Status**: doc
 One job: Two Ambit git operations targeting the same repository wait in order instead of overlapping and failing with a `.git/index.lock` conflict.
 
 Type: bug-fixing
@@ -9,9 +9,13 @@ This is a bug-fixing ticket. It follows [[plan/context/bug-fix-sequence.md]]: in
 
 On 2026-12-25 Alan hit a git lock error on Azure for a repository used exclusively by Ambit, then observed that the lock cleared itself shortly afterward. Alan noted: "But this is git use exclusively by the app. We should not run into self clash."
 
+## Decisions
+
+- Alan, 2026-12-31: `NodeLockPool` stays the graph lock of a Node and its Children (`fetch` holds no `NodeLockPool`), and this ticket solves concurrent Ambit git operations on one repository failing with a git lock error. Each `git` process and each multi-step repository git sequence holds `GitRun.withRepository`; `GithubTransportActor` keeps its per-cluster repository locks under `NodeLockPool` rather than holding one repository lock across `fetch`, `markChanged`, and `startParse`. This settles the Partial finding in [35-review.md](35-review.md).
+
 ## Incident
 
-[ ] On 2026-12-25 on Azure, an Ambit git operation hit a git lock conflict on a repository used exclusively by Ambit; the lock subsequently cleared itself, indicating two Ambit-initiated git operations overlapped on the same repository.
+[x] On 2026-12-25 on Azure, an Ambit git operation hit a git lock conflict on a repository used exclusively by Ambit; the lock subsequently cleared itself, indicating two Ambit-initiated git operations overlapped on the same repository.
 
 ## Inputs
 

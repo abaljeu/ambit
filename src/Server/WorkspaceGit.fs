@@ -19,9 +19,6 @@ module WorkspaceGit =
     let isRepo (workspaceRoot: string) : bool =
         Directory.Exists(Path.Combine(workspaceRoot, ".git"))
 
-    let private withRepo workspaceRoot action =
-        GitRun.withRepository workspaceRoot action
-
     /// One `git mv -- old new` in the workspace repository.
     let gitMove
         (repositoryRoot: string)
@@ -156,7 +153,7 @@ module WorkspaceGit =
         if not (isRepo workspaceRoot) then
             Ok None
         else
-            withRepo workspaceRoot (fun () ->
+            GitRun.withRepository workspaceRoot (fun () ->
                 remoteNames workspaceRoot
                 |> Result.bind (fun names ->
                     match preferredRemoteName workspaceRoot names with
@@ -247,12 +244,12 @@ module WorkspaceGit =
             workspaceRoot
             $"fetch {tracked.remote} {tracked.upstream}"
 
-    /// Merge FETCH_HEAD from the unlocked fetch. Remote wins.
+    /// Merge FETCH_HEAD after fetchTrackedBranch. Remote wins.
     let internal mergeFetchedBranch
         (workspaceRoot: string)
         (_tracked: WorkspaceTrackedBranch)
         : Result<string, string> =
-        withRepo workspaceRoot (fun () ->
+        GitRun.withRepository workspaceRoot (fun () ->
             unmergedPath workspaceRoot
             |> Result.bind (function
                 | Some path -> Error $"Git conflict: {path}"
@@ -267,13 +264,13 @@ module WorkspaceGit =
         (workspaceRoot: string)
         (tracked: WorkspaceTrackedBranch)
         : Result<string, string> =
-        withRepo workspaceRoot (fun () ->
+        GitRun.withRepository workspaceRoot (fun () ->
             fetchTrackedBranch workspaceRoot tracked
             |> Result.bind (fun _ ->
                 mergeFetchedBranch workspaceRoot tracked))
 
     let pullTracked (workspaceRoot: string) : Result<string, string> =
-        withRepo workspaceRoot (fun () ->
+        GitRun.withRepository workspaceRoot (fun () ->
             trackedBranch workspaceRoot
             |> Result.bind (pullTrackedBranch workspaceRoot))
 
@@ -282,7 +279,7 @@ module WorkspaceGit =
         (baseMsg: string)
         (clientHint: string option)
         : Result<WorkspaceTrackedBranch * string, string> =
-        withRepo workspaceRoot (fun () ->
+        GitRun.withRepository workspaceRoot (fun () ->
             trackedBranch workspaceRoot
             |> Result.bind (fun tracked ->
                 unmergedPath workspaceRoot
@@ -316,7 +313,7 @@ module WorkspaceGit =
         (baseMsg: string)
         (clientHint: string option)
         : Result<string, string> =
-        withRepo workspaceRoot (fun () ->
+        GitRun.withRepository workspaceRoot (fun () ->
             commitTracked workspaceRoot baseMsg clientHint
             |> Result.bind (fun (tracked, commitOutput) ->
                 pushTrackedBranch workspaceRoot tracked commitOutput))
@@ -387,7 +384,7 @@ module WorkspaceGit =
         match created with
         | Error err -> Error err
         | Ok () ->
-            withRepo workspaceRoot (fun () ->
+            GitRun.withRepository workspaceRoot (fun () ->
                 let initResult =
                     if isRepo workspaceRoot then
                         Ok ()
@@ -451,7 +448,7 @@ module WorkspaceGit =
         (workspaceRoot: string)
         (clientHint: string option)
         : Result<unit, string> =
-        withRepo workspaceRoot (fun () ->
+        GitRun.withRepository workspaceRoot (fun () ->
             jitCommitIfDirtyWithBaseMsg
                 workspaceRoot
                 "gambol: autosave before workspace-push"

@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: Server Actor pulls from and pushes to a Workspace GitHub remote (round-trip v1: remote-wins pull, fast-forward push). After [[plan/core-refinement/project.md]] is done, this Project only locks the workspace, receives the files, and informs the revised Core of changes; Core works through the updates. The App stays thin. Skip on that remote is whatever `.gitignore` already says.
-Updated: 2026-12-26
+Updated: 2026-12-31
 Started: 2026-09-27
 Actual: 19h15m
 
@@ -51,3 +51,4 @@ Actual: 19h15m
 - 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `build`. Investigate found that `GitRun` starts `git` with no repository lock, and that daily git save, HTTP save, WebDAV, remotes, persist `ensureInit`, and unlocked actor fetch/push bypass `NodeLockPool`. Serialization belongs at both the per-repository `GitRun` lock and the multi-step sequence hold. Report: [35-investigate.md](issues/35-serialize-git-operations-per-repository/35-investigate.md).
 - 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `review`. Build added a reentrant per-repository lock in `GitRun` and held that lock across `GitSave.commitAll`, `WorkspaceGit` multi-step sequences, and git Load/Save git clusters. Report: [35-build.md](issues/35-serialize-git-operations-per-repository/35-build.md).
 - 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `build`. Review found git Load/Save hold the repository lock in separate clusters, and [35-investigate.md](issues/35-serialize-git-operations-per-repository/35-investigate.md) names one sequence from the first git call through push or merge. Report: [35-review.md](issues/35-serialize-git-operations-per-repository/35-review.md).
+- 2026-12-31 — 35 — Serialize git operations per repository Status `doc`. Alan kept `NodeLockPool` graph locks (`fetch` holds no `NodeLockPool`) and scoped the ticket to preventing git lock errors, settling the review Partial finding. Refactor moved `GitRun` to an immutable `RepoTable` mailbox coordinator that drops idle entries, removed `WorkspaceGit.withRepo`, and updated stale fetch comments. Report: [35-refactor.md](issues/35-serialize-git-operations-per-repository/35-refactor.md).
