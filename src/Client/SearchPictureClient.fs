@@ -6,14 +6,14 @@ open Gambol.Client.JsInterop
 open Gambol.Client.SearchDialog
 open Gambol.Client.UpdateHelpers
 
-let private wantNodes (body: string) : Node list =
+let private carriedWant (body: string) : SearchPicture.CarriedWant =
     match
         Thoth.Json.JavaScript.Decode.fromString
-            SearchPicture.decodeWantNodes
+            SearchPicture.decodeCarriedWant
             body
     with
-    | Ok nodes -> nodes
-    | Error _ -> []
+    | Ok carried -> carried
+    | Error _ -> SearchPicture.emptyCarriedWant
 
 let private onBody
     (count: int)
@@ -26,7 +26,7 @@ let private onBody
             body
     with
     | Ok reply ->
-        let carried = wantNodes body
+        let carried = carriedWant body
         dispatch (ApplyOp (fun model ->
             applyServerReply count reply carried model))
     | Error err -> consoleLog ("[Gambol search] reply " + err)

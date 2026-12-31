@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: A continuous Server parse thread turns file-shaped disk into Graph, takes priority from Browser wants, and emits Changes. A continuous persist thread turns Graph into disk. Both add Notice through the mailbox private function. The core loop sets the axes.
-Updated: 2026-12-26
+Updated: 2026-12-30
 Started: 2026-09-28
 Actual: 10h 25m
 
@@ -83,3 +83,4 @@ Actual: 10h 25m
 - 2026-12-26 — 22 — Pace File Parse posts in ownership-complete chunks is `try`. Post-rebuild 22 — Review finds Miss empty and `standards-scan.py --diff origin/staging` exits 0 with full suite passing (Server 855 passed, 1 skipped, 0 failed; Shared 1999 passed, 4 skipped, 0 failed). Updated `doc/current/parse-persist.md` and fixed the relative links in 22 — Doc. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
 - 2026-12-26 — [23 — Lazy Load reconcile uses ownership-complete chunks](issues/23-lazy-load-reconcile-uses-ownership-complete-chunks/23-lazy-load-reconcile-uses-ownership-complete-chunks-ticket.md) is `build`. Follow-up to switch `LazyLoadReconciliationServer.postReconcileReport` from naive `GraphOnlyChangeChunks.split` to `splitOwnershipComplete`. Blocked by 22 — Pace File Parse posts in ownership-complete chunks. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
 - 2026-12-26 — [24 — Linear large Replace index and validation](issues/24-linear-large-replace-index-and-validation/24-linear-large-replace-index-and-validation-ticket.md) is `build`. Follow-up to remove `O(k^2)` inner scans in `GraphBuild.replaceOwnerMaps`, `GraphQuery.introducedReplaceChildren`, `ChangeValidation.introducedChildren`, and `DocumentOpImpact.introducedChildren` / `removedChildren`. Blockers: none. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.
+- 2026-12-30 — 23 — Lazy Load reconcile uses ownership-complete chunks is `try`. Switched `LazyLoadReconciliationServer.postReconcileReport` to `GraphOnlyChangeChunks.splitOwnershipComplete listed.graph ops`, added ``post-pull reconcile chunks keep every created node owned across prefixes``, updated `doc/current/parse-persist.md`, wrote 23 — Build / 23 — Review / 23 — Doc (`Miss: No findings.`), full suite passed (Server 856 passed, 1 skipped, 0 failed; Shared 1999 passed, 4 skipped, 0 failed), and `standards-scan.py` exits 0. The sequenced head stays 08 — Re-enable recursive update: enqueue on MarkUnparsed. Stage stays build.

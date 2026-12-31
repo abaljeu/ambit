@@ -251,6 +251,107 @@ let ``compose wants two ranks past a folded loaded child`` () =
     Assert.Equal<NodeId list>([ greatId ], want)
     Assert.DoesNotContain(grandId, want)
 
+let private addChain
+    (parentId: NodeId)
+    (labels: string list)
+    (graph: Graph)
+    : Graph * NodeId list =
+    let folder (g, prev, acc) label =
+        let id = NodeId.New()
+        let node = Node.Create(id, text = label, owner = prev)
+        let g' =
+            g
+            |> Graph.addDetachedNode node
+            |> setChildren prev [ ChildNode.owner id ]
+        g', id, id :: acc
+    let finalGraph, _, revIds =
+        labels |> List.fold folder (graph, parentId, [])
+    finalGraph, List.rev revIds
+
+[<Fact>]
+let ``compose walks zoomRoot owner chain transitively toward ROOT`` () =
+    let grandId, parentId, zoomId, childId =
+        NodeId.New(), NodeId.New(), NodeId.New(), NodeId.New()
+    let grand = Node.Create(grandId, text = "grand", owner = Graph.rootId)
+    let parent = Node.Create(parentId, text = "parent", owner = grandId)
+    let zoom = Node.Create(zoomId, text = "zoom", owner = parentId)
+    let child = Node.Create(childId, text = "child", owner = zoomId)
+    let baseGraph =
+        Graph.create ()
+        |> setChildren Graph.rootId [ ChildNode.owner grandId ]
+        |> ResidentProjection.installWantAnswer
+            (Map.ofList
+                [ zoomId, [ ChildNode.owner childId ]
+                  childId, [] ])
+            [ zoom; child ]
+        |> requireOk "baseGraph"
+    let siteMap, _ = buildSiteMapFrom baseGraph zoomId (Sid 0)
+    Assert.Equal<NodeId list>([ parentId ], Want.compose baseGraph siteMap zoomId)
+    let withParent =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ parentId, owned [ zoomId ] ])
+            [ parent ]
+            baseGraph
+        |> requireOk "install parent"
+    Assert.Equal<NodeId list>([ grandId ], Want.compose withParent siteMap zoomId)
+    let withGrand =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ grandId, owned [ parentId ] ])
+            [ grand ]
+            withParent
+        |> requireOk "install grand"
+    Assert.Equal<NodeId list>([], Want.compose withGrand siteMap zoomId)
+    let selfId = NodeId.New()
+    let selfNode = Node.Create(selfId, text = "self", owner = selfId)
+    let selfGraph =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ selfId, [] ])
+            [ selfNode ]
+            (Graph.create ())
+        |> requireOk "selfGraph"
+    let selfSite, _ = buildSiteMapFrom selfGraph selfId (Sid 0)
+    Assert.Equal<NodeId list>([], Want.compose selfGraph selfSite selfId)
+    let cycA, cycB = NodeId.New(), NodeId.New()
+    let cycGraph =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ cycA, []; cycB, [] ])
+            [ Node.Create(cycA, text = "a", owner = cycB)
+              Node.Create(cycB, text = "b", owner = cycA) ]
+            (Graph.create ())
+        |> requireOk "cycGraph"
+    let cycSite, _ = buildSiteMapFrom cycGraph cycA (Sid 0)
+    Assert.Equal<NodeId list>([], Want.compose cycGraph cycSite cycA)
+
+[<Fact>]
+let ``compose wants three ranks past a folded loaded child in breadth-first order`` () =
+    let g0 = Graph.create ()
+    let zoomId = NodeId.New()
+    let aId, bId, cId = NodeId.New(), NodeId.New(), NodeId.New()
+    let g1 =
+        g0
+        |> addDetachedMany
+            [ Node.Create(zoomId, text = "zoom", owner = g0.root)
+              Node.Create(aId, text = "a", owner = zoomId)
+              Node.Create(bId, text = "b", owner = zoomId)
+              Node.Create(cId, text = "c", owner = zoomId) ]
+        |> setChildren g0.root [ ChildNode.owner zoomId ]
+        |> setChildren zoomId (owned [ aId; bId; cId ])
+    let g2, aChain = addChain aId [ "a1"; "a2"; "a3"; "a4" ] g1
+    let g3, bChain = addChain bId [ "b1"; "b2" ] g2
+    let g4, cChain = addChain cId [ "c1"; "c2"; "c3"; "c4"; "c5" ] g3
+    let a4Id = List.last aChain
+    let b2Id = List.last bChain
+    let c5Id = List.last cChain
+    let graph =
+        g4
+        |> absentUnloaded a4Id
+        |> absentUnloaded b2Id
+        |> absentUnloaded c5Id
+    let siteMap, _ = buildSiteMapFrom graph zoomId (Sid 0)
+    let want = Want.compose graph siteMap zoomId
+    Assert.Equal<NodeId list>([ b2Id; a4Id ], want)
+    Assert.DoesNotContain(c5Id, want)
+
 [<Fact>]
 let ``compose returns the first 100 Absent ids in walk order`` () =
     let g0 = Graph.create ()
@@ -273,6 +374,34 @@ let ``compose returns the first 100 Absent ids in walk order`` () =
     Assert.Equal<NodeId list>(expected, want)
     Assert.Equal(100, List.length want)
     Assert.DoesNotContain(childIds.[100], want)
+
+[<Fact>]
+let ``composeExcluding skips unanswered ids and returns the next 100 Absent ids`` () =
+    let g0 = Graph.create ()
+    let g1, zoomIds = ModelBuilder.createNodes [ "zoom" ] g0
+    let zoomId = zoomIds.[0]
+    let labels = [ for i in 0 .. 204 -> sprintf "c%d" i ]
+    let g2, childIds = ModelBuilder.createNodes labels g1
+    let g3 =
+        Graph.replace g2.root 0 [] (owned [ zoomId ]) g2
+        |> requireOk "page.root"
+    let graph0 =
+        Graph.replace zoomId 0 [] (owned childIds) g3
+        |> requireOk "page.zoom"
+    let siteMap, _ = buildSiteMapFrom graph0 zoomId (Sid 0)
+    let graph =
+        childIds |> List.fold (fun g id -> absentUnloaded id g) graph0
+    let first100 = Want.compose graph siteMap zoomId
+    Assert.Equal<NodeId list>(List.take 100 childIds, first100)
+    let second100 =
+        Want.composeExcluding (Set.ofList first100) graph siteMap zoomId
+    Assert.Equal<NodeId list>(
+        childIds |> List.skip 100 |> List.take 100,
+        second100)
+    let excludedAll200 = Set.ofList (first100 @ second100)
+    let rest =
+        Want.composeExcluding excludedAll200 graph siteMap zoomId
+    Assert.Equal<NodeId list>(childIds |> List.skip 200, rest)
 
 [<Fact>]
 let ``compose is empty when Included is Loaded`` () =

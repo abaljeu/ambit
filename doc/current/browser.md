@@ -90,11 +90,12 @@ The Browser is the spoken name for Gambol.Client.
 ## Want
 
 [x] `UpdateHelpers.currentWant` calls `Want.compose`.
-[x] `Want.compose` in [Want](src/Shared/Want.fs) keeps an Absent Header.
-[x] The walk is the Included walk, then the three child ranks.
-[x] `List.truncate 100` caps the `Want.compose` list.
+[x] `Want.compose` in [Want](src/Shared/Want.fs) delegates to `Want.composeExcluding Set.empty` and keeps Absent Headers not in `excluded`.
+[x] The walk is visible `Included` Nodes, then transitive `zoomRoot` owners toward `ROOT` (following `ownerParentByChild` else `node.owner`, stopping at `ROOT`, `Guid.Empty`, cycle, or an Absent id after emitting it), then four breadth-first child levels below `Included` via `IncludedDescendantIds.breadthFirstChildLevels`.
+[x] `List.truncate 100` caps the `Want.composeExcluding` list.
 [x] A held Header stays off that list, including a Parsed leaf whose child list is `[]`.
 [x] `currentPollRequest` and `currentChangeRequest` store `currentWant` on `want`.
+[x] `UpdateHelpers.rebasedSiteMap` calls `completeZoomIngress` when `zoomChanged` is false to complete `zoomIngress` along newly arrived owner ancestors toward `ROOT` while preserving any `Ref` ingress prefix.
 [x] `ResidentProjection.installWantAnswer` in [Resident projection](src/Shared/ResidentProjection.fs) adds a Header only where that id is absent.
 [x] `ResidentProjection.installWantAnswer` adds a child list only where that parent is absent from `graph.childMap`.
 [x] A held Header stays.

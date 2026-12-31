@@ -498,15 +498,17 @@ module Api =
                     SearchActor.reply
                         (fun () -> state.graph)
                         request
-                let nodes =
+                let wantedIds =
                     answer.ids
                     |> List.collect (fun id ->
                         id :: GraphQuery.ancestorIds id state.graph)
                     |> List.distinct
-                    |> List.choose (fun id ->
-                        Map.tryFind id state.graph.nodes)
+                let childMap, nodes =
+                    ResidentProjection.wantAnswer state.graph wantedIds
                 return
-                    SearchPicture.encodeReplyWithNodes answer nodes
+                    SearchPicture.encodeReplyWithWantAnswer
+                        answer
+                        { childMap = childMap; nodes = nodes }
                     |> Encode.toString 0
                     |> jsonResult
         }

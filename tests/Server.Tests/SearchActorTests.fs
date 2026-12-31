@@ -399,14 +399,18 @@ let ``search reply nodes list includes a non-hit ancestor Header`` () = task {
     | Ok reply ->
         Assert.Contains(hitId, reply.ids)
         Assert.DoesNotContain(middleId, reply.ids)
-    match Dec.fromString SearchPicture.decodeWantNodes json with
+    match Dec.fromString SearchPicture.decodeCarriedWant json with
     | Error err -> failwith err
-    | Ok nodes ->
-        let carried =
-            nodes |> List.filter (fun node -> node.id = middleId)
-        Assert.Equal(1, carried.Length)
-        Assert.Equal(header.text, carried.[0].text)
-        Assert.Equal(header.id, carried.[0].id)
+    | Ok carried ->
+        let middleNodes =
+            carried.nodes |> List.filter (fun node -> node.id = middleId)
+        Assert.Equal(1, middleNodes.Length)
+        Assert.Equal(header.text, middleNodes.[0].text)
+        Assert.Equal(header.id, middleNodes.[0].id)
+        Assert.Equal<ChildNode list>(
+            [ ChildNode.owner hitId ],
+            Map.find middleId carried.childMap)
+        Assert.Equal<ChildNode list>([], Map.find hitId carried.childMap)
 }
 
 [<Fact>]
