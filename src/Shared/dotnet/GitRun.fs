@@ -1,7 +1,6 @@
 namespace Gambol.Shared
 
 open System
-open System.Collections.Generic
 open System.Diagnostics
 open System.IO
 open System.Threading.Tasks
@@ -22,16 +21,22 @@ module GitRun =
         else
             out + Environment.NewLine + err
 
-    let private gate = obj ()
+    type private RepoEntry = { sync: obj; queued: int }
 
-    let private locks =
-        Dictionary<string, obj>(StringComparer.Ordinal)
+    type private QueueWait =
+        { key: string
+          needed: int
+          ready: TaskCompletionSource<unit> }
 
-    let private queued =
-        Dictionary<string, int>(StringComparer.Ordinal)
+    type private RepoTable =
+        { entries: Map<string, RepoEntry>
+          waits: QueueWait list }
 
-    let private queueWaits =
-        ref ([]: (string * int * TaskCompletionSource<unit>) list)
+    type private RepoMessage =
+        | Acquire of string * AsyncReplyChannel<obj>
+        | Release of string * AsyncReplyChannel<unit>
+        | WaitQueued of
+            string * int * TaskCompletionSource<unit> * AsyncReplyChannel<unit>
 
     let private trimSeps (path: string) =
         path.TrimEnd(
@@ -55,44 +60,83 @@ module GitRun =
         else
             full
 
-    let private lockFor (key: string) : obj =
-        lock gate (fun () ->
-            match locks.TryGetValue key with
-            | true, value -> value
-            | false, _ ->
-                let value = obj ()
-                locks[key] <- value
-                value)
+    let private queuedOf (key: string) (entries: Map<string, RepoEntry>) =
+        match Map.tryFind key entries with
+        | Some entry -> entry.queued
+        | None -> 0
 
-    let private queuedCount (key: string) =
-        match queued.TryGetValue key with
-        | true, count -> count
-        | false, _ -> 0
-
-    let private signalQueued (key: string) =
-        let count = queuedCount key
+    let private signalReady
+        (key: string)
+        (count: int)
+        (waits: QueueWait list)
+        =
         let ready, waiting =
-            queueWaits.Value
-            |> List.partition (fun (waitKey, needed, _) ->
-                waitKey = key && count >= needed)
-        queueWaits.Value <- waiting
-        ready
-        |> List.iter (fun (_, _, ready) ->
-            ready.TrySetResult() |> ignore)
+            waits
+            |> List.partition (fun wait ->
+                wait.key = key && count >= wait.needed)
+        ready |> List.iter (fun wait -> wait.ready.TrySetResult() |> ignore)
+        waiting
+
+    let private acquireEntry (key: string) (state: RepoTable) =
+        let entry =
+            match Map.tryFind key state.entries with
+            | Some existing -> { existing with queued = existing.queued + 1 }
+            | None -> { sync = obj (); queued = 1 }
+        let entries = Map.add key entry state.entries
+        let waits = signalReady key entry.queued state.waits
+        entry.sync, { entries = entries; waits = waits }
+
+    let private releaseEntry (key: string) (state: RepoTable) : RepoTable =
+        match Map.tryFind key state.entries with
+        | None -> state
+        | Some entry when entry.queued > 1 ->
+            let updated = { entry with queued = entry.queued - 1 }
+            { state with entries = Map.add key updated state.entries }
+        | Some _ ->
+            { state with entries = Map.remove key state.entries }
+
+    let private registerWait
+        (key: string)
+        (needed: int)
+        (ready: TaskCompletionSource<unit>)
+        (state: RepoTable)
+        : RepoTable =
+        if queuedOf key state.entries >= needed then
+            ready.TrySetResult() |> ignore
+            state
+        else
+            let wait = { key = key; needed = needed; ready = ready }
+            { state with waits = wait :: state.waits }
+
+    let private coordinator =
+        MailboxProcessor<RepoMessage>.Start(fun inbox ->
+            let rec loop state =
+                async {
+                    match! inbox.Receive() with
+                    | Acquire(key, reply) ->
+                        let sync, nextState = acquireEntry key state
+                        reply.Reply sync
+                        return! loop nextState
+                    | Release(key, reply) ->
+                        let nextState = releaseEntry key state
+                        reply.Reply()
+                        return! loop nextState
+                    | WaitQueued(key, needed, ready, reply) ->
+                        let nextState = registerWait key needed ready state
+                        reply.Reply()
+                        return! loop nextState
+                }
+            loop { entries = Map.empty; waits = [] })
 
     /// Tests wait until this many `withRepository` calls for root have started.
     let waitUntilQueued (repositoryRoot: string) (count: int) : Task =
         let key = canonicalRoot repositoryRoot
-        lock gate (fun () ->
-            if queuedCount key >= count then
-                Task.CompletedTask
-            else
-                let ready =
-                    TaskCompletionSource<unit>(
-                        TaskCreationOptions.RunContinuationsAsynchronously)
-                queueWaits.Value <-
-                    (key, count, ready) :: queueWaits.Value
-                ready.Task)
+        let ready =
+            TaskCompletionSource<unit>(
+                TaskCreationOptions.RunContinuationsAsynchronously)
+        coordinator.PostAndReply(fun reply ->
+            WaitQueued(key, count, ready, reply))
+        ready.Task
 
     /// Hold the reentrant lock for this repository root.
     let withRepository
@@ -100,15 +144,12 @@ module GitRun =
         (action: unit -> 'a)
         : 'a =
         let key = canonicalRoot repositoryRoot
-        let sync = lockFor key
-        lock gate (fun () ->
-            queued[key] <- queuedCount key + 1
-            signalQueued key)
+        let sync =
+            coordinator.PostAndReply(fun reply -> Acquire(key, reply))
         try
             lock sync action
         finally
-            lock gate (fun () ->
-                queued[key] <- queuedCount key - 1)
+            coordinator.PostAndReply(fun reply -> Release(key, reply))
 
     let private captureKey (psi: ProcessStartInfo) : string =
         match psi.Environment.TryGetValue "GIT_DIR" with

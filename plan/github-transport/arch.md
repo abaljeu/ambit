@@ -1,7 +1,7 @@
 # github-transport architecture
 
 Spec: [[spec.md]]
-Updated: 2026-11-20
+Updated: 2026-12-31
 Sequence: module-build
 
 Sources: 
@@ -254,7 +254,7 @@ Narrowest shared test seam:
       18. [x] Persist file writes, git Load pull, and git Save commit acquire and release the Workspace work-tree gate — **superseded**; not current required interface
       19. [x] A second caller waits for the gate and continues after release instead of rejecting as busy — **superseded**
    3. Uses
-      1. [x] GitSave.runGit / GitSave.commitAll / GitRun.gitExec (host `git`)
+      1. [x] GitSave.runGit / GitSave.commitAll / GitRun.gitExec and GitRun.withRepository (host `git` serialized per canonical repository root; `NodeLockPool` stays the Workspace graph lock and stays off fetch)
       2. [x] Host credential helper (git’s, not Ambit’s)
 
 4. **Server Actor**

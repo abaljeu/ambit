@@ -85,14 +85,15 @@ Parse and persist move text between disk and the graph.
 [x] `WorkspaceGit.withWorkTreeGate` ([Workspace git](../../src/Server/WorkspaceGit.fs)) and the `GitRun` private gate in `gitExec` ([Git run](../../src/Shared/dotnet/GitRun.fs)) are removed by [31 — Migrate onto the workspace lock](../../plan/core-refinement/issues/31-migrate-onto-the-workspace-lock.md).
 [x] Persist, parse-thread file use, git Load, and git Save use `NodeLockPool.withLock`, including the git Save commit.
 [x] A coalesced path move holds `NodeLockPool.withLock` on the moved node. `File.Move` or `Directory.Move` runs inside that action.
-[x] `withWorkTreeGate` and the `GitRun` private gate are gone from Persist and git paths. `NodeLockPool.withLock` is the only protocol on those paths.
+[x] `withWorkTreeGate` and the former `GitRun` private work-tree gate are gone from Persist and git paths. `NodeLockPool.withLock` is the graph and file lock protocol on those paths.
+[x] `GitRun.withRepository` holds a reentrant per-repository lock keyed by canonical repository root across `GitRun.gitExec`, `GitRun.gitCapture`, and multi-step repository git sequences so concurrent git operations wait instead of colliding on `.git/index.lock`. Callers that take both locks acquire `NodeLockPool.withLock` before `GitRun.withRepository`.
 [x] There is one graph. The pool stores no graph. Conflict checks read the live graph passed with the request.
 [x] An absent node conflicts with nothing.
 [ ] A request waits on the same node, a taken ancestor, or a taken descendant.
 [ ] Locks are held only long enough to transfer data. A holder calls `withLock` once, runs a finite algorithm, and then releases.
 [x] A holder that already holds a pool lock and requests another gets `Error HolderHoldsLock` immediately instead of waiting. The same thread is `Environment.CurrentManagedThreadId`. That reject is how the pool enforces that nobody takes two locks. It prevents a holder waiting on itself.
 [ ] A Directory or Workspace `withLock` waits while a conflicting request is in flight. A new conflicting `withLock` waits until that release.
-[x] Fetch runs to completion first. Fetch holds no `withLock`.
+[x] Fetch runs to completion first. Fetch holds `GitRun.withRepository` and holds no `NodeLockPool.withLock`.
 [x] The Workspace `withLock` covers the pull. The pull merges the fetched commits and marks the arrived nodes Unparsed. The lock then releases.
 [x] `Notice.NodeReceived` fires once per node, when the server first holds that node's bytes. A WebDAV PUT posts it while the File node is still PullingFile. A later PUT posts `Notice.NodeUnparsed` and posts no `Notice.NodeReceived`. Git pull posts `Notice.NodeReceived` only for a file the server never held. A file already received is marked Unparsed and gets no `Notice.NodeReceived`.
 [x] git Save calls `withLock` on the Workspace node for the commit.

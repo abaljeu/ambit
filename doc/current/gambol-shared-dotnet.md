@@ -26,6 +26,7 @@ This library holds shared F# that Fable must not compile.
 ## Parts
 
 [x] Files: auth tokens, process and git execution, [Workspace file sync](workspace-file-sync.md), document assembly, and lazy-load reconciliation.
+[x] [GitRun.fs](src/Shared/dotnet/GitRun.fs): sole git process entry point, with reentrant per-repository serialization through `GitRun.withRepository`.
 
 ## Depends on
 

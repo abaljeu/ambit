@@ -115,7 +115,8 @@ module GithubTransportActor =
             git.commitAll locked.root message None
             |> Result.bind next)
 
-    /// Commit under the Workspace lock, then fetch with no lock.
+    /// Commit under the Workspace lock, then fetch under the repository
+    /// lock with no Workspace lock.
     let private commitFetched git locked message =
         match
             commitInLock git locked message (fun committed ->
@@ -208,7 +209,8 @@ module GithubTransportActor =
         | Ok result -> return result
     }
 
-    /// Commit, unlocked fetch, then the locked merge and Unparsed mark.
+    /// Commit, fetch without the Workspace lock, then the locked merge
+    /// and Unparsed mark.
     let private commitFetchAndMark git locked target message = async {
         match commitFetched git locked message with
         | Error err -> return Error err
