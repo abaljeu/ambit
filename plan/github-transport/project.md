@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: Server Actor pulls from and pushes to a Workspace GitHub remote (round-trip v1: remote-wins pull, fast-forward push). After [[plan/core-refinement/project.md]] is done, this Project only locks the workspace, receives the files, and informs the revised Core of changes; Core works through the updates. The App stays thin. Skip on that remote is whatever `.gitignore` already says.
-Updated: 2026-11-20
+Updated: 2026-12-26
 Started: 2026-09-27
 Actual: 19h15m
 
@@ -47,3 +47,7 @@ Actual: 19h15m
 - 2026-09-27 — [14 — Route Load and Save by path pre-pick](issues/14-route-load-save-by-pre-pick.md) done. Plain commands resolve the Workspace remote through PathPick; explicit git and desk pre-picks bypass that choice; the load/save command request crosses the mailbox and actor pool, where Git starts the Server Actor and Desk continues the existing App path.
 - 2026-09-27 — [15 — Keep the App outside Server Actor hosting](issues/15-keep-app-outside-actor-hosting.md) done. Repository-boundary tests keep GitRun, the Server Actor host, and GitHub remote, tracked-branch, and credential state out of the App; command tests preserve Load/Save pre-picks and the Server request door.
 - 2026-12-03 — [25 — Pace server functions](issues/25-pace-server-functions.md) Other hot loops narrowed to the sites already paced. The daily save walk and the AI extract pack write move to [34 — Pace the daily save walk and AI extract pack write](issues/34-pace-daily-save-and-ai-extract-pack.md) (`defined`, not started).
+- 2026-12-25 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) — Status `investigate`. Bug-fixing, opened after Alan hit a self-clearing git lock clash on Azure in a repository used exclusively by Ambit.
+- 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `build`. Investigate found that `GitRun` starts `git` with no repository lock, and that daily git save, HTTP save, WebDAV, remotes, persist `ensureInit`, and unlocked actor fetch/push bypass `NodeLockPool`. Serialization belongs at both the per-repository `GitRun` lock and the multi-step sequence hold. Report: [35-investigate.md](issues/35-serialize-git-operations-per-repository/35-investigate.md).
+- 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `review`. Build added a reentrant per-repository lock in `GitRun` and held that lock across `GitSave.commitAll`, `WorkspaceGit` multi-step sequences, and git Load/Save git clusters. Report: [35-build.md](issues/35-serialize-git-operations-per-repository/35-build.md).
+- 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `build`. Review found git Load/Save hold the repository lock in separate clusters, and [35-investigate.md](issues/35-serialize-git-operations-per-repository/35-investigate.md) names one sequence from the first git call through push or merge. Report: [35-review.md](issues/35-serialize-git-operations-per-repository/35-review.md).
