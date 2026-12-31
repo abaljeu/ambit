@@ -20,7 +20,7 @@ Find and Move share one Actor. Query does not use this Actor.
 
 [x] One walk, off the mailbox, then stop. No continuation cursor.
 [ ] Trash: the walk skips trash unless the start Node is TRASH. TRASH id: [GraphBuild](../../src/Shared/GraphBuild.fs) `trashId`.
-[x] The server list lists each Node id once. `SearchDialog.applyServerReply` installs the Want answer `nodes` list, keeps the residency hits, and appends the server hits whose Node ids the client search did not find.
+[x] The server list lists each Node id once. `SearchDialog.applyServerReply` installs the carried Want answer `nodes` and `childMap`, keeps the residency hits, and appends the server hits whose Node ids the client search did not find.
 [x] Cap: the client search stops at 200 hits. The server walk stops at `SearchPicture.Request.count`. The client reply room is the space under `count` after excluded Node ids leave. `SearchDialog.searchPictureCount` is that cap on the client request and on the quiet-gap gate. Find and Move share that cap.
 
 ## Job
@@ -56,7 +56,7 @@ Find and Move share one Actor. Query does not use this Actor.
 }
 ```
 
-[x] Result fields: `ids` (array of Node id strings), hit Headers on the Want answer `nodes` list, and the reply-match `text` (string) or `generation` (number).
+[x] Result fields: `ids` (array of Node id strings), hit and ancestor Headers on the Want answer `nodes` list, their child-id lists on `childMap`, and the reply-match `text` (string) or `generation` (number).
 
 ```json
 {
@@ -67,6 +67,7 @@ Find and Move share one Actor. Query does not use this Actor.
       "id": "550e8400-e29b-41d4-a716-446655440001",
       "text": "quarterly report",
       "name": null,
+      "owner": "00000000-0000-0000-0000-000000000000",
       "cssClasses": [],
       "kind": "normal",
       "documentState": "current",
@@ -76,7 +77,10 @@ Find and Move share one Actor. Query does not use this Actor.
       "changedVersion": 0,
       "updateTime": 0
     }
-  ]
+  ],
+  "childMap": {
+    "550e8400-e29b-41d4-a716-446655440001": []
+  }
 }
 ```
 
@@ -89,6 +93,7 @@ Find and Move share one Actor. Query does not use this Actor.
       "id": "550e8400-e29b-41d4-a716-446655440001",
       "text": "quarterly report",
       "name": null,
+      "owner": "00000000-0000-0000-0000-000000000000",
       "cssClasses": [],
       "kind": "normal",
       "documentState": "current",
@@ -98,7 +103,10 @@ Find and Move share one Actor. Query does not use this Actor.
       "changedVersion": 0,
       "updateTime": 0
     }
-  ]
+  ],
+  "childMap": {
+    "550e8400-e29b-41d4-a716-446655440001": []
+  }
 }
 ```
 
@@ -124,4 +132,4 @@ The Browser posts the start JSON to `POST /ambit/search`. The `200` body is the 
 
 ## Explanation
 
-The cap of 200 keeps one search from returning the whole Graph. The client algorithm stops at 200 first. The Actor uses that same algorithm. Hit Headers for that reply ride the Want answer `nodes` list.
+The cap of 200 keeps one search from returning the whole Graph. The client algorithm stops at 200 first. The Actor uses that same algorithm. Hit and ancestor Headers for that reply ride the Want answer `nodes` list paired with their child-id lists on `childMap`.

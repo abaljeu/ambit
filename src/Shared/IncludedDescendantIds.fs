@@ -41,23 +41,48 @@ module IncludedDescendantIds =
         | None -> [ startId ]
         | Some sid -> List.rev (walk [] startId sid)
 
-    /// `found` in order, then each node's direct children that are not
-    /// already listed. One rank. An absent childMap adds no children.
-    let plusChildrenOfEach (graph: Graph) (found: NodeId list) : NodeId list =
-        let extras, _ =
-            found
+    let private directChildrenNotIn
+        (graph: Graph)
+        (seen: Set<NodeId>)
+        (parents: NodeId list)
+        : NodeId list * Set<NodeId> =
+        let extrasRev, seen' =
+            parents
             |> List.fold
-                (fun (acc, seen) parentId ->
+                (fun (acc, seenAcc) parentId ->
                     match GraphChildren.tryGet graph parentId with
-                    | None -> acc, seen
+                    | None -> acc, seenAcc
                     | Some children ->
                         children
                         |> List.fold
-                            (fun (acc, seen) child ->
-                                if Set.contains child.id seen then
-                                    acc, seen
+                            (fun (childAcc, childSeen) child ->
+                                if Set.contains child.id childSeen then
+                                    childAcc, childSeen
                                 else
-                                    child.id :: acc, Set.add child.id seen)
-                            (acc, seen))
-                ([], Set.ofList found)
-        found @ List.rev extras
+                                    child.id :: childAcc,
+                                    Set.add child.id childSeen)
+                            (acc, seenAcc))
+                ([], seen)
+        List.rev extrasRev, seen'
+
+    /// `found` in order, then each node's direct children that are not
+    /// already listed. One rank. An absent childMap adds no children.
+    let plusChildrenOfEach (graph: Graph) (found: NodeId list) : NodeId list =
+        let extras, _ = directChildrenNotIn graph (Set.ofList found) found
+        found @ extras
+
+    /// Up to `levels` breadth-first child ranks below `seed` (excluding `seed`),
+    /// skipping ids already in `seen`. Each parent is visited at most once.
+    let breadthFirstChildLevels
+        (levels: int)
+        (graph: Graph)
+        (seen: Set<NodeId>)
+        (seed: NodeId list)
+        : NodeId list =
+        let rec loop remaining frontier seenAcc levelsRev =
+            if remaining <= 0 || List.isEmpty frontier then
+                levelsRev |> List.rev |> List.concat
+            else
+                let next, seen' = directChildrenNotIn graph seenAcc frontier
+                loop (remaining - 1) next seen' (next :: levelsRev)
+        loop levels seed seen []

@@ -145,9 +145,52 @@ let ``truncationGraph drops Load-only nested Workspace children`` () =
         |> setChildren wsId [ ChildNode.owner dirId ]
         |> setChildren Graph.workspacesId [ ChildNode.owner wsId ]
     let scoped = BootCache.truncationGraph graph None
-    Assert.True(scoped.nodes.ContainsKey wsId)
-    Assert.Equal(Unloaded, Graph.childrenStatus scoped wsId)
+    Assert.True(GraphChildren.isLoaded scoped Graph.workspacesId)
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner wsId ],
+        GraphChildren.get scoped Graph.workspacesId)
+    Assert.False(scoped.nodes.ContainsKey wsId)
     Assert.False(scoped.nodes.ContainsKey dirId)
+    Assert.True(
+        scoped.nodes
+        |> Map.forall (fun id _ -> Graph.childrenStatus scoped id = Loaded))
+
+[<Fact>]
+let ``truncationGraph with savedZoom inside Workspace keeps every Resident Node Loaded`` () =
+    let wsId, dirId, fileId, otherId, noteId =
+        NodeId.New(), NodeId.New(), NodeId.New(), NodeId.New(), NodeId.New()
+    let mkSpec id label owner kind =
+        Node.Create(
+            id, text = label, name = Filename.create label,
+            owner = owner, kind = Special kind)
+    let note = Node.Create(noteId, text = "note", owner = fileId)
+    let graph =
+        Graph.create ()
+        |> addDetachedMany
+            [ mkSpec wsId "home" Graph.workspacesId Workspace
+              mkSpec dirId "docs" wsId Directory
+              mkSpec fileId "a.md" dirId File
+              mkSpec otherId "b.md" dirId File
+              note ]
+        |> setChildren Graph.workspacesId [ ChildNode.owner wsId ]
+        |> setChildren wsId [ ChildNode.owner dirId ]
+        |> setChildren dirId [ ChildNode.owner fileId; ChildNode.owner otherId ]
+        |> setChildren fileId [ ChildNode.owner noteId ]
+    let scoped = BootCache.truncationGraph graph (Some dirId)
+    let siteMap, _ = ViewModelSiteMap.buildSiteMapFrom scoped dirId (Sid 0)
+    Assert.True(scoped.nodes.ContainsKey wsId)
+    Assert.True(scoped.nodes.ContainsKey dirId)
+    Assert.False(scoped.nodes.ContainsKey fileId)
+    Assert.False(scoped.nodes.ContainsKey otherId)
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner fileId; ChildNode.owner otherId ],
+        GraphChildren.get scoped dirId)
+    Assert.True(
+        scoped.nodes
+        |> Map.forall (fun id _ -> Graph.childrenStatus scoped id = Loaded))
+    Assert.Equal<NodeId list>(
+        [ fileId; otherId ],
+        Want.compose scoped siteMap dirId)
 
 [<Fact>]
 let ``graphFingerprint is stable for the same Graph and changes when ROOT text changes`` () =

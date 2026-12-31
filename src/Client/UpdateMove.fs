@@ -132,14 +132,13 @@ let tryMoveNodeFromTo
     (model: VM)
     : Result<VM * Effect list, string> =
     let oldMode = trySaveContext model.mode
-    let live = readEditInputValue ()
-    let caret = readEditInputCursor ()
-    let textOps =
+    let textOps, caret =
         match model.selectedNodes, oldMode with
-        | Some sel, Some ctx ->
+        | Some sel, Some _ ->
             let editingId = focusedNodeId model.graph sel
-            tryTextCommitOps editingId live model.graph
-        | _ -> []
+            tryTextCommitOps editingId (readEditInputValue ()) model.graph,
+            readEditInputCursor ()
+        | _ -> [], 0
     match tryBuildMoveInputs too model with
     | None -> Error invalidMoveTargetMessage
     | Some (sel, from, selectedChildren, count, sameParent, insertIdx) ->

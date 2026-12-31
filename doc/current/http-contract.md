@@ -181,6 +181,7 @@ sequenceDiagram
         "id": "00000000-0000-0000-0000-000000000000",
         "text": "ROOT",
         "name": null,
+        "owner": "00000000-0000-0000-0000-000000000000",
         "cssClasses": [],
         "kind": "normal",
         "documentState": "current",
@@ -431,13 +432,14 @@ sequenceDiagram
 
 #### 2.12.3 Node
 
-1. [x] **Node.** A node has `id`, `text`, `name`, `cssClasses`, `kind`, `documentState`, `parseState`, `persistState`, and `updateTime`.
+1. [x] **Node.** A node has `id`, `text`, `name`, `owner`, `cssClasses`, `kind`, `documentState`, `parseState`, `persistState`, and `updateTime`.
 
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "text": "node text",
   "name": null,
+  "owner": "00000000-0000-0000-0000-000000000000",
   "cssClasses": [],
   "kind": "normal",
   "documentState": "current",
@@ -448,14 +450,15 @@ sequenceDiagram
 ```
 
 2. [x] **name.** `name` is a string or `null`.
-3. [x] **cssClasses.** `cssClasses` is a string array. On decode it is optional and the default is `[]`.
-4. [x] **kind.** `kind` is `"normal"` or `{ "type": "special", "kind": "<special>" }`.
-5. [x] **special kind.** `<special>` is `"workspaces"`, `"workspace"`, `"directory"`, or `"file"`.
-6. [x] **documentState.** `documentState` is `"current"`, `"unparsed"`, or `"noServerFile"`.
-7. [x] **parseState.** `parseState` is `"parsed"` or `"unparsed"`.
-8. [x] **persistState.** `persistState` is `"persisted"` or `"unpersisted"`.
-9. [x] **updateTime.** `updateTime` is an integer tick count.
-10. [ ] **Target node.** A node has `id` (`NodeId`, UUID), `text` (string), `name` (string or null), and `children` (`ChildHolder` array).
+3. [x] **owner.** `owner` is a `NodeId` UUID string identifying the Owner parent. On decode it is optional and defaults to `00000000-0000-0000-0000-000000000000`.
+4. [x] **cssClasses.** `cssClasses` is a string array. On decode it is optional and the default is `[]`.
+5. [x] **kind.** `kind` is `"normal"` or `{ "type": "special", "kind": "<special>" }`.
+6. [x] **special kind.** `<special>` is `"workspaces"`, `"workspace"`, `"directory"`, or `"file"`.
+7. [x] **documentState.** `documentState` is `"current"`, `"unparsed"`, or `"noServerFile"`.
+8. [x] **parseState.** `parseState` is `"parsed"` or `"unparsed"`.
+9. [x] **persistState.** `persistState` is `"persisted"` or `"unpersisted"`.
+10. [x] **updateTime.** `updateTime` is an integer tick count.
+11. [ ] **Target node.** A node has `id` (`NodeId`, UUID), `text` (string), `name` (string or null), and `children` (`ChildHolder` array).
 
 #### 2.12.4 Graph
 

@@ -1,5 +1,5 @@
 # 23 — Lazy Load reconcile uses ownership-complete chunks
-**Status**: build
+**Status**: try
 One job: The Server posts Lazy Load reconciliation ops in ownership-complete chunks so a mid-reconcile chunk failure or stop leaves every committed Node Owned with no detached stubs. Story path 17 **Emit Changes** in [Parse thread architecture](plan/parse-thread/arch.md) and the Found elsewhere item from [22 — Pace File Parse posts in ownership-complete chunks](../22-pace-file-parse-posts-in-ownership-complete-chunks/22-pace-file-parse-posts-in-ownership-complete-chunks-ticket.md) are the reason.
 
 Type: coding
@@ -30,26 +30,26 @@ Blockers: 22 — Pace File Parse posts in ownership-complete chunks
 
 ## Process
 
-1. [ ] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
-2. [ ] Change `postReconcileReport` in `src/Server/LazyLoadReconciliationServer.fs` to pass `GraphOnlyChangeChunks.splitOwnershipComplete listed.graph ops` instead of `GraphOnlyChangeChunks.split ops` to `postChangeOrders`.
-3. [ ] Add a test in `tests/Server.Tests/LazyLoadReconciliationServerTests.fs` verifying that a multi-chunk reconcile of more than `GraphOnlyChangeChunks.maxOps` added files applies every intermediate chunk with zero detached created Nodes (`ownerParentByChild`) and still paces between chunks. Write `23-build.md`.
+1. [x] If an input is missing or does not match this ticket, stop and name that input. Apply this step only to the lines that Checked Inputs in Cursor scope names.
+2. [x] Change `postReconcileReport` in `src/Server/LazyLoadReconciliationServer.fs` to pass `GraphOnlyChangeChunks.splitOwnershipComplete listed.graph ops` instead of `GraphOnlyChangeChunks.split ops` to `postChangeOrders`.
+3. [x] Add a test in `tests/Server.Tests/LazyLoadReconciliationServerTests.fs` verifying that a multi-chunk reconcile of more than `GraphOnlyChangeChunks.maxOps` added files applies every intermediate chunk with zero detached created Nodes (`ownerParentByChild`) and still paces between chunks. Write `23-build.md`.
 
 ## Outputs
 
-[ ] `src/Server/LazyLoadReconciliationServer.fs` — `postReconcileReport` chunks via `GraphOnlyChangeChunks.splitOwnershipComplete listed.graph ops`.
-[ ] `tests/Server.Tests/LazyLoadReconciliationServerTests.fs` — ``post-pull reconcile chunks keep every created node owned across prefixes`` (`server`).
-[ ] `23-build.md` with Size limit source file count (1) and test count (1).
+[x] `src/Server/LazyLoadReconciliationServer.fs` — `postReconcileReport` chunks via `GraphOnlyChangeChunks.splitOwnershipComplete listed.graph ops`.
+[x] `tests/Server.Tests/LazyLoadReconciliationServerTests.fs` — ``post-pull reconcile chunks keep every created node owned across prefixes`` (`server`).
+[x] `23-build.md` with Size limit source file count (1) and test count (1).
 
 ## Stop when
 
-[ ] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[x] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 
 ## Check
 
-[ ] Run `scripts/agent-test.sh` with no arguments.
-[ ] Run `scripts/agent-test.sh --filter` for each test the ticket names:
+[x] Run `scripts/agent-test.sh` with no arguments.
+[x] Run `scripts/agent-test.sh --filter` for each test the ticket names:
   - `server`: ``post-pull reconcile chunks keep every created node owned across prefixes``
   - `server`: ``post-pull paces between two Change orders``
-[ ] All executed tests pass.
-[ ] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
-[ ] A reader who reads only the One job line can say what the ticket builds.
+[x] All executed tests pass.
+[x] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[x] A reader who reads only the One job line can say what the ticket builds.

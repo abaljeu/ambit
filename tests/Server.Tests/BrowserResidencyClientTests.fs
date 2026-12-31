@@ -687,3 +687,79 @@ let ``consecutive Deletes across amended catch-up Poll converge without ServerRe
         Graph.children finalModel.graph Graph.trashId)
     Assert.Equal<ChildNode list>([], Graph.children finalModel.graph wsId)
 
+let private wireRoundTripNode (node: Node) : Node =
+    let json =
+        Thoth.Json.Newtonsoft.Encode.toString 0 (Serialization.encodeNode node)
+    match Thoth.Json.Newtonsoft.Decode.fromString Serialization.decodeNode json with
+    | Ok decoded -> decoded
+    | Error err -> failwith $"wireRoundTripNode failed: {err}"
+
+let private pollAnswerFor (server: Graph) (ids: NodeId list) : SyncResponse =
+    let edges, nodes = ResidentProjection.wantAnswer server ids
+    { events = []
+      nodes = nodes |> List.map wireRoundTripNode
+      childMap = edges }
+
+[<Fact>]
+let ``Poll arrivals complete zoomIngress breadcrumb to ROOT along zoomRoot owner chain`` () =
+    let grandId, parentId, refParentId, leafId =
+        NodeId.New(), NodeId.New(), NodeId.New(), NodeId.New()
+    let server =
+        Graph.create ()
+        |> Graph.addDetachedNode (Node.Create(grandId, text = "grand", owner = Graph.rootId))
+        |> Graph.addDetachedNode (Node.Create(parentId, text = "parent", owner = grandId))
+        |> Graph.addDetachedNode (Node.Create(refParentId, text = "refParent", owner = grandId))
+        |> Graph.addDetachedNode (Node.Create(leafId, text = "leaf", owner = parentId))
+        |> Graph.replace Graph.rootId 0 [] [ ChildNode.owner grandId ]
+        |> requireOk "root"
+        |> Graph.replace grandId 0 [] [ ChildNode.owner parentId; ChildNode.owner refParentId ]
+        |> requireOk "grand"
+        |> Graph.replace parentId 0 [] [ ChildNode.owner leafId ]
+        |> requireOk "parent"
+        |> Graph.replace refParentId 0 [] [ ChildNode.ofOwnership Ownership.Ref leafId ]
+        |> requireOk "refParent"
+    let baseBrowser = ResidentProjection.visibleClosureGraph None server
+    let leafEdges, leafNodes = ResidentProjection.wantAnswer server [ leafId ]
+    let browser0 =
+        ResidentProjection.installWantAnswer
+            leafEdges
+            (leafNodes |> List.map wireRoundTripNode)
+            baseBrowser
+        |> requireOk "install leaf"
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 leafId (Sid 0)
+    let model0 = modelFor browser0 siteMap0 nextId0 leafId
+    Assert.Equal<NodeId list>([ parentId ], UpdateHelpers.currentWant model0)
+    let model1, effects1 =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server [ parentId ], None, Some EventId.zero)))
+            model0
+    Assert.Equal<(NodeId * int) list>([ (parentId, 0) ], model1.zoomIngress)
+    Assert.Equal<NodeId list>([ grandId ], UpdateHelpers.currentWant model1)
+    Assert.Contains(effects1, function | PollServer _ -> true | _ -> false)
+    let model2, _ =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server [ grandId ], None, Some EventId.zero)))
+            model1
+    Assert.Equal<NodeId list>(
+        [ Graph.rootId; grandId; parentId; leafId ],
+        ViewModel.zoomIngressPathIds leafId model2.zoomIngress)
+    Assert.Equal<NodeId list>([], UpdateHelpers.currentWant model2)
+    let refEdges, refNodes = ResidentProjection.wantAnswer server [ refParentId ]
+    let refBrowser =
+        ResidentProjection.installWantAnswer
+            refEdges
+            (refNodes |> List.map wireRoundTripNode)
+            browser0
+        |> requireOk "install refParent"
+    let refSite, refNext = ViewModel.buildSiteMapFrom refBrowser leafId (Sid 0)
+    let refModel0 =
+        { modelFor refBrowser refSite refNext leafId with
+            zoomIngress = [ (refParentId, 0) ] }
+    let refModel1, _ =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server [ grandId ], None, Some EventId.zero)))
+            refModel0
+    Assert.Equal<NodeId list>(
+        [ Graph.rootId; grandId; refParentId; leafId ],
+        ViewModel.zoomIngressPathIds leafId refModel1.zoomIngress)
+

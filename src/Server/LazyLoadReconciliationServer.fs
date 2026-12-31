@@ -218,7 +218,9 @@ module LazyLoadReconciliationServer =
                 let! result =
                     postChangeOrders
                         listed
-                        (GraphOnlyChangeChunks.split ops)
+                        (GraphOnlyChangeChunks.splitOwnershipComplete
+                            listed.graph
+                            ops)
                 match result with
                 | Ok () ->
                     postAfterChange listed report
