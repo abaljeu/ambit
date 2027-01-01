@@ -8,7 +8,7 @@ This issue and issue 22 form one pair.
 
 **See also:** [[plan/selective-client-loading/spec.md]] (single-target Load through single-flight sync); [[plan/selective-client-loading/issues/14-simplify-selective-loading.md]] (User surface and Load; Synchronization and projected correctness); [[src/Shared/WorkspaceUploadStructure.fs]]; [[tests/Shared.Tests/WorkspaceUploadStructureTests.fs]].
 
-**Status:** ready-for-agent
+**Status:** cancelled
 
 - [ ] Load keeps its current source filters and its current push and parse steps, including how parsing reconciles source content into the Graph. Load runs these steps before it checks if the target needs its Workspace.
 - [ ] When a target has Unloaded children, Load fetches the target's complete owning Workspace from the server. Load then installs that Workspace on the client.
@@ -21,3 +21,4 @@ This issue and issue 22 form one pair.
 ## Comments
 
 - 2026-09-02: Parked from WORK.md. Added HITL and artifact links.
+- 2027-01-01: Status `cancelled`. Superseded by edges-plus-Nodes Load in [09 — Migrate Server Sync doors](plan/browser-residency/issues/09-migrate-server-sync-doors.md) and [12 — Contract old Load Fetch packages](plan/browser-residency/issues/12-contract-old-load-fetch-packages.md).

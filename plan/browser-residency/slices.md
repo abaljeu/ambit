@@ -18,5 +18,5 @@ One line per ticket, in order.
 | 15 | [15 — Walk zoomRoot owners to ROOT and four breadth-first child levels in Want](issues/15-walk-zoomroot-owners-and-four-levels/15-walk-zoomroot-owners-and-four-levels-ticket.md) | try |
 | 16 | [16 — Page Want past unanswered IDs, start Poll on view changes, and keep Want answers when busy](issues/16-responsive-unanswered-safe-want-poll-loop/16-responsive-unanswered-safe-want-poll-loop-ticket.md) | try |
 | 13 | [13 — Skip an already-applied Event](issues/13-skip-already-applied-event.md) | try |
-| 04 | [04 — Retire selective hollow-click and resident-only Find assumptions](issues/04-retire-selective-hollow-click-find.md) | defined |
-| 05 | [05 — Chart server-mode Find](issues/05-chart-server-mode-find.md) | needs-info |
+| 04 | [04 — Retire selective hollow-click and resident-only Find assumptions](issues/04-retire-selective-hollow-click-find.md) | done |
+| 05 | [05 — Chart server-mode Find](issues/05-chart-server-mode-find.md) | cancelled |
