@@ -11,19 +11,17 @@ module DocumentOpImpact =
             else
                 None)
 
-    let private introducedChildren (oldChildren: ChildNode list) (newChildren: ChildNode list) =
-        newChildren
-        |> List.filter (fun nc ->
-            oldChildren
-            |> List.exists (fun oc -> oc.id = nc.id && oc.ref = nc.ref)
-            |> not)
+    let private introducedChildren
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        =
+        GraphQuery.excludeExistingChildren oldChildren newChildren
 
-    let private removedChildren (oldChildren: ChildNode list) (newChildren: ChildNode list) =
-        oldChildren
-        |> List.filter (fun oc ->
-            newChildren
-            |> List.exists (fun nc -> nc.id = oc.id && nc.ref = oc.ref)
-            |> not)
+    let private removedChildren
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        =
+        GraphQuery.excludeExistingChildren newChildren oldChildren
 
     let private childListDelta (oldChildren: ChildNode list) (newChildren: ChildNode list) =
         (removedChildren oldChildren newChildren)

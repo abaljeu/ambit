@@ -481,23 +481,25 @@ module GraphBuild =
     let private idsOf (kids: ChildNode list) : Set<NodeId> =
         kids |> List.fold (fun acc child -> Set.add child.id acc) Set.empty
 
-    let private ownerEdgesTo (childId: NodeId) (kids: ChildNode list) : int =
+    let private incrementCount
+        (id: NodeId)
+        (counts: Map<NodeId, int>)
+        : Map<NodeId, int> =
+        let n = Map.tryFind id counts |> Option.defaultValue 0
+        Map.add id (n + 1) counts
+
+    let private ownerEdgeCounts (kids: ChildNode list) : Map<NodeId, int> =
         kids
         |> List.fold
-            (fun n child ->
-                if child.id = childId && child.ref = Ownership.Owner then
-                    n + 1
-                else
-                    n)
-            0
+            (fun acc child ->
+                match child.ref with
+                | Ownership.Ref -> acc
+                | Ownership.Owner -> incrementCount child.id acc)
+            Map.empty
 
     let private countsOfOwners (parents: NodeId list) : Map<NodeId, int> =
         parents
-        |> List.fold
-            (fun acc parentId ->
-                let n = Map.tryFind parentId acc |> Option.defaultValue 0
-                Map.add parentId (n + 1) acc)
-            Map.empty
+        |> List.fold (fun acc parentId -> incrementCount parentId acc) Map.empty
 
     /// `fromNodes` folds parents in ascending id and prepends each Owner edge,
     /// so the stored list is parent-id descending with each parent repeated.
@@ -529,11 +531,11 @@ module GraphBuild =
 
     let private updateChildOwners
         (parentId: NodeId)
+        (ownerCounts: Map<NodeId, int>)
         (childId: NodeId)
-        (newKids: ChildNode list)
         (maps: OwnerMaps)
-        =
-        let newCount = ownerEdgesTo childId newKids
+        : OwnerMaps =
+        let newCount = Map.tryFind childId ownerCounts |> Option.defaultValue 0
         let current =
             Map.tryFind childId maps.ownerParentsByChild
             |> Option.defaultValue []
@@ -582,11 +584,12 @@ module GraphBuild =
         (affected: Set<NodeId>)
         (graph: Graph)
         =
+        let ownerCounts = ownerEdgeCounts updatedChildren
         let maps =
             affected
             |> Set.fold
                 (fun acc childId ->
-                    updateChildOwners parentId childId updatedChildren acc)
+                    updateChildOwners parentId ownerCounts childId acc)
                 { ownerParentByChild = graph.ownerParentByChild
                   ownerParentsByChild = graph.ownerParentsByChild }
         maps.ownerParentByChild, maps.ownerParentsByChild
