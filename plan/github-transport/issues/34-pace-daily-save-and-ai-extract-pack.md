@@ -1,6 +1,6 @@
 # 34 — Pace the daily save walk and AI extract pack write
 
-**Status:** `review`
+**Status:** `try`
 **Type:** coding
 **Blocked by:** nothing
 
