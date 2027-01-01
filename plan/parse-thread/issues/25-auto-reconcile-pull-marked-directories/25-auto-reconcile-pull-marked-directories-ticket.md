@@ -13,7 +13,7 @@ Alan signed each item on 2026-12-25.
 
 - [x] **Per-pull Directory cap** — Uncapped. After `reconcileFromChanges`, the enqueue pushes every distinct `containingDirectoryIds` id that remains Unparsed. The enqueue uses no `backgroundDirectoryCap`.
 - [x] **Background slice pause** — Keep `ServerRunRegistry.sliceMilliseconds`, which is 100. Background drain and user Load drain both use `ServerRunRegistry.afterSlice`. That pause is the one 25 — Pace server functions set for the Azure Free plan short window of under 60% CPU. The build keeps that one timing constant. Field testing may later show a need for a second timing constant.
-- [x] **08 — Re-enable recursive update: enqueue on MarkUnparsed** — That ticket is the same job. When this ticket builds, mark 08 — Re-enable recursive update: enqueue on MarkUnparsed Status `superseded`.
+- [x] **08 — Re-enable recursive update: enqueue on MarkUnparsed** — That ticket is the same job and is marked Status `cancelled` as superseded by this ticket.
 
 ## Inputs
 
@@ -35,7 +35,7 @@ Alan signed each item on 2026-12-25.
 [x] **Parse stop handles** — `ServerRunRegistry.registerParseUnblock` and `registerParseJoin` hold the parse thread stop and join. `ParseStack.create` and `ParseThread.startInner` register those handles.
 [x] **Pull mark tests** — ``git Load pull marks a received file and its directory Unparsed`` in `tests/Server.Tests/GithubTransportLoadPullTests.fs` checks the Load pull mark. ``git Save pull marks the containing Directory Unparsed for an added file`` and ``git Save pull marks the containing Directory Unparsed for a removed file`` check the Save pull mark. Those tests stop at the Unparsed mark.
 [x] **Parse stack LIFO test** — ``ParseStack push then consumer is LIFO`` in `tests/Server.Tests/ParseThreadLoadTests.fs` checks the foreground stack.
-[x] **Azure budget** — [25 — Pace server functions](plan/github-transport/issues/25-pace-server-functions.md) records the Azure Free plan budget: under 60% CPU over a short window, and under 5% CPU as a daily average. `sliceMilliseconds` is the pause that ticket set for that short window. [27 — Field test the Load trial sequence](plan/github-transport/issues/27-field-test-the-load-trial-sequence.md) checks that budget on the deployed app. 08 — Re-enable recursive update: enqueue on MarkUnparsed waits on that same budget and on 27 — Field test the Load trial sequence.
+[x] **Azure budget** — [25 — Pace server functions](plan/github-transport/issues/25-pace-server-functions.md) records the Azure Free plan budget: under 60% CPU over a short window, and under 5% CPU as a daily average. `sliceMilliseconds` is the pause that ticket set for that short window. [27 — Field test the Load trial sequence](plan/github-transport/issues/27-field-test-the-load-trial-sequence.md) checks that budget on the deployed app. 08 — Re-enable recursive update: enqueue on MarkUnparsed waited on that same budget and on 27 — Field test the Load trial sequence before this ticket superseded it.
 [x] **22 — Pace File Parse posts in ownership-complete chunks** — [22 — Pace File Parse posts in ownership-complete chunks](plan/parse-thread/issues/22-pace-file-parse-posts-in-ownership-complete-chunks/22-pace-file-parse-posts-in-ownership-complete-chunks-ticket.md) chunks `ParseThread.postParseOps` with `GraphOnlyChangeChunks.splitOwnershipComplete`, posts each chunk, and paces between accepted chunks. Directory reconcile ops travel through that same `postParseOps`.
 
 ### Reference
@@ -57,7 +57,6 @@ Alan signed each item on 2026-12-25.
 [ ] Change `DocumentParseLimits`, `GraphOnlyChangeChunks.maxOps`, or the ownership-complete chunker that 22 — Pace File Parse posts in ownership-complete chunks builds.
 [ ] Add `backgroundDirectoryCap`.
 [ ] Add `backgroundSliceMilliseconds`.
-[ ] Edit 08 — Re-enable recursive update: enqueue on MarkUnparsed in this ticket's pull request. That Status change waits until this ticket builds.
 
 ## Process
 
@@ -67,8 +66,7 @@ Alan signed each item on 2026-12-25.
 4. [ ] Change `ParseThread.bootCore` in `src/Server/ParseThread.fs` to start that consumer, keep user Load on the foreground push, and register the background push on `ServerRunRegistry`. After each background Directory drain, keep `ServerRunRegistry.afterSlice`. User Load drain keeps `ServerRunRegistry.afterSlice`.
 5. [ ] After `reconcileFromChanges` posts a successful Change, read the Graph, keep each `containingDirectoryIds` id whose parse state is still Unparsed, and push every remaining id onto the background queue. The enqueue has no `backgroundDirectoryCap`. Workspace Load and Save's pull both reach this enqueue through `GithubTransportActor.markChanged`. Directory reconcile stays one-level and directory-only. Received File Nodes stay off the background queue.
 6. [ ] Keep `requeueOnUnparsed` false. Keep `planDirectoryReconcile` `push = []`.
-7. [ ] Mark 08 — Re-enable recursive update: enqueue on MarkUnparsed Status `superseded`.
-8. [ ] Add the four tests named in Outputs. Write `25-build.md`.
+7. [ ] Add the four tests named in Outputs. Write `25-build.md`.
 
 ## Outputs
 
@@ -76,7 +74,6 @@ Alan signed each item on 2026-12-25.
 [ ] `src/Server/ParseThread.fs` — boot wires both pushes and the consumer. Background drain uses `ServerRunRegistry.afterSlice`.
 [ ] `src/Server/ServerRunRegistry.fs` — background push handle. `sliceMilliseconds` stays the pause.
 [ ] `src/Server/LazyLoadReconciliationServer.fs` — after a successful `reconcileFromChanges`, push every remaining Unparsed containing Directory Node id onto the background queue.
-[ ] 08 — Re-enable recursive update: enqueue on MarkUnparsed — Status `superseded` when this ticket builds.
 [ ] `tests/Server.Tests/ParseThreadLoadTests.fs` — the Parse stack tests named below.
 [ ] `tests/Server.Tests/GithubTransportLoadPullTests.fs` — the pull tests named below.
 [ ] ``background Parse queue drains after the foreground Load stack`` — push one background Directory Node id, then push one user Load id; the consumer returns the user Load id first, then the background id.
