@@ -26,6 +26,9 @@ What it does: A git pull happens only when the subject is a Workspace. Workspace
 [x] Load of a markdown File of about 200 lines finishes with the Nodes built.
 [x] Load of a File Node whose markdown already has outline children finishes with the Nodes built.
 [x] Those Loads do not fail with "change processing timed out".
+[x] Load of a File whose text is at most 50,000 UTF-16 code units finishes with the Nodes built.
+[x] A parse that stops or fails mid-post leaves that File Unparsed.
+[x] A later Load of that File finishes with the Nodes built.
 
 ## Save
 
@@ -37,6 +40,7 @@ What it does: `Ctrl+S` and `Ctrl+Shift+<` both run Save. Plain Save runs git Sav
 [x] A file that arrives is Unparsed.
 [x] A new file, a removed file, or a renamed file marks the folder it enters or leaves Unparsed. A file at the top of the workspace marks the workspace Unparsed.
 [x] A changed file that stays in its folder leaves that folder Current.
+[x] Overlapping git operations on one repository wait in order instead of failing on a git lock.
 
 ## Insert…
 

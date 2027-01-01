@@ -8,7 +8,7 @@
 
 **See also:** [[plan/selective-client-loading/spec.md]] (Workspace-selection refusal and package deduplication); [[plan/selective-client-loading/issues/14-simplify-selective-loading.md]] (selected-target resolution and Workspace packages).
 
-**Status:** ready-for-agent
+**Status:** cancelled
 
 - [ ] One Load call carries every selected target, not just one. Load marks each target as Loaded or Unloaded.
 - [ ] When every selected target belongs to one Workspace, Load runs its current source steps in their current order for the whole selection.
@@ -22,3 +22,4 @@
 ## Comments
 
 - 2026-09-02: Parked from WORK.md. Parent: [[plan/selective-client-loading/spec.md]].
+- 2027-01-01: Status `cancelled`. Multi-Workspace refusal and edges-plus-Nodes Load are delivered through [09 — Migrate Server Sync doors](plan/browser-residency/issues/09-migrate-server-sync-doors.md) and [12 — Contract old Load Fetch packages](plan/browser-residency/issues/12-contract-old-load-fetch-packages.md).

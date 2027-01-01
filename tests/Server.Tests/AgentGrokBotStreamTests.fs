@@ -74,7 +74,8 @@ let private packedExtract host (seeded: SeededAsk) =
             return ""
         | Ok s ->
             match
-                AiExtractPack.packExtract
+                AiExtractPack.packExtractWithPace
+                    ignore
                     s.graph
                     seeded.zoomId
                     seeded.zoomId

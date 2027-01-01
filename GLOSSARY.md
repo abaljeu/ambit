@@ -40,7 +40,7 @@ Local Markdown under `plan/` for specs and issues; see [[plan/CONTEXT.md]]. Not 
 _Avoid_: backlog, GitHub issues, GitLab issues, tickets board
 
 **master**:
-The place squashed merges from `ready` land, one commit each. Procedure: [[.agents/skills/git-master/SKILL.md]].
+The place squashed merges from `ready` land, one commit each.
 
 **Original branch**:
 Retired. Use **dev**, **ready**, **master**, and **staging**. See [[.agents/skills/git-protocol/SKILL.md]].

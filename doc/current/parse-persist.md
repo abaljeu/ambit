@@ -23,11 +23,20 @@ Parse and persist move text between disk and the graph.
 ## Parse
 
 [x] The parse thread takes a File Node from the stack. [Document persist write](../../src/Server/DocumentPersistWrite.fs) `planParseFile` turns that file's disk text into graph ops.
-[x] [Import document](../../src/Shared/dotnet/ImportDocument.fs) `planParseFile` marks an Unparsed File Node Current.
+[x] [Document parse limits](../../src/Shared/DocumentParseLimits.fs) `refuseText` refuses text over 50,000 UTF-16 code units or 100,000 UTF-16 bytes before planning ops. `DocumentPersistWrite.preparedParseText` and [Import document](../../src/Shared/dotnet/ImportDocument.fs) `planParseFile` call `refuseText`.
+[x] Import document `planParseFile` marks an Unparsed File Node Current.
 [x] A plan Error in `parseFile` or `parseDirectory` posts `Notice.ParseFailed` with that error text. The File Node, Directory Node, or Workspace Node stays Unparsed.
 [x] `latestNoticeMessage` in [Sync logic](../../src/Shared/SyncLogic.fs) keeps the latest Notice message a reader accepts. `persistFailedMessage` passes `Notice.PersistFailed`. `parseFailedMessage` passes `Notice.ParseFailed`.
 [x] `pollDone` in [Client update](../../src/Client/Update.fs) sets `lastCmdResult` from `persistFailedMessage`, then from `parseFailedMessage`. A poll that holds both notices shows the parse message. `loadDone` sets the Load result from `parseFailedMessage` after the Load payload applies.
 [o] File parse posts ops through [Parse thread](../../src/Server/ParseThread.fs) `postParseOps`. That post is the existing graph-only Change door.
+[x] `postParseOps` splits File Parse and Directory reconcile ops with [Graph only change chunks](../../src/Shared/GraphOnlyChangeChunks.fs) `splitOwnershipComplete`. The chunk bound is `GraphOnlyChangeChunks.maxOps`.
+[x] [Lazy load reconciliation server](../../src/Server/LazyLoadReconciliationServer.fs) `postReconcileReport` splits reconciliation ops with `GraphOnlyChangeChunks.splitOwnershipComplete`.
+[x] After each accepted chunk that still has a later chunk, `postParseOps` paces with a stop-cancellable async wait using [Server run registry](../../src/Server/ServerRunRegistry.fs) `sliceMilliseconds`.
+[x] Between chunks, `postParseOps` checks the per-thread parse stop signal in `ParseThread`.
+[x] `SetUpdateTime` sits on the final chunk. `Notice.NodeParsed` posts after that final chunk accepts.
+[x] A chunk Error posts `Notice.ParseFailed`. Committed chunks stay. The File Node, Directory Node, or Workspace Node stays Unparsed.
+[x] A parse stop between chunks keeps committed chunks. The File Node, Directory Node, or Workspace Node stays Unparsed. `Notice.NodeParsed` stays off.
+[x] A warm retry after a chunk Error or a parse stop converges. The Graph keeps one copy of each child and attaches every created Node.
 [ ] `ParseThread.postParseOps` posts ops as a placed `Order.Change` of origin `Parse` through `Mailbox.PlaceOrder`. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 18 ChangeOrigin.
 [o] Mailbox Load of a Workspace Node, a Directory Node, or a File Node pushes that node onto the Parse stack. A node inside a File Node uses that File Node. The door is [Core mailbox load](../../src/Server/Core/CoreMailboxLoad.fs) `dispatchLoad`.
 [ ] `Order.Load` of a Workspace Node, a Directory Node, or a File Node is logged, then that node is pushed onto the Parse stack. A node inside a File Node uses that File Node. Effects follow as `Notice.NodeParsing`, Changes to that node and descendants, then `Notice.NodeParsed`. [Message shape](../../plan/core-refinement/cqrs-messages.md) decision 2 Load is logged.
@@ -77,14 +86,15 @@ Parse and persist move text between disk and the graph.
 [x] `WorkspaceGit.withWorkTreeGate` ([Workspace git](../../src/Server/WorkspaceGit.fs)) and the `GitRun` private gate in `gitExec` ([Git run](../../src/Shared/dotnet/GitRun.fs)) are removed by [31 — Migrate onto the workspace lock](../../plan/core-refinement/issues/31-migrate-onto-the-workspace-lock.md).
 [x] Persist, parse-thread file use, git Load, and git Save use `NodeLockPool.withLock`, including the git Save commit.
 [x] A coalesced path move holds `NodeLockPool.withLock` on the moved node. `File.Move` or `Directory.Move` runs inside that action.
-[x] `withWorkTreeGate` and the `GitRun` private gate are gone from Persist and git paths. `NodeLockPool.withLock` is the only protocol on those paths.
+[x] `withWorkTreeGate` and the former `GitRun` private work-tree gate are gone from Persist and git paths. `NodeLockPool.withLock` is the graph and file lock protocol on those paths.
+[x] `GitRun.withRepository` holds a reentrant per-repository lock keyed by canonical repository root across `GitRun.gitExec`, `GitRun.gitCapture`, and multi-step repository git sequences so concurrent git operations wait instead of colliding on `.git/index.lock`. Callers that take both locks acquire `NodeLockPool.withLock` before `GitRun.withRepository`.
 [x] There is one graph. The pool stores no graph. Conflict checks read the live graph passed with the request.
 [x] An absent node conflicts with nothing.
 [ ] A request waits on the same node, a taken ancestor, or a taken descendant.
 [ ] Locks are held only long enough to transfer data. A holder calls `withLock` once, runs a finite algorithm, and then releases.
 [x] A holder that already holds a pool lock and requests another gets `Error HolderHoldsLock` immediately instead of waiting. The same thread is `Environment.CurrentManagedThreadId`. That reject is how the pool enforces that nobody takes two locks. It prevents a holder waiting on itself.
 [ ] A Directory or Workspace `withLock` waits while a conflicting request is in flight. A new conflicting `withLock` waits until that release.
-[x] Fetch runs to completion first. Fetch holds no `withLock`.
+[x] Fetch runs to completion first. Fetch holds `GitRun.withRepository` and holds no `NodeLockPool.withLock`.
 [x] The Workspace `withLock` covers the pull. The pull merges the fetched commits and marks the arrived nodes Unparsed. The lock then releases.
 [x] `Notice.NodeReceived` fires once per node, when the server first holds that node's bytes. A WebDAV PUT posts it while the File node is still PullingFile. A later PUT posts `Notice.NodeUnparsed` and posts no `Notice.NodeReceived`. Git pull posts `Notice.NodeReceived` only for a file the server never held. A file already received is marked Unparsed and gets no `Notice.NodeReceived`.
 [x] git Save calls `withLock` on the Workspace node for the commit.

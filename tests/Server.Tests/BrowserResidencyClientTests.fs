@@ -687,3 +687,382 @@ let ``consecutive Deletes across amended catch-up Poll converge without ServerRe
         Graph.children finalModel.graph Graph.trashId)
     Assert.Equal<ChildNode list>([], Graph.children finalModel.graph wsId)
 
+let private wireRoundTripNode (node: Node) : Node =
+    let json =
+        Thoth.Json.Newtonsoft.Encode.toString 0 (Serialization.encodeNode node)
+    match Thoth.Json.Newtonsoft.Decode.fromString Serialization.decodeNode json with
+    | Ok decoded -> decoded
+    | Error err -> failwith $"wireRoundTripNode failed: {err}"
+
+let private pollAnswerFor (server: Graph) (ids: NodeId list) : SyncResponse =
+    let edges, nodes = ResidentProjection.wantAnswer server ids
+    { events = []
+      nodes = nodes |> List.map wireRoundTripNode
+      childMap = edges }
+
+[<Fact>]
+let ``Poll arrivals complete zoomIngress breadcrumb to ROOT along zoomRoot owner chain`` () =
+    let grandId, parentId, refParentId, leafId =
+        NodeId.New(), NodeId.New(), NodeId.New(), NodeId.New()
+    let server =
+        Graph.create ()
+        |> Graph.addDetachedNode (Node.Create(grandId, text = "grand", owner = Graph.rootId))
+        |> Graph.addDetachedNode (Node.Create(parentId, text = "parent", owner = grandId))
+        |> Graph.addDetachedNode (Node.Create(refParentId, text = "refParent", owner = grandId))
+        |> Graph.addDetachedNode (Node.Create(leafId, text = "leaf", owner = parentId))
+        |> Graph.replace Graph.rootId 0 [] [ ChildNode.owner grandId ]
+        |> requireOk "root"
+        |> Graph.replace grandId 0 [] [ ChildNode.owner parentId; ChildNode.owner refParentId ]
+        |> requireOk "grand"
+        |> Graph.replace parentId 0 [] [ ChildNode.owner leafId ]
+        |> requireOk "parent"
+        |> Graph.replace refParentId 0 [] [ ChildNode.ofOwnership Ownership.Ref leafId ]
+        |> requireOk "refParent"
+    let baseBrowser = ResidentProjection.visibleClosureGraph None server
+    let leafEdges, leafNodes = ResidentProjection.wantAnswer server [ leafId ]
+    let browser0 =
+        ResidentProjection.installWantAnswer
+            leafEdges
+            (leafNodes |> List.map wireRoundTripNode)
+            baseBrowser
+        |> requireOk "install leaf"
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 leafId (Sid 0)
+    let model0 = modelFor browser0 siteMap0 nextId0 leafId
+    Assert.Equal<NodeId list>([ parentId ], UpdateHelpers.currentWant model0)
+    let model1, effects1 =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server [ parentId ], None, Some EventId.zero)))
+            model0
+    Assert.Equal<(NodeId * int) list>([ (parentId, 0) ], model1.zoomIngress)
+    Assert.Equal<NodeId list>([ grandId ], UpdateHelpers.currentWant model1)
+    Assert.Contains(effects1, function | PollServer _ -> true | _ -> false)
+    let model2, _ =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server [ grandId ], None, Some EventId.zero)))
+            model1
+    Assert.Equal<NodeId list>(
+        [ Graph.rootId; grandId; parentId; leafId ],
+        ViewModel.zoomIngressPathIds leafId model2.zoomIngress)
+    Assert.Equal<NodeId list>([], UpdateHelpers.currentWant model2)
+    let refEdges, refNodes = ResidentProjection.wantAnswer server [ refParentId ]
+    let refBrowser =
+        ResidentProjection.installWantAnswer
+            refEdges
+            (refNodes |> List.map wireRoundTripNode)
+            browser0
+        |> requireOk "install refParent"
+    let refSite, refNext = ViewModel.buildSiteMapFrom refBrowser leafId (Sid 0)
+    let refModel0 =
+        { modelFor refBrowser refSite refNext leafId with
+            zoomIngress = [ (refParentId, 0) ] }
+    let refModel1, _ =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server [ grandId ], None, Some EventId.zero)))
+            refModel0
+    Assert.Equal<NodeId list>(
+        [ Graph.rootId; grandId; refParentId; leafId ],
+        ViewModel.zoomIngressPathIds leafId refModel1.zoomIngress)
+
+let private emptySyncResponse : SyncResponse =
+    { events = []
+      nodes = []
+      childMap = Map.empty }
+
+let private hasPollServer (effects: Effect list) =
+    effects |> List.exists (function | PollServer _ -> true | _ -> false)
+
+let private hasPollServerAt (eventId: EventId) (effects: Effect list) =
+    effects |> List.exists (function | PollServer id -> id = eventId | _ -> false)
+
+let private addLinearChain (parentId: NodeId) (labels: string list) (graph: Graph) =
+    let folder (g, prev, acc) label =
+        let id = NodeId.New()
+        let node = Node.Create(id, text = label, owner = prev)
+        let g' =
+            ResidentProjection.installWantAnswer
+                (Map.ofList [ id, [] ])
+                [ node ]
+                g
+            |> requireOk "chain node"
+            |> Graph.replace prev 0 [] [ ChildNode.owner id ]
+            |> requireOk "chain edge"
+        g', id, id :: acc
+    let gFinal, _, rev = labels |> List.fold folder (graph, parentId, [])
+    gFinal, List.rev rev
+
+[<Fact>]
+let ``PollDone pages past unanswered Absent ids to fetch later visible placeholders`` () =
+    let zoomId = NodeId.New()
+    let childIds = [ for _ in 0 .. 104 -> NodeId.New() ]
+    let missing100 = List.take 100 childIds
+    let present5 = List.skip 100 childIds
+    let presentNodes =
+        present5 |> List.mapi (fun i id -> Node.Create(id, text = $"c{100 + i}", owner = zoomId))
+    let server =
+        ResidentProjection.installWantAnswer
+            (Map.ofList
+                ((zoomId, ChildNode.owners childIds)
+                 :: (present5 |> List.map (fun id -> id, []))))
+            (Node.Create(zoomId, text = "zoom", owner = Graph.rootId) :: presentNodes)
+            (Graph.create ())
+        |> requireOk "server"
+    let browser0 =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ zoomId, ChildNode.owners childIds ])
+            [ Node.Create(zoomId, text = "zoom", owner = Graph.rootId) ]
+            (Graph.create ())
+        |> requireOk "browser0"
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 zoomId (Sid 0)
+    let model0 =
+        { modelFor browser0 siteMap0 nextId0 zoomId with
+            syncInfo =
+                { SyncInfo.initial with
+                    syncState = Polling
+                    hasGraphAtEvent = true } }
+    Assert.Equal<NodeId list>(missing100, UpdateHelpers.currentWant model0)
+    let model1, effects1 =
+        Update.update
+            (SysMsg (PollDone (None, emptySyncResponse, None, Some EventId.zero)))
+            model0
+    Assert.Equal<Set<NodeId>>(Set.ofList missing100, model1.syncInfo.unansweredWantIds)
+    Assert.Equal<NodeId list>(present5, UpdateHelpers.currentWant model1)
+    Assert.Equal(Polling, model1.syncInfo.syncState)
+    Assert.True(hasPollServer effects1)
+    let model2, effects2 =
+        Update.update
+            (SysMsg (PollDone (None, pollAnswerFor server present5, None, Some EventId.zero)))
+            model1
+    for id in present5 do
+        Assert.True(Map.containsKey id model2.graph.nodes)
+        Assert.True(GraphChildren.isLoaded model2.graph id)
+    Assert.Empty(UpdateHelpers.currentWant model2)
+    Assert.Equal(Idle, model2.syncInfo.syncState)
+    Assert.False(hasPollServer effects2)
+    let oneMissing = NodeId.New()
+    let failGraph =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ zoomId, [ ChildNode.owner oneMissing ] ])
+            [ Node.Create(zoomId, text = "zoom", owner = Graph.rootId) ]
+            (Graph.create ())
+        |> requireOk "failGraph"
+    let failSite, failNext = ViewModel.buildSiteMapFrom failGraph zoomId (Sid 0)
+    let failModel0 =
+        { modelFor failGraph failSite failNext zoomId with
+            syncInfo = { SyncInfo.initial with syncState = Polling; hasGraphAtEvent = true } }
+    let failModel1, failEffects =
+        Update.update (SysMsg (PollDone (None, emptySyncResponse, None, None))) failModel0
+    Assert.Empty(failModel1.syncInfo.unansweredWantIds)
+    Assert.False(hasPollServer failEffects)
+
+[<Fact>]
+let ``non-Notice Server Event clears unansweredWantIds so newly created Node can be wanted`` () =
+    let zoomId = NodeId.New()
+    let missingId = NodeId.New()
+    let browser0 =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ zoomId, [ ChildNode.owner missingId ] ])
+            [ Node.Create(zoomId, text = "zoom", owner = Graph.rootId) ]
+            (Graph.create ())
+        |> requireOk "browser0"
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 zoomId (Sid 0)
+    let model0 =
+        { modelFor browser0 siteMap0 nextId0 zoomId with
+            syncInfo = { SyncInfo.initial with syncState = Polling; hasGraphAtEvent = true } }
+    let model1, _ =
+        Update.update
+            (SysMsg (PollDone (None, emptySyncResponse, None, Some EventId.zero)))
+            model0
+    Assert.Equal<Set<NodeId>>(Set.singleton missingId, model1.syncInfo.unansweredWantIds)
+    Assert.Empty(UpdateHelpers.currentWant model1)
+    Assert.Equal(Idle, model1.syncInfo.syncState)
+    let noticeId = EventIdFixtures.storedId 1
+    let noticeResp =
+        { emptySyncResponse with
+            events = [ loggedNotice noticeId (Notice.NodePersisting zoomId) ] }
+    let model2, _ =
+        Update.update
+            (SysMsg (PollDone (None, noticeResp, None, Some noticeId)))
+            { model1 with syncInfo = { model1.syncInfo with syncState = Polling } }
+    Assert.Equal<Set<NodeId>>(Set.singleton missingId, model2.syncInfo.unansweredWantIds)
+    Assert.Empty(UpdateHelpers.currentWant model2)
+    let changeId = EventIdFixtures.storedId 2
+    let changeResp =
+        { emptySyncResponse with
+            events =
+                [ { changeEvent "Edit" [ Op.SetText(zoomId, "zoom", "zoom updated") ] with
+                        id = changeId } ] }
+    let model3, _ =
+        Update.update
+            (SysMsg (PollDone (None, changeResp, None, Some changeId)))
+            { model2 with syncInfo = { model2.syncInfo with syncState = Polling } }
+    Assert.Empty(model3.syncInfo.unansweredWantIds)
+    Assert.Equal<NodeId list>([ missingId ], UpdateHelpers.currentWant model3)
+
+[<Fact>]
+let ``unfolding a row with Absent children immediately starts PollServer`` () =
+    let zoomId = NodeId.New()
+    let baseGraph =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ zoomId, [] ])
+            [ Node.Create(zoomId, text = "zoom", owner = Graph.rootId) ]
+            (Graph.create ())
+        |> requireOk "zoom"
+    let fullGraph, chain =
+        addLinearChain zoomId [ "branch"; "l1"; "l2"; "l3"; "l4"; "deep" ] baseGraph
+    let branchId = chain.[0]
+    let l4Id = chain.[4]
+    let deepId = chain.[5]
+    let browser =
+        Graph.fromNodes
+            fullGraph.root
+            (Map.remove deepId fullGraph.nodes)
+            (Map.remove deepId fullGraph.childMap)
+    Assert.True(GraphChildren.isLoaded browser l4Id)
+    let siteMap, nextId = ViewModel.buildSiteMapFrom browser zoomId (Sid 0)
+    let branchInst = findInstanceId branchId siteMap
+    let model0 =
+        { modelFor browser siteMap nextId zoomId with
+            syncInfo = { SyncInfo.initial with syncState = Idle; hasGraphAtEvent = true } }
+    Assert.Empty(UpdateHelpers.currentWant model0)
+    let unfolded, effects =
+        Update.update (ApplyOp (UpdateOps.toggleFoldOp branchInst)) model0
+    Assert.Equal<NodeId list>([ deepId ], UpdateHelpers.currentWant unfolded)
+    Assert.Equal(Polling, unfolded.syncInfo.syncState)
+    Assert.True(hasPollServerAt model0.eventId effects)
+    let coldModel =
+        { model0 with syncInfo = { model0.syncInfo with hasGraphAtEvent = false } }
+    let _, coldEffects =
+        Update.update (ApplyOp (UpdateOps.toggleFoldOp branchInst)) coldModel
+    Assert.False(hasPollServer coldEffects)
+
+[<Fact>]
+let ``picking a server Find hit immediately starts PollServer for its Absent children`` () =
+    SearchDialog.resetSearchResults ()
+    let middleId, hitId, absentLeafId = NodeId.New(), NodeId.New(), NodeId.New()
+    let middle = Node.Create(middleId, text = "middle", owner = Graph.rootId)
+    let hit = Node.Create(hitId, text = "findme", owner = middleId)
+    let model0 =
+        { modelFor (Graph.create ()) ViewModelSiteMap.emptySiteMap (Sid 1) Graph.rootId with
+            syncInfo = { SyncInfo.initial with syncState = Idle; hasGraphAtEvent = true }
+            mode =
+                SearchDialog
+                    { invokedCommand = "Find"
+                      query = "findme"
+                      selectedIndex = 0
+                      returnTo = Selecting
+                      onPick = ViewModelSearch.searchPickSetRoot
+                      serverHitIds = [] } }
+    let reply: SearchPicture.Reply = { ids = [ hitId ]; matchKey = SearchPicture.Text "findme" }
+    let carried: SearchPicture.CarriedWant =
+        { nodes = [ hit; middle ]
+          childMap =
+            Map.ofList
+                [ middleId, [ ChildNode.owner hitId ]
+                  hitId, [ ChildNode.owner absentLeafId ] ] }
+    let installed, _ =
+        SearchDialog.applyServerReply ViewModelSearch.searchHitCap reply carried model0
+    let picked, effects =
+        Update.update (ApplyOp (SearchDialog.runSearchSelectionOp installed.mode)) installed
+    Assert.Equal(hitId, picked.zoomRoot)
+    Assert.Equal<NodeId list>([ absentLeafId ], UpdateHelpers.currentWant picked)
+    Assert.Equal(Polling, picked.syncInfo.syncState)
+    Assert.True(hasPollServerAt picked.eventId effects)
+
+[<Fact>]
+let ``LoadDone and CommandDone immediately start PollServer when currentWant is non-empty`` () =
+    let dirId, absentChildId = NodeId.New(), NodeId.New()
+    let browser0 =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ dirId, [] ])
+            [ Node.Create(dirId, text = "dir", owner = Graph.rootId) ]
+            (Graph.create ())
+        |> requireOk "dir"
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 dirId (Sid 0)
+    let rev1 = EventIdFixtures.storedId 1
+    let addChildEv =
+        { changeEvent "Parse" [ Op.Replace(dirId, [], [ ChildNode.owner absentChildId ]) ] with
+            id = rev1 }
+    let loadingModel =
+        { modelFor browser0 siteMap0 nextId0 dirId with
+            syncInfo = { SyncInfo.initial with syncState = Loading; hasGraphAtEvent = true } }
+    let loadResp = { emptySyncResponse with events = [ addChildEv ] }
+    let afterLoad, loadEffects =
+        Update.update (SysMsg (LoadDone (None, loadResp, rev1, Some true))) loadingModel
+    Assert.Equal(Polling, afterLoad.syncInfo.syncState)
+    Assert.True(hasPollServerAt rev1 loadEffects)
+    let idleModel =
+        { modelFor browser0 siteMap0 nextId0 dirId with
+            syncInfo = { SyncInfo.initial with syncState = Idle; hasGraphAtEvent = true } }
+    let afterCmd, cmdEffects =
+        Update.update (SysMsg (CommandDone [ addChildEv ])) idleModel
+    Assert.Equal(Polling, afterCmd.syncInfo.syncState)
+    Assert.Contains(cmdEffects, function | RequestWorkspaceRemotes -> true | _ -> false)
+    Assert.True(hasPollServerAt afterCmd.eventId cmdEffects)
+
+[<Fact>]
+let ``PollDone installs fill-only Want answers while Loading Uploading or DataOutdated`` () =
+    let zoomId, absentId, grandAbsentId = NodeId.New(), NodeId.New(), NodeId.New()
+    let browser0 =
+        ResidentProjection.installWantAnswer
+            (Map.ofList [ zoomId, [ ChildNode.owner absentId ] ])
+            [ Node.Create(zoomId, text = "zoom", owner = Graph.rootId) ]
+            (Graph.create ())
+        |> requireOk "zoom"
+    let siteMap0, nextId0 = ViewModel.buildSiteMapFrom browser0 zoomId (Sid 0)
+    let wantResp: SyncResponse =
+        { events = []
+          nodes = [ Node.Create(absentId, text = "arrived", owner = zoomId) ]
+          childMap = Map.ofList [ absentId, [ ChildNode.owner grandAbsentId ] ] }
+    let loadingModel =
+        { modelFor browser0 siteMap0 nextId0 zoomId with
+            syncInfo = { SyncInfo.initial with syncState = Loading; hasGraphAtEvent = true } }
+    let afterLoading, loadingEffects =
+        Update.update
+            (SysMsg (PollDone (None, wantResp, Some true, Some EventId.zero)))
+            loadingModel
+    Assert.True(Map.containsKey absentId afterLoading.graph.nodes)
+    Assert.True(GraphChildren.isLoaded afterLoading.graph absentId)
+    Assert.Equal(Loading, afterLoading.syncInfo.syncState)
+    Assert.False(hasPollServer loadingEffects)
+    let uploadingModel =
+        { modelFor browser0 siteMap0 nextId0 zoomId with
+            syncInfo = { SyncInfo.initial with syncState = Uploading; hasGraphAtEvent = true } }
+    let afterUploading, uploadingEffects =
+        Update.update
+            (SysMsg (PollDone (None, wantResp, Some true, Some EventId.zero)))
+            uploadingModel
+    Assert.True(Map.containsKey absentId afterUploading.graph.nodes)
+    Assert.Equal(Uploading, afterUploading.syncInfo.syncState)
+    Assert.False(hasPollServer uploadingEffects)
+    let localEdit = changeEvent "Edit" [ Op.SetText(zoomId, "zoom", "local") ]
+    let pendingModel =
+        { modelFor browser0 siteMap0 nextId0 zoomId with
+            syncInfo =
+                { SyncInfo.initial with
+                    syncState = Polling
+                    pending = [ localEdit ]
+                    hasGraphAtEvent = true } }
+    let afterPending, pendingEffects =
+        Update.update
+            (SysMsg (PollDone (Some DataOutdated, wantResp, Some true, Some EventId.zero)))
+            pendingModel
+    Assert.True(Map.containsKey absentId afterPending.graph.nodes)
+    Assert.Equal(DataOutdated, afterPending.syncInfo.syncState)
+    Assert.Equal<Ev list>([ localEdit ], afterPending.syncInfo.pending)
+    Assert.False(hasPollServer pendingEffects)
+    let emptyPendingModel =
+        { modelFor browser0 siteMap0 nextId0 zoomId with
+            syncInfo =
+                { SyncInfo.initial with
+                    syncState = Polling
+                    pending = []
+                    hasGraphAtEvent = true } }
+    let afterEmpty, emptyEffects =
+        Update.update
+            (SysMsg (PollDone (Some DataOutdated, wantResp, Some true, Some EventId.zero)))
+            emptyPendingModel
+    Assert.True(Map.containsKey absentId afterEmpty.graph.nodes)
+    Assert.Equal<NodeId list>([ grandAbsentId ], UpdateHelpers.currentWant afterEmpty)
+    Assert.Equal(Polling, afterEmpty.syncInfo.syncState)
+    Assert.True(hasPollServer emptyEffects)
+

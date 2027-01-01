@@ -8,7 +8,7 @@
 
 **See also:** [[plan/selective-client-loading/spec.md]] (Move dialog Unloaded destinations); [[plan/selective-client-loading/issues/14-simplify-selective-loading.md]] (Structural commands); [[plan/selective-client-loading/issues/25-guard-structural-commands-at-unloaded-boundaries.md]] (Shared guard).
 
-**Status:** ready-for-agent
+**Status:** cancelled
 
 - [ ] The Move dialog does not offer Unloaded Nodes as destinations.
 - [ ] A user cannot confirm a Move whose destination has Unloaded children.
@@ -18,3 +18,4 @@
 ## Comments
 
 - 2026-09-02: Parked from WORK.md Blocked. Blocked by already recorded.
+- 2027-01-01: Status `cancelled`. Superseded by want-driven residency and [14 — Carry each Node's child list on search replies and boot cache truncation](plan/browser-residency/issues/14-carry-child-list-on-search-and-boot-cache/14-carry-child-list-on-search-and-boot-cache-ticket.md), which carries child lists on search replies and keeps Move destinations Loaded.

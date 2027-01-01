@@ -5,7 +5,6 @@ open Fable.Core.JsInterop
 open Gambol.Client.JsInterop
 open Gambol.Shared
 open Gambol.Shared.CommandEntry
-open Gambol.Shared
 open Gambol.Shared.ViewModel
 open Gambol.Shared.ViewModelMoveOps
 open Gambol.Shared.ViewModelSplitOps
@@ -48,7 +47,11 @@ let jsonMutatingPostHeaders () : obj =
     withClientIdentity [ "Content-Type" ==> "application/json" ]
 
 let currentWant (model: VM) : NodeId list =
-    Want.compose model.graph model.siteMap model.zoomRoot
+    Want.composeExcluding
+        model.syncInfo.unansweredWantIds
+        model.graph
+        model.siteMap
+        model.zoomRoot
 
 /// True after StateLoaded has installed a GraphAtEvent.
 let graphAtEventLoaded (model: VM) : bool =
@@ -456,10 +459,33 @@ let commitIfEditing (model: VM) : VM * Effect list =
             { posted with mode = Selecting }, effects
     | _ -> model, []
 
+let private completeZoomIngress
+    (graph: Graph)
+    (zoomRoot: NodeId)
+    (ingress: (NodeId * int) list)
+    : (NodeId * int) list =
+    if zoomRoot = graph.root then
+        ingress
+    else
+        let topId =
+            match List.tryLast ingress with
+            | Some (parentId, _) -> parentId
+            | None -> zoomRoot
+        if topId = graph.root then
+            ingress
+        else
+            let seen = zoomRoot :: List.map fst ingress |> Set.ofList
+            let tail =
+                ViewModel.ownerPathIngress graph topId
+                |> List.takeWhile (fun (parentId, _) ->
+                    not (Set.contains parentId seen))
+            if List.isEmpty tail then ingress else ingress @ tail
+
 /// Site map after a graph mutation, before selection refresh.
 /// Normalizes zoomRoot against the current Graph first (stale Zoom after
 /// cache replay or remote delete). When Zoom falls back, rebuilds SiteMap
-/// and zoomIngress from the fallback root.
+/// and zoomIngress from the fallback root; otherwise completes zoomIngress
+/// along newly arrived owner ancestors toward ROOT.
 let private rebasedSiteMap (model: VM) : VM =
     let zoomRoot, siteMap0, nextId0, zoomChanged =
         ViewModel.retargetZoomIfMissing
@@ -474,7 +500,7 @@ let private rebasedSiteMap (model: VM) : VM =
         if zoomChanged then
             ViewModel.ownerPathIngress model.graph zoomRoot
         else
-            model.zoomIngress
+            completeZoomIngress model.graph zoomRoot model.zoomIngress
     { model with
         siteMap = siteMap
         nextSiteId = nextId

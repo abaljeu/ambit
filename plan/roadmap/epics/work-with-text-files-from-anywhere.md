@@ -7,6 +7,7 @@ A person explores and works with their documents from any connected device. The 
 - [[chapters/automatic-upload-and-download.md]]
 - [[chapters/send-to-and-from-github.md]]
 - [[chapters/automatic-parse.md]]
+- [[chapters/incremental-operations.md]]
 - [[chapters/markdown-styling.md]]
 - [[chapters/embed-an-image.md]]
 - [[chapters/tables.md]]

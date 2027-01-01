@@ -137,6 +137,7 @@ module Serialization =
             [ "id", encodeNodeId node.id
               "text", Encode.string node.text
               "name", Encode.lossyOption Encode.string (Filename.tryValue node.name)
+              "owner", encodeNodeId node.owner
               "cssClasses", node.cssClasses |> CssClass.toList |> List.map Encode.string |> Encode.list
               "kind", encodeNodeKind node.kind
               "documentState",
@@ -156,6 +157,10 @@ module Serialization =
         get.Optional.Field field Decode.int
         |> Option.map EventId.fromJson
         |> Option.defaultValue EventId.zero
+
+    let private decodeOptionalOwner (get: Decode.IGetters) : NodeId =
+        get.Optional.Field "owner" decodeNodeId
+        |> Option.defaultValue (NodeId Guid.Empty)
 
     let private withDecodedPersistVersions
         (get: Decode.IGetters)
@@ -197,6 +202,7 @@ module Serialization =
             get.Required.Field "id" decodeNodeId,
             text = get.Required.Field "text" Decode.string,
             name = name,
+            owner = decodeOptionalOwner get,
             cssClasses = cssClasses,
             kind = kind,
             documentState = documentState,

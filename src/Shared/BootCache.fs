@@ -285,10 +285,7 @@ module BootCache =
         (graph: Graph)
         (savedZoom: NodeId option)
         : Graph =
-        ResidentProjection.bootstrapGraph
-            BootstrapScope.RootClosure
-            savedZoom
-            graph
+        ResidentProjection.visibleClosureGraph savedZoom graph
 
     let fingerprint (text: string) : string =
         let hashed =

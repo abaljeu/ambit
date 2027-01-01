@@ -8,7 +8,7 @@
 
 **See also:** [[plan/selective-client-loading/spec.md]] (shared structural pre-commit guard); [[plan/selective-client-loading/issues/14-simplify-selective-loading.md]] (Structural commands).
 
-**Status:** ready-for-agent
+**Status:** cancelled
 
 - [ ] Every local Change-planning command, including MoveSelected, is blocked before commit when any planned operation would change an Unloaded child list.
 - [ ] A blocked plan is a silent no-op. Graph, History, selection, sync queue, and command effects do not change.
@@ -20,3 +20,4 @@
 ## Comments
 
 - 2026-09-02: Parked from WORK.md. Parent: [[plan/selective-client-loading/spec.md]]. Guard all structural Change plans, including MoveSelected, from Unloaded child lists.
+- 2027-01-01: Status `cancelled`. Superseded by want-driven residency and [14 — Carry each Node's child list on search replies and boot cache truncation](plan/browser-residency/issues/14-carry-child-list-on-search-and-boot-cache/14-carry-child-list-on-search-and-boot-cache-ticket.md), which keeps Resident Nodes Loaded.

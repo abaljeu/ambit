@@ -226,3 +226,39 @@ let ``pack does not persist a file path`` () =
     | None -> ()
     | Some path -> Assert.DoesNotContain(path, text)
     Assert.DoesNotContain("[Focus]", text)
+
+[<Fact>]
+let ``writePresent sleeps between two children`` () =
+    let zoomId = NodeId.New()
+    let firstId = NodeId.New()
+    let secondId = NodeId.New()
+    let graph =
+        Graph.fromExtracted
+            zoomId
+            (Map.ofList
+                [ zoomId, Node.Create(zoomId, text = "zoom")
+                  firstId, Node.Create(firstId, text = "first")
+                  secondId, Node.Create(secondId, text = "second") ])
+            (Map.ofList
+                [ zoomId, owned [ firstId; secondId ]
+                  firstId, []
+                  secondId, [] ])
+    let steps = ResizeArray<string>()
+    let walk : AiExtractPack.ExtractWalk =
+        { tryFindNode =
+            fun id ->
+                Map.tryFind id graph.nodes
+                |> Option.map (fun node ->
+                    steps.Add($"visit:{node.text}")
+                    node)
+          afterSlice = fun () -> steps.Add "pace" }
+    let actual =
+        AiExtractPack.writeWith walk graph zoomId
+        |> requireOk "paced write"
+    let baseline =
+        AiExtractPack.writeWithPace ignore graph zoomId
+        |> requireOk "baseline write"
+    Assert.Equal<string list>(
+        [ "visit:zoom"; "visit:first"; "pace"; "visit:second"; "pace" ],
+        steps |> Seq.toList)
+    Assert.Equal(baseline, actual)

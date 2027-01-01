@@ -73,7 +73,7 @@ The step sequence is in [CONTEXT](CONTEXT.md). Directory reconcile is in code. S
     > Temporarily disabled (2026-10-08): MarkUnparsed does not enqueue; see requeueOnUnparsed in src/Server/ParseThread.fs. Disabling step: [28 — Stop enqueueing nodes just marked Unparsed](../github-transport/issues/28-stop-enqueueing-nodes-just-marked-unparsed.md). Re-enabled by [08 — Re-enable recursive update: enqueue on MarkUnparsed](issues/08-re-enable-recursive-update-enqueue-on-markunparsed.md).
 
 17. **Emit Changes**
-    1. [x] **File Change** — File parse posts ops through [Parse thread](../../src/Server/ParseThread.fs) `postParseOps`.
+    1. [x] **File Change** — File parse and Directory reconcile post ops through [Parse thread](../../src/Server/ParseThread.fs) `postParseOps`. That post splits ownership-complete chunks.
     2. [x] **Graph-only post** — That post is the existing Graph-only Change door.
 
 18. **Pull handoff stays the pull sentence**

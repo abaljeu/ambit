@@ -47,9 +47,18 @@ The main push is cleaning up that architecture:
 - Chapter: [Move nodes with their files](epics/chapters/move-nodes-with-files.md), on Robust outliner
 - Project: [Node move and disk](plan/node-move-disk/project.md)
 
+### GitHub directories into the Graph and Browser view
+
+- Epic home: Work with my documents from anywhere (shared Browser residency beat with Robust outliner)
+- Chapters: Send to and from GitHub, Automatic parse, Incremental operations
+- Focus elements now:
+  - Paced one-level Directory reconcile after GitHub pull on Parse thread, bringing Directories, Directory Files, and Unparsed File Node entries into the Server Graph while File Parse stays on demand (deeper recursive Directory discovery stays deferred as too risky now)
+  - Efficient operations and clean architecture on Parse thread ([23 — Lazy Load reconcile uses ownership-complete chunks](plan/parse-thread/issues/23-lazy-load-reconcile-uses-ownership-complete-chunks/23-lazy-load-reconcile-uses-ownership-complete-chunks-ticket.md), [24 — Linear large Replace index and validation](plan/parse-thread/issues/24-linear-large-replace-index-and-validation/24-linear-large-replace-index-and-validation-ticket.md))
+  - Reopened Browser residency so Nodes in or related to the view arrive on demand without silent residency gaps
+
 ## Epics
 
-- [[epics/work-with-text-files-from-anywhere.md]] — Work with my documents from anywhere (current: [[epics/chapters/automatic-upload-and-download.md]]; vision: [[epics/chapters/two-panel-view.md]])
+- [[epics/work-with-text-files-from-anywhere.md]] — Work with my documents from anywhere (current: [[epics/chapters/automatic-parse.md]], [[epics/chapters/incremental-operations.md]]; vision: [[epics/chapters/two-panel-view.md]])
 - [[epics/build-or-explore-a-wiki.md]] — Build or explore a wiki (current: [[epics/chapters/markdown-codec.md]])
 - [[epics/create-and-publish-web-pages.md]] — Create and publish web pages (current: [[epics/chapters/html-codec.md]])
 - [[epics/manage-a-project.md]] — Manage a project (current: [[epics/chapters/status.md]])

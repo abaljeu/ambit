@@ -12,6 +12,25 @@ It must never describe the work of changing the program. Describing work stays i
 
 Intermediate architecture stays under plan/.
 
+### Scope of claims
+
+A claim belongs in `doc/current/` when it states one of:
+
+- **Responsibility** — what the subject owns.
+- **Seam or contract** — how it connects to another Subsystem, wire endpoint, or store.
+- **Invariant or lifecycle state** — a rule other subjects or future work must preserve.
+- **Explanation** — why a non-obvious shape was chosen.
+
+An internal change or bug fix that leaves these unchanged requires no edit to `doc/current/`.
+
+### Granularity
+
+- Name concepts, capabilities, and boundaries.
+- Code and tests hold internal call chains, private helpers, and field names.
+- End-user documentation in `doc/user/` holds UI and keystroke edge cases.
+- List key entry-point source files once under `## Sources`.
+- Only `Contract` pages and cross-project entry points name wire fields or published signatures.
+
 ## 2. Goals
 
 Reference is primary. Explanation is secondary.
@@ -63,15 +82,12 @@ The spine of a subject page is this order.
 2. **Category.** The category is one of the four page categories.
 3. **See Also.** See Also lists neighbor subjects only.
 4. **Sentence.** One sentence names the subject.
-5. **Sources.** List source files.
+5. **Sources.** List key entry-point source files.
 n. **Other Topics.** Suggestions follow.
-a. Published Types Defined - describe members
-b. Published Functions Defined - describe action
-c. Dependencies - note distinctive external dependencies.
-d. (What else you want.)
-e. Explanation - Explanation is last. Explanation is on the page only when the page has a why.
-
-The file path lives in the claim.
+a. Published Types or Contracts - describe cross-project types or wire contracts when the page owns them.
+b. Dependencies - note distinctive external dependencies.
+c. (Other category topics.)
+d. Explanation - Explanation is last. Explanation is on the page only when the page has a why.
 
 There is no Where section.
 

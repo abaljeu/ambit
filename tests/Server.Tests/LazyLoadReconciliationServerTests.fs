@@ -257,3 +257,83 @@ let ``post-pull paces between two Change orders`` () =
     let between =
         marks.[changeAt.[0] + 1 .. changeAt.[1] - 1]
     Assert.Contains("pace", between)
+
+let private applyGraphOnlyChunk (graph: Graph) (event: Ev) =
+    match Ev.ops event with
+    | None -> failwith "chunk event missing ops"
+    | Some ops ->
+        Assert.True(
+            ops.Length <= GraphOnlyChangeChunks.maxOps,
+            sprintf
+                "chunk had %d ops (maxOps=%d)"
+                ops.Length
+                GraphOnlyChangeChunks.maxOps)
+        let state = { graph = graph; eventId = EventId.zero }
+        match
+            ChangeAmendment.applyForGraphOnly
+                EventId.zero
+                event.commandName
+                ops
+                state
+        with
+        | ApplyResult.Changed next, _, _
+        | ApplyResult.Unchanged next, _, _ -> next.graph
+        | ApplyResult.Invalid(_, msg), _, _ -> failwith msg
+
+[<Fact>]
+let ``post-pull reconcile chunks keep every created node owned across prefixes`` () =
+    let wsId, wsOps = FileNodeOps.planCreateWorkspace (Graph.create ()) "home"
+    let withWs = applyAll (Graph.create ()) wsOps
+    let oldId, fileOps = FileNodeOps.planCreateOwnedFile withWs wsId "old.txt"
+    let graph0 = applyAll withWs fileOps
+    let paths =
+        LazyLoadReconciliation.Renamed("old.txt", "renamed.txt")
+        :: ([ 0 .. 89 ]
+            |> List.map (fun index ->
+                LazyLoadReconciliation.Added $"f{index}.txt"))
+    let runningGraph = ref graph0
+    let chunkCount = ref 0
+    let steps = ResizeArray<string>()
+    let changes =
+        { postChanges = fun _ -> async.Return (Ok ())
+          graphAtEvent =
+            fun () ->
+                async.Return
+                    (Ok { graph = runningGraph.Value; eventId = EventId.zero })
+          loadNode = fun _ -> async.Return (Ok EventId.zero)
+          postNotice = ignore
+          eventsSince = fun _ -> async.Return []
+          postGraphOnly =
+            fun event ->
+                let nextGraph = applyGraphOnlyChunk runningGraph.Value event
+                runningGraph.Value <- nextGraph
+                Assert.Empty(
+                    ParseChunkTestHelpers.detachedCreated graph0 nextGraph)
+                chunkCount.Value <- chunkCount.Value + 1
+                steps.Add "change"
+                async.Return (Ok ()) }
+    let recordPace () = steps.Add "pace"
+    LazyLoadReconciliationServer.reconcileFromChangesWithPace
+        changes
+        (newTempDir ())
+        "home"
+        paths
+        recordPace
+    |> Async.RunSynchronously
+    |> requireOk "pull"
+    |> ignore
+    Assert.True(chunkCount.Value >= 2, "expected multiple reconcile chunks")
+    let marks = steps |> Seq.toList
+    let changeAt =
+        marks
+        |> List.mapi (fun index mark -> index, mark)
+        |> List.choose (fun (index, mark) ->
+            if mark = "change" then Some index else None)
+    Assert.Contains("pace", marks.[changeAt.[0] + 1 .. changeAt.[1] - 1])
+    let finalGraph = runningGraph.Value
+    Assert.Equal(91, Graph.children finalGraph wsId |> List.length)
+    Assert.Equal(
+        Some "renamed.txt",
+        Filename.tryValue finalGraph.nodes.[oldId].name)
+    Assert.Empty(ParseChunkTestHelpers.detachedCreated graph0 finalGraph)
+

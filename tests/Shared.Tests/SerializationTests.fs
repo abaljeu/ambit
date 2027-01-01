@@ -2,7 +2,6 @@ module Gambol.Shared.Tests.SerializationTests
 
 open Xunit
 open Gambol.Shared
-open Gambol.Shared
 
 module Enc = Thoth.Json.Newtonsoft.Encode
 module Dec = Thoth.Json.Newtonsoft.Decode
@@ -36,6 +35,21 @@ let ``Node round-trip with Empty name`` () =
         Node.Create(NodeId.New(), text = "hello")
     let decoded = roundTrip Serialization.encodeNode Serialization.decodeNode node
     Assert.Equal(node, decoded)
+
+[<Fact>]
+let ``Node round-trip preserves non-empty owner id`` () =
+    let ownerId = NodeId.New()
+    let node = Node.Create(NodeId.New(), text = "owned", owner = ownerId)
+    let decoded = roundTrip Serialization.encodeNode Serialization.decodeNode node
+    Assert.Equal(ownerId, decoded.owner)
+    Assert.Equal(node, decoded)
+    let legacyJson =
+        "{\"id\":\""
+        + string (NodeId.New().Value)
+        + "\",\"text\":\"legacy\",\"cssClasses\":[],\"kind\":\"normal\"}"
+    match Dec.fromString Serialization.decodeNode legacyJson with
+    | Error err -> failwith $"Legacy decode failed: {err}"
+    | Ok legacy -> Assert.Equal(NodeId System.Guid.Empty, legacy.owner)
 
 [<Fact>]
 let ``Graph childMap Unloaded is absent after round-trip`` () =

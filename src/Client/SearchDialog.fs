@@ -52,14 +52,14 @@ let searchPictureEffects (armedText: string) (model: VM) : VM * Effect list =
             model, [ RequestSearchPicture (s.query, model.zoomRoot) ]
     | _ -> model, []
 
-let private installCarried (carried: Node list) (model: VM) : VM =
-    match carried with
-    | [] -> model
-    | nodes ->
+let private installCarried (carried: SearchPicture.CarriedWant) (model: VM) : VM =
+    if carried.nodes.IsEmpty && carried.childMap.IsEmpty then
+        model
+    else
         match
             ResidentProjection.installWantAnswer
-                Map.empty
-                nodes
+                carried.childMap
+                carried.nodes
                 model.graph
         with
         | Ok graph -> { model with graph = graph }
@@ -73,7 +73,7 @@ let private clientFoundIds (model: VM) (query: string) : Set<NodeId> =
 let applyServerReply
     (count: int)
     (reply: SearchPicture.Reply)
-    (carried: Node list)
+    (carried: SearchPicture.CarriedWant)
     (model: VM)
     : VM * Effect list =
     match model.mode with

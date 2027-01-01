@@ -120,6 +120,13 @@ let ``query change shows the new file search list`` () =
     let miss, _ = Update.update (FileSearchQuery "zzzz-absent") readme
     Assert.Empty(FileSearchDialog.currentFileSearchResults miss)
 
+let private carriedLeaves (nodes: Node list) : SearchPicture.CarriedWant =
+    { nodes = nodes
+      childMap =
+        nodes
+        |> List.map (fun node -> node.id, [])
+        |> Map.ofList }
+
 [<Fact>]
 let ``same text adds server hits and an empty reply keeps local rows`` () =
     let model, alphaId, betaId = findModel ()
@@ -132,7 +139,7 @@ let ``same text adds server hits and an empty reply keeps local rows`` () =
         SearchDialog.applyServerReply
             ViewModelSearch.searchHitCap
             reply
-            []
+            SearchPicture.emptyCarriedWant
             model
     Assert.Empty(effects)
     Assert.Equal<NodeId list>(
@@ -145,7 +152,7 @@ let ``same text adds server hits and an empty reply keeps local rows`` () =
         SearchDialog.applyServerReply
             ViewModelSearch.searchHitCap
             emptyReply
-            []
+            SearchPicture.emptyCarriedWant
             withServer
     Assert.Equal<NodeId list>(
         [ alphaId ],
@@ -166,7 +173,7 @@ let ``dialog appends a server hit that was not resident`` () =
         SearchDialog.applyServerReply
             ViewModelSearch.searchHitCap
             reply
-            [ absent ]
+            (carriedLeaves [ absent ])
             model
     Assert.Empty(effects)
     let shown = SearchDialog.currentSearchResults withServer
@@ -189,7 +196,11 @@ let ``dialog lists a repeated server-only hit once`` () =
         { ids = [ absentId; absentId; otherId ]
           matchKey = SearchPicture.Text "zzzz-absent" }
     let withServer, effects =
-        SearchDialog.applyServerReply 2 reply [ absent; other ] quiet
+        SearchDialog.applyServerReply
+            2
+            reply
+            (carriedLeaves [ absent; other ])
+            quiet
     Assert.Empty(effects)
     Assert.Equal<NodeId list>(
         [ absentId; otherId ],
@@ -256,13 +267,15 @@ let ``pick on an empty result list does nothing`` () =
     | FileSearchDialog down -> Assert.Equal(0, down.selectedIndex)
     | _ -> failwith "expected file search to stay open"
 
-let private carriedAncestor () : VM * Node * Node * SearchPicture.Reply =
+let private carriedAncestor ()
+    : VM * Node * Node * NodeId * SearchPicture.Reply * SearchPicture.CarriedWant =
     SearchDialog.resetSearchResults ()
     let hitId = NodeId.New()
     let middleId = NodeId.New()
+    let absentLeafId = NodeId.New()
     let term = "ancestorhit"
-    let hit = Node.Create(hitId, text = term)
-    let middle = Node.Create(middleId, text = "quiet middle")
+    let hit = Node.Create(hitId, text = term, owner = middleId)
+    let middle = Node.Create(middleId, text = "quiet middle", owner = Graph.rootId)
     let model =
         { VmTestHelpers.emptyModel (Graph.create ()) with
             mode =
@@ -276,7 +289,13 @@ let private carriedAncestor () : VM * Node * Node * SearchPicture.Reply =
     let reply: SearchPicture.Reply =
         { ids = [ hitId ]
           matchKey = SearchPicture.Text term }
-    model, hit, middle, reply
+    let carried: SearchPicture.CarriedWant =
+        { nodes = [ hit; middle ]
+          childMap =
+            Map.ofList
+                [ middleId, [ ChildNode.owner hitId ]
+                  hitId, [ ChildNode.owner absentLeafId ] ] }
+    model, hit, middle, absentLeafId, reply, carried
 
 let private headerText (graph: Graph) (id: NodeId) : string =
     match Map.tryFind id graph.nodes with
@@ -285,29 +304,32 @@ let private headerText (graph: Graph) (id: NodeId) : string =
 
 [<Fact>]
 let ``applyServerReply installs ancestor Headers on the residency Graph`` () =
-    let model, hit, middle, reply = carriedAncestor ()
+    let model, hit, middle, _, reply, carried = carriedAncestor ()
     Assert.False(model.graph.nodes.ContainsKey middle.id)
     Assert.DoesNotContain(middle.id, reply.ids)
     let installed, effects =
         SearchDialog.applyServerReply
             ViewModelSearch.searchHitCap
             reply
-            [ hit; middle ]
+            carried
             model
     Assert.Empty(effects)
     Assert.Equal(middle.text, headerText installed.graph middle.id)
+    Assert.True(installed.graph.childMap.ContainsKey hit.id)
 
 [<Fact>]
 let ``pick after server hit keeps ancestor Headers Resident when dialog closes`` () =
-    let model, hit, middle, reply = carriedAncestor ()
+    let model, hit, middle, absentLeafId, reply, carried = carriedAncestor ()
     let installed, _ =
         SearchDialog.applyServerReply
             ViewModelSearch.searchHitCap
             reply
-            [ hit; middle ]
+            carried
             model
-    Assert.False(installed.graph.childMap.ContainsKey hit.id)
-    Assert.Equal(None, Graph.tryFindParentAndIndex hit.id installed.graph)
+    Assert.True(installed.graph.childMap.ContainsKey hit.id)
+    Assert.Equal(
+        Some(middle.id, 0),
+        Graph.tryFindParentAndIndex hit.id installed.graph)
     let picked, effects =
         SearchDialog.runSearchSelectionOp installed.mode installed
     Assert.Empty(effects)
@@ -316,3 +338,38 @@ let ``pick after server hit keeps ancestor Headers Resident when dialog closes``
     | Selecting -> ()
     | _ -> failwith "expected Selecting"
     Assert.Equal(middle.text, headerText picked.graph middle.id)
+    Assert.Equal<NodeId list>(
+        [ absentLeafId ],
+        Want.compose picked.graph picked.siteMap picked.zoomRoot)
+
+[<Fact>]
+let ``Move Selected to a server search hit succeeds with carried childMap`` () =
+    SearchDialog.resetSearchResults ()
+    let graph0, nodeIds = ModelBuilder.createNodes [ "moving row" ] (Graph.create ())
+    let movingId = nodeIds.[0]
+    let graph = replaceChildren graph0.root (ChildNode.owners [ movingId ]) graph0
+    let baseModel = VmTestHelpers.emptyModel graph
+    let model =
+        { baseModel with
+            selectedNodes = ViewModel.singleSelection graph baseModel.siteMap movingId }
+    let opened, _ = UpdateOps.moveNodesOp model
+    let searching = searchAt "target" opened
+    let targetId, existingChildId = NodeId.New(), NodeId.New()
+    let target = Node.Create(targetId, text = "target container")
+    let reply: SearchPicture.Reply =
+        { ids = [ targetId ]
+          matchKey = SearchPicture.Text "target" }
+    let carried: SearchPicture.CarriedWant =
+        { nodes = [ target ]
+          childMap = Map.ofList [ targetId, [ ChildNode.owner existingChildId ] ] }
+    let withServer, _ =
+        SearchDialog.applyServerReply
+            ViewModelSearch.searchHitCap
+            reply
+            carried
+            searching
+    let moved, _ = SearchDialog.runSearchSelectionOp withServer.mode withServer
+    Assert.Equal<ChildNode list>(
+        [ ChildNode.owner existingChildId; ChildNode.owner movingId ],
+        Graph.children moved.graph targetId)
+    Assert.Equal(1, moved.syncInfo.pending.Length)

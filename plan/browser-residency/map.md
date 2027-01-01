@@ -32,6 +32,7 @@ Bootstrap is a small visible-closure, not a complete Workspace: Children of rese
 4. **[06 — Dual-run vs migrate explicit Load Fetch](issues/06-dual-run-vs-migrate-explicit-load.md)** — No dual-run: explicit Load Fetch uses the edges-plus-Nodes answer and the legacy `packages` API is removed.
 5. **No throttle** — Expect only a few wants at a time; no batching or backpressure design.
 6. **Same wants** — App and Browser use the same wants.
+7. **2026-12-31 reopen** — Event replay transfers Children added after creation. `Unloaded` stays deactivated on the generator side (`/search` replies and `BootCache.truncationGraph` carry `childMap`). `Node` JSON carries `owner` so `Want.compose` walks `zoomRoot` owners transitively to `ROOT`, plus four breadth-first child levels below `Included`. Successive 100-id windows page past unanswered ids and reset on non-Notice Server Events. View and Load transitions start `Poll` immediately when `currentWant` is non-empty, and fill-only Want answers install in every sync state. Sequence: [Slices](slices.md).
 
 ## 4. Not yet specified
 

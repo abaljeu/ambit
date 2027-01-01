@@ -154,25 +154,41 @@ module SearchPicture =
         | Text text -> "text", Encode.string text
         | Generation generation -> "generation", Encode.int generation
 
-    /// Find reply plus the Want answer `nodes` list of hit Headers.
-    let encodeReplyWithNodes (reply: Reply) (nodes: Node list) =
-        Encode.object
-            [ "ids", encodeIds reply.ids
-              encodeMatch reply.matchKey
-              "nodes", encodeNodes nodes ]
+    type CarriedWant =
+        { childMap: Map<NodeId, ChildNode list>
+          nodes: Node list }
+
+    let emptyCarriedWant: CarriedWant =
+        { childMap = Map.empty
+          nodes = [] }
+
+    let private replyFields (reply: Reply) =
+        [ "ids", encodeIds reply.ids
+          encodeMatch reply.matchKey ]
+
+    /// Find and Move reply plus the Want answer `nodes` and `childMap`.
+    let encodeReplyWithWantAnswer (reply: Reply) (carried: CarriedWant) =
+        Encode.object (
+            replyFields reply
+            @ [ "nodes", encodeNodes carried.nodes
+                "childMap", Serialization.encodeChildMap carried.childMap ])
 
     let encodeReply (reply: Reply) =
-        Encode.object
-            [ "ids", encodeIds reply.ids
-              encodeMatch reply.matchKey ]
+        Encode.object (replyFields reply)
 
-    /// Headers on the Want answer `nodes` list. Absent field is an empty list.
-    let decodeWantNodes: Decoder<Node list> =
+    /// Want answer `nodes` and `childMap` on a search reply. Absent fields are empty.
+    let decodeCarriedWant: Decoder<CarriedWant> =
         Decode.object (fun get ->
-            get.Optional.Field
-                "nodes"
-                (Decode.list Serialization.decodeNode)
-            |> Option.defaultValue [])
+            { nodes =
+                get.Optional.Field
+                    "nodes"
+                    (Decode.list Serialization.decodeNode)
+                |> Option.defaultValue []
+              childMap =
+                get.Optional.Field
+                    "childMap"
+                    Serialization.decodeChildMap
+                |> Option.defaultValue Map.empty })
 
     let decodeRequest: Decoder<Request> =
         Decode.object (fun get ->
