@@ -23,3 +23,4 @@ Actual: 8h 27m
 - 2026-12-31 — 14 — Carry each Node's child list on search replies and boot cache truncation reached `try` (build, review, refactor, and doc complete).
 - 2026-12-31 — 15 — Walk zoomRoot owners to ROOT and four breadth-first child levels in Want reached `try` (build, review, refactor, and doc complete).
 - 2026-12-31 — 16 — Page Want past unanswered IDs, start Poll on view changes, and keep Want answers when busy reached `try` (build, review, refactor, and doc complete).
+- 2027-01-01 — 13 — Skip an already-applied Event reached `try` (verified Event-id skip and Event-then-Want order, guarded monotonic `eventId` on ack/catch-up, added mixed/replay/ack tests, and recorded the invariant in [Multi-client sync](doc/current/sync-mvp.md)).

@@ -502,6 +502,9 @@ module SyncLogic =
                 | Error _ -> false
                 | Ok _ -> true
 
+    let private maxEventId (left: EventId) (right: EventId) : EventId =
+        if right > left then right else left
+
     /// Rewind to the noted baseline, replay a Poll Ev list, then re-apply
     /// leftover pending so those edits stay visible. History is not cleared.
     let consumeCatchUpPollRetainingBaseline
@@ -517,15 +520,16 @@ module SyncLogic =
         match foldProjectedEvents events atBaseline with
         | Error msg -> Error msg
         | Ok (afterEvents, _) ->
+            let nextEventId = maxEventId afterEvents.eventId serverEventId
             let replayed =
                 { afterEvents with
-                    eventId = serverEventId
+                    eventId = nextEventId
                     history = ClientHistory.approve events state.history }
             let applied, skipped =
                 reapplyLeftoverPendingTracked events replayed
             let nextBaseline =
                 if skipped then
-                    Some { eventId = serverEventId; graph = replayed.graph }
+                    Some { eventId = nextEventId; graph = replayed.graph }
                 else
                     None
             Ok (applied, nextBaseline)
@@ -640,14 +644,16 @@ module SyncLogic =
                     match projectSuffixes suffixOps state with
                     | Error err -> AckReconcile.Rejected err
                     | Ok graph ->
+                        let nextEventId =
+                            maxEventId state.eventId serverEventId
                         let nextSync, _, effects =
                             SyncPlanner.retireSubmittedPrefix
                                 submitted.Length
-                                serverEventId
+                                nextEventId
                                 syncInfo
                         AckReconcile.Applied(
                             stateAfterApprovedSuffix
-                                confirmed serverEventId state graph,
+                                confirmed nextEventId state graph,
                             nextSync,
                             effects,
                             suffixOps)

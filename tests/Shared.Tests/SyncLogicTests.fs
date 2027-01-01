@@ -251,6 +251,83 @@ let ``applyServerTail applies the same Replace-append event twice and keeps one 
             Assert.Equal(addedId, kids.[1].id)
             Assert.Equal(EventIdFixtures.storedId 4, twice.eventId)
 
+[<Fact>]
+let ``applyServerTail skips events at or below client eventId and applies later events once`` () =
+    let graph0 = Graph.create ()
+    let graph1, parentId = Graph.newNode "parent" graph0
+    let keptId, addedId, laterId = NodeId.New(), NodeId.New(), NodeId.New()
+    let nodes =
+        [ Node.Create(keptId, text = "kept", owner = parentId)
+          Node.Create(addedId, text = "added", owner = parentId)
+          Node.Create(laterId, text = "later", owner = parentId) ]
+    let graph =
+        graph1
+        |> addDetachedMany nodes
+        |> appendKids parentId [ ChildNode.owner keptId; ChildNode.owner addedId ]
+    let st = { emptyState () with graph = graph; eventId = EventIdFixtures.storedId 4 }
+    let replaceEv n oldL newL : Ev =
+        { id = EventIdFixtures.storedId n
+          submissionId = System.Guid.NewGuid()
+          authority = Authority "Browser"
+          commandName = ""
+          body = EventBody.Change [ Op.Replace(parentId, oldL, newL) ] }
+    let baseKids = [ ChildNode.owner keptId ]
+    let appliedKids = baseKids @ [ ChildNode.owner addedId ]
+    let laterKids = appliedKids @ [ ChildNode.owner laterId ]
+    let oldEv3 = replaceEv 3 baseKids appliedKids
+    let sameEv4 = replaceEv 4 baseKids appliedKids
+    let laterEv5 = replaceEv 5 appliedKids laterKids
+    match applyTail [ laterEv5; oldEv3; sameEv4; laterEv5 ] st with
+    | Error msg -> failwith $"Expected Ok, got Error: {msg}"
+    | Ok result ->
+        let kids = Graph.children result.graph parentId
+        Assert.Equal(3, kids.Length)
+        Assert.Equal<NodeId list>([ keptId; addedId; laterId ], kids |> List.map (fun c -> c.id))
+        Assert.Equal(EventIdFixtures.storedId 5, result.eventId)
+
+[<Fact>]
+let ``applySyncResponse skips replayed Replace-append event and keeps one copy with Want answer``
+    () =
+    let graph0 = Graph.create ()
+    let graph1, parentId = Graph.newNode "parent" graph0
+    let graph2, unloadedId = Graph.newNode "unloaded" graph1
+    let keptId, addedId, leafId = NodeId.New(), NodeId.New(), NodeId.New()
+    let kept = Node.Create(keptId, text = "kept", owner = parentId)
+    let added = Node.Create(addedId, text = "added", owner = parentId)
+    let leaf = Node.Create(leafId, text = "leaf", owner = unloadedId)
+    let graph =
+        graph2
+        |> addDetachedMany [ kept; added ]
+        |> appendKids parentId [ ChildNode.owner keptId; ChildNode.owner addedId ]
+        |> unload unloadedId
+    let st = { emptyState () with graph = graph; eventId = EventIdFixtures.storedId 4 }
+    let replayed : Ev =
+        { id = EventIdFixtures.storedId 4
+          submissionId = System.Guid.NewGuid()
+          authority = Authority "Browser"
+          commandName = ""
+          body =
+            EventBody.Change
+                [ Op.Replace(parentId, [ ChildNode.owner keptId ],
+                             [ ChildNode.owner keptId; ChildNode.owner addedId ]) ] }
+    let response : SyncResponse =
+        { events = [ replayed ]
+          nodes = [ graph.nodes.[parentId]; graph.nodes.[unloadedId]; leaf ]
+          childMap =
+            Map.ofList
+                [ parentId, [ ChildNode.owner keptId; ChildNode.owner addedId ]
+                  unloadedId, [ ChildNode.owner leafId ] ] }
+    match SyncLogic.applySyncResponse response st with
+    | Error msg -> failwith $"Expected Ok, got Error: {msg}"
+    | Ok result ->
+        let kids = Graph.children result.graph parentId
+        Assert.Equal(2, kids.Length)
+        Assert.Equal<NodeId list>([ keptId; addedId ], kids |> List.map (fun c -> c.id))
+        Assert.Equal(EventIdFixtures.storedId 4, result.eventId)
+        Assert.Equal(Loaded, Graph.childrenStatus result.graph unloadedId)
+        Assert.Equal<NodeId list>(
+            [ leafId ], Graph.children result.graph unloadedId |> List.map (fun c -> c.id))
+
 let private actorStartEvent eventId focusId : Ev =
     { id = eventId
       submissionId = System.Guid.NewGuid()
