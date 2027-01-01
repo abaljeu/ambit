@@ -1,7 +1,7 @@
 # 08 — Re-enable recursive update: enqueue on MarkUnparsed
 
 **Type:** coding
-**Status:** `defined`
+**Status:** `cancelled`
 **Blocked by:** [27 — Field test the Load trial sequence](../../github-transport/issues/27-field-test-the-load-trial-sequence.md)
 
 ## 1. What to build
@@ -18,3 +18,7 @@ This ticket waits until both are true.
 ## Time
 
 - 2026-10-09 15m — filed the re-enable ticket (from chat)
+
+## Comments
+
+- 2027-01-01 — Status `cancelled`. Superseded by [25 — Auto-reconcile pull-marked Directories on a paced background queue](plan/parse-thread/issues/25-auto-reconcile-pull-marked-directories/25-auto-reconcile-pull-marked-directories-ticket.md): `Notice.NodeUnparsed` writes Unparsed without enqueuing on the Parse stack, and 25 — Auto-reconcile pull-marked Directories on a paced background queue reconciles pull-marked containing Directory Nodes on a paced background queue while keeping `requeueOnUnparsed` `false` and leaving File Nodes Unparsed on demand.
