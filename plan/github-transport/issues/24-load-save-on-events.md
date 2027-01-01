@@ -1,6 +1,6 @@
 # 24 — Command Load/Save
 
-**Status:** `defined`
+**Status:** `cancelled`
 **Type:** coding
 **Blocked by:** 10 — Add discoverImmediateMembers, 11 — Load reconciles walk one level, 12 — Git pull marks each received file Unparsed.
 **Trackers:** architecture, project spec
@@ -52,3 +52,23 @@ Command Load/Save is the person Command for Load and Save. A plain path asks Pat
 10. [10 — Add discoverImmediateMembers](../../parse-thread/issues/10-add-discover-immediate-members.md)
 11. [11 — Load reconciles walk one level](../../parse-thread/issues/11-load-reconciles-walk-one-level.md)
 12. [12 — Git pull marks each received file Unparsed](../../parse-thread/issues/12-git-pull-marks-each-received-file-unparsed.md)
+
+## Comments
+
+- 2027-01-01 — Status `cancelled`. Later tickets delivered or took ownership of every part of this scope:
+  - Load and Save spoken names, path pre-picks, Actor start door, and thin App boundary:
+    - [13 — Run git Load and Save through the Server Actor](13-actor-runs-git-load-save.md)
+    - [14 — Route Load and Save by path pre-pick](14-route-load-save-by-pre-pick.md)
+    - [15 — Keep the App outside Actor hosting](15-keep-app-outside-actor-hosting.md)
+  - Workspace git Load, File Node and Directory Node parse-stack Load routing, subject coalescing, and Core handoff:
+    - [21 — Git Load posts the Workspace](21-git-load-posts-workspace.md)
+    - [22 — Drop the Browser git Load after-step](22-drop-browser-git-load-after-step.md)
+    - [23 — Directory or File Load posts to the parse stack](23-directory-file-load-parse-stack.md)
+    - [33 — File Load leaves the File Unparsed](33-file-load-leaves-file-unparsed.md)
+  - Save upward Workspace scan, focused-node persistence, and Save routing across Git, Desk, and Neither:
+    - [30 — GitHub save path: missing workspace upward scan and workspace upload](30-github-save-path-missing-workspace-upward-scan-and-workspace-upload.md)
+    - [31 — Force-save the focused node](31-force-save-the-focused-node.md)
+    - [32 — Route plain Save](plan/github-transport/issues/32-route-plain-save/32-route-plain-save-ticket.md)
+  - Moving Load and Save onto `Order` and `/events`:
+    - [Actor as client](plan/actor-as-client/project.md): [20 — Move Desk Load and Desk Save](plan/actor-as-client/issues/20-move-desk-load-and-save/20-move-desk-load-and-save-ticket.md) and [23 — Run the Load actor for Git and Neither](plan/actor-as-client/issues/23-run-the-load-actor-for-git-and-neither/23-run-the-load-actor-for-git-and-neither-ticket.md)
+    - [Single event source](plan/single-event-source/project.md): [23 — Endpoint switch](plan/single-event-source/issues/23-endpoint-switch-events.md)
