@@ -146,7 +146,7 @@ let ``walk commitAll DataDir then immediate child`` () =
     initRepo home
     File.WriteAllText(Path.Combine(dataDir, "root.txt"), "r")
     File.WriteAllText(Path.Combine(home, "child.txt"), "c")
-    match DailyGitSave.tryRun dataDir utcDay with
+    match DailyGitSave.tryRunWithPace ignore dataDir utcDay with
     | Ok true -> ()
     | other -> Assert.Fail($"expected Ok true, got {formatBoolResult other}")
     let rootMsg =
@@ -155,6 +155,35 @@ let ``walk commitAll DataDir then immediate child`` () =
         GitSave.runGit home "log -1 --pretty=%s" |> requireOk "child log"
     Assert.Equal(DailyGitSave.commitMessage, rootMsg.Trim())
     Assert.Equal(DailyGitSave.commitMessage, childMsg.Trim())
-    match DailyGitSave.tryRun dataDir utcDay with
+    match DailyGitSave.tryRunWithPace ignore dataDir utcDay with
     | Ok false -> ()
     | other -> Assert.Fail($"expected Ok false, got {formatBoolResult other}")
+
+[<SkippableFact>]
+let ``walk sleeps between two roots`` () =
+    Skip.IfNot(gitOnPath(), "git not on PATH")
+    let dataDir = newTempDir ()
+    let home = Path.Combine(dataDir, "home")
+    Directory.CreateDirectory home |> ignore
+    initRepo dataDir
+    initRepo home
+    File.WriteAllText(Path.Combine(dataDir, "root.txt"), "r")
+    File.WriteAllText(Path.Combine(home, "child.txt"), "c")
+    let snapshots = ResizeArray<bool * bool>()
+    let hasCommit dir =
+        WorkspaceGit.tryHead dir
+        |> requireOk "head"
+        |> Option.isSome
+    let recordPace () =
+        snapshots.Add(hasCommit dataDir, hasCommit home)
+    DailyGitSave.walkWithPace recordPace dataDir
+    |> requireOk "walk"
+    Assert.Equal<(bool * bool) list>(
+        [ (true, false); (true, true) ],
+        snapshots |> Seq.toList)
+    let rootMsg =
+        GitSave.runGit dataDir "log -1 --pretty=%s" |> requireOk "root log"
+    let childMsg =
+        GitSave.runGit home "log -1 --pretty=%s" |> requireOk "child log"
+    Assert.Equal(DailyGitSave.commitMessage, rootMsg.Trim())
+    Assert.Equal(DailyGitSave.commitMessage, childMsg.Trim())
