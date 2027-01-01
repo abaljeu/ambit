@@ -1,11 +1,11 @@
-# 23 — Auto-reconcile pull-marked Directories on a paced background queue
-**Status**: defined
+# 25 — Auto-reconcile pull-marked Directories on a paced background queue
+**Status**: build
 One job: After a git pull on Workspace Load or on Save, the Server Directory-reconciles each containing Directory Node that remains Unparsed, on a paced background queue, so that Directory Node's member File Nodes and Directory Nodes match disk, each File stays Unparsed until a user Loads it, and a user Load runs before the next background Directory.
 
 A git pull marks each received File Unparsed and marks the containing Directory Node Unparsed when a File is added, removed, or renamed. Workspace Load then Loads that Workspace Node, and Directory reconcile walks one level. A nested containing Directory Node stays Unparsed, and its members stay unmatched, until a user Loads that Directory Node. [08 — Re-enable recursive update: enqueue on MarkUnparsed](plan/parse-thread/issues/08-re-enable-recursive-update-enqueue-on-markunparsed.md) proposed flipping `requeueOnUnparsed` back to true. That flag no longer enqueues a pull-marked Directory Node, because `Notice.NodeUnparsed` writes Unparsed and leaves the Parse stack untouched. Story path 18 **Pull handoff stays the pull sentence** in [Parse thread spec](plan/parse-thread/spec.md) is the pull mark this ticket drains.
 
 Type: coding
-Blockers: [22 — Pace File Parse posts in ownership-complete chunks](https://github.com/abaljeu/ambit/pull/750) is Status `try`. This ticket builds after that pull request lands, so a large Directory reconcile posts through the paced ownership-complete chunks in `postParseOps`.
+Blockers: none
 
 ## Decisions
 
@@ -36,7 +36,7 @@ Alan signed each item on 2026-12-25.
 [x] **Pull mark tests** — ``git Load pull marks a received file and its directory Unparsed`` in `tests/Server.Tests/GithubTransportLoadPullTests.fs` checks the Load pull mark. ``git Save pull marks the containing Directory Unparsed for an added file`` and ``git Save pull marks the containing Directory Unparsed for a removed file`` check the Save pull mark. Those tests stop at the Unparsed mark.
 [x] **Parse stack LIFO test** — ``ParseStack push then consumer is LIFO`` in `tests/Server.Tests/ParseThreadLoadTests.fs` checks the foreground stack.
 [x] **Azure budget** — [25 — Pace server functions](plan/github-transport/issues/25-pace-server-functions.md) records the Azure Free plan budget: under 60% CPU over a short window, and under 5% CPU as a daily average. `sliceMilliseconds` is the pause that ticket set for that short window. [27 — Field test the Load trial sequence](plan/github-transport/issues/27-field-test-the-load-trial-sequence.md) checks that budget on the deployed app. 08 — Re-enable recursive update: enqueue on MarkUnparsed waits on that same budget and on 27 — Field test the Load trial sequence.
-[x] **22 — Pace File Parse posts in ownership-complete chunks** — On that pull request, `ParseThread.postParseOps` chunks with `GraphOnlyChangeChunks.splitOwnershipComplete`, posts each chunk, and paces between accepted chunks. Directory reconcile ops travel through that same `postParseOps`. Staging at `9c7c0d48` still posts one Change from `postParseOps`.
+[x] **22 — Pace File Parse posts in ownership-complete chunks** — [22 — Pace File Parse posts in ownership-complete chunks](plan/parse-thread/issues/22-pace-file-parse-posts-in-ownership-complete-chunks/22-pace-file-parse-posts-in-ownership-complete-chunks-ticket.md) chunks `ParseThread.postParseOps` with `GraphOnlyChangeChunks.splitOwnershipComplete`, posts each chunk, and paces between accepted chunks. Directory reconcile ops travel through that same `postParseOps`.
 
 ### Reference
 
@@ -58,7 +58,6 @@ Alan signed each item on 2026-12-25.
 [ ] Add `backgroundDirectoryCap`.
 [ ] Add `backgroundSliceMilliseconds`.
 [ ] Edit 08 — Re-enable recursive update: enqueue on MarkUnparsed in this ticket's pull request. That Status change waits until this ticket builds.
-[ ] [plan/parse-thread/project.md](plan/parse-thread/project.md) and [plan/index.md](plan/index.md) in this ticket's pull request. Those files stay with 22 — Pace File Parse posts in ownership-complete chunks.
 
 ## Process
 
@@ -69,7 +68,7 @@ Alan signed each item on 2026-12-25.
 5. [ ] After `reconcileFromChanges` posts a successful Change, read the Graph, keep each `containingDirectoryIds` id whose parse state is still Unparsed, and push every remaining id onto the background queue. The enqueue has no `backgroundDirectoryCap`. Workspace Load and Save's pull both reach this enqueue through `GithubTransportActor.markChanged`. Directory reconcile stays one-level and directory-only. Received File Nodes stay off the background queue.
 6. [ ] Keep `requeueOnUnparsed` false. Keep `planDirectoryReconcile` `push = []`.
 7. [ ] Mark 08 — Re-enable recursive update: enqueue on MarkUnparsed Status `superseded`.
-8. [ ] Add the four tests named in Outputs. Write `23-build.md`.
+8. [ ] Add the four tests named in Outputs. Write `25-build.md`.
 
 ## Outputs
 
@@ -84,11 +83,11 @@ Alan signed each item on 2026-12-25.
 [ ] ``background Parse queue skips an id already queued`` — push the same Directory Node id twice onto the background queue; the consumer returns that id once.
 [ ] ``git Load pull Directory-reconciles a nested containing Directory on the background queue`` — after git Load pull of an added nested File, that containing Directory Node is Parsed, the new File Node is present and Unparsed, and the File text is unread.
 [ ] ``git Save pull Directory-reconciles a nested containing Directory on the background queue`` — after Save's pull of an added nested File, that containing Directory Node is Parsed, the new File Node is present and Unparsed, and the File text is unread.
-[ ] `23-build.md` with the targeted test counts.
+[ ] `25-build.md` with the targeted test counts.
 
 ## Stop when
 
-[ ] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
+[ ] Rewrite `25-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. Then ask.
 
 ## Check
 
@@ -103,5 +102,5 @@ Alan signed each item on 2026-12-25.
   - `server`: ``git Load pull marks a received file and its directory Unparsed``
   - `server`: ``git Save pull marks the containing Directory Unparsed for an added file``
 [ ] All executed tests pass.
-[ ] Rewrite `23-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
+[ ] Rewrite `25-build.md` with the present line. The line is `STOP: <fact>.` or `Check: pass` or `Check: fail: <why>`. A fail stops the run.
 [ ] A reader who reads only the One job line can say what the ticket builds.
