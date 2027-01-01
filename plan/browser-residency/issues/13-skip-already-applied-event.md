@@ -1,7 +1,7 @@
 # 13 — Skip an already-applied Event
 
 **Type:** bug-fixing
-**Status:** coded
+**Status:** try
 **Actual:** 45m
 **Blocked by:** None — can start immediately
 
@@ -22,7 +22,7 @@ The same Event applied twice leaves one copy of each new child.
 ### 2. Want after Events
 
 1. [x] Order — apply Events first, then install the Want answer.
-2. [x] No second append — Want install replaces a parent child list with the answer list.
+2. [x] No second append — Want install fills only Absent child lists and leaves any held parent child list untouched.
 
 ### 3. Proof
 
@@ -31,8 +31,8 @@ The same Event applied twice leaves one copy of each new child.
 ## Finish-up
 
 1. [x] Piece answers — the build matches this ticket. No piece changed.
-2. [x] Basis and reference docs — 9 — SyncLogic already states Event-then-Want order. Current sync docs leave replayed Events unstated. No doc edit.
-3. [x] Current docs — no referent in current or user docs states the duplicate apply. Nothing to delete or check off.
+2. [x] Basis and reference docs — 9 — SyncLogic already states Event-then-Want order. The skip-and-order invariant is now recorded in [Multi-client sync](doc/current/sync-mvp.md).
+3. [x] Current docs — no referent in current or user docs states the duplicate apply; the invariant is recorded in `doc/current/sync-mvp.md`.
 
 ## See also
 
@@ -41,6 +41,7 @@ The same Event applied twice leaves one copy of each new child.
 ## Comments
 
 - 2026-10-13 — Filed and coded. Skip an Event whose id is already at or below the client event id. Want install stays a list replace.
+- 2027-01-01 — Finished out to `try`: verified Event-id skip, Event-then-Want order, and fill-only Want install; guarded `eventId` monotonicity in `SyncLogic`; added mixed-id, duplicate-in-response, Event+Want replay, and ack-monotonicity tests; recorded the invariant in `doc/current/sync-mvp.md`.
 
 ## Time
 

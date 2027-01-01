@@ -253,6 +253,21 @@ let ``async workspace late duplicate is ignored without applying suffixes twice`
     | other -> failwithf "expected Ignored, got %A" other
 
 [<Fact>]
+let ``reconcileAck does not regress client eventId when serverEventId is older`` () =
+    let nodeId, state, pending = seededEdit ()
+    let ahead = { state with eventId = EventIdFixtures.storedId 9 }
+    let result =
+        SyncLogic.reconcileAck
+            [ pending ]
+            [ confirm pending [ stamp nodeId ] ]
+            (EventIdFixtures.storedId 8)
+            ahead
+            (sending [ pending ])
+    let next, syncInfo, _, _ = expectApplied result
+    Assert.Equal(EventIdFixtures.storedId 9, next.eventId)
+    Assert.Empty(syncInfo.pending)
+
+[<Fact>]
 let ``missing confirmation is rejected atomically`` () =
     let _, state, pending = seededEdit ()
     let result =
