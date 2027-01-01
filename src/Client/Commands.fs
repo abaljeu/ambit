@@ -390,7 +390,7 @@ let private aboutOp (model: VM) : VM * Effect list =
             (readProductVersion ())
             (readDeployStamp ())
             (aboutStartedText ())
-    { model with lastCmdResult = Some (CmdLastResult.Detail (None, line)) }, []
+    withResult model (CmdLastResult.Detail (None, line))
 
 // ---------------------------------------------------------------------------
 // Command registry

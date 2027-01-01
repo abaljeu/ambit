@@ -16,6 +16,7 @@ API expansion. Contract rule: expand, then migrate, then contract. Expand ships 
 [Serialization](../../src/Shared/Serialization.fs)
 [Event JSON](../../src/Shared/EventJson.fs)
 [Route registration](../../src/Server/RouteRegistration.fs)
+[Route app shell](src/Server/RouteAppShell.fs)
 
 ## 1. Parties
 
@@ -162,6 +163,7 @@ sequenceDiagram
 3. [x] **Auth off.** Empty auth settings admit a session, set `gambol_auth`, and return the shell. When that login returns an error, the response is `302` to `/ambit/login`.
 4. [x] **Query debug.** `debug` is an optional string. The value `1` selects `Program.js`. Any other value, or a missing `debug`, selects `Program.bundle.js`.
 5. [x] **Success.** `200` and `text/html`. The body is `gambol.template.html` with the build script injected. Cache-Control is `no-cache, no-store, must-revalidate`.
+6. [x] **Injected globals.** The head script sets `window.__VERSION__` to `BuildInfo.programVersion`, `window.__BUILD__` to the frozen deploy stamp (`yyyy-MM-dd HH:mm:ss ET`), `window.__BUILD_TS__` to the Server process start time in Unix seconds (matching field `b` on Poll, Load, and Changes envelopes), `window.__PAGE_BUILD__`, `window.__PAGE_BUILD_TS__`, and `window.__DB_PRESENT__`. `window.__VERSION__`, `window.__BUILD__`, and `window.__BUILD_TS__` stay fixed for the life of that Server run.
 
 ### 2.7 GET /ambit/state
 
