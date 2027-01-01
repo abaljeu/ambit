@@ -43,6 +43,7 @@ The Browser is the spoken name for Gambol.Client.
 
 [x] Open resolves a File Node inside a named Workspace to `/ambit/dav/{label}/{relative}` in a new tab; Normal Nodes open a link from their text or first Child.
 [x] File Nodes outside a named Workspace, Workspace Nodes, and Directory Nodes do not fall back to link search.
+[x] About formats the product name, purpose, program version, build date, and Server start time from the `GET /ambit` HTML shell into `#cmd-last-result`.
 
 ## Run
 

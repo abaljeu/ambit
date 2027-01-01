@@ -6,6 +6,8 @@ See Also:
 
 [Commands](doc/user/reference/commands.md)
 
+This command identifies Ambit and the running build.
+
 ## About
 
 Keys: none. Run it from the [Command palette](search.md#command-palette). Any Mode.
