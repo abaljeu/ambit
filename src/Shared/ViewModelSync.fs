@@ -32,6 +32,8 @@ type SyncInfo =
       queuedRequests: QueuedRequest list
       /// Baseline noted from a Post external-changes signal until Poll replay completes.
       catchUp: CatchUpBaseline option
+      /// Wanted ids left Absent by a decoded Server reply; cleared on non-Notice Events.
+      unansweredWantIds: Set<NodeId>
       isPollingActive: bool
       isServerReady: bool
       /// True after StateLoaded installs the first GraphAtEvent.
@@ -45,6 +47,7 @@ module SyncInfo =
           pending = []
           queuedRequests = []
           catchUp = None
+          unansweredWantIds = Set.empty
           isPollingActive = false
           isServerReady = false
           hasGraphAtEvent = false
@@ -70,6 +73,12 @@ module SyncInfo =
 
     let clearCatchUp (si: SyncInfo) : SyncInfo =
         { si with catchUp = None }
+
+    let withUnansweredWantIds (ids: Set<NodeId>) (si: SyncInfo) : SyncInfo =
+        { si with unansweredWantIds = ids }
+
+    let clearUnansweredWantIds (si: SyncInfo) : SyncInfo =
+        { si with unansweredWantIds = Set.empty }
 
     /// Updates sync state. Clears risk acknowledgment when crossing the risk boundary.
     let withSyncState (newState: SyncState) (si: SyncInfo) : SyncInfo =

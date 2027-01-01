@@ -1,7 +1,6 @@
 module Gambol.Client.Update
 
 open Gambol.Shared
-open Gambol.Shared
 open Gambol.Shared.ViewModel
 open Gambol.Client.JsInterop
 open Gambol.Client.UpdateCodec
@@ -42,20 +41,6 @@ type private SubmitReconciliation =
     { outcome: AckReconcile
       needsCatchUp: bool }
 
-let private continueAutoWant
-    (response: SyncResponse)
-    (model: VM, effects: Effect list)
-    : VM * Effect list =
-    let installedAnswer =
-        not (List.isEmpty response.nodes)
-        || not (Map.isEmpty response.childMap)
-    if not installedAnswer || List.isEmpty (currentWant model) then
-        model, effects
-    else
-        let syncInfo, pollEffects =
-            SyncPlanner.tryStartPoll model.eventId model.syncInfo
-        { model with syncInfo = syncInfo }, effects @ pollEffects
-
 let private reconcileSubmit
     (submitted: Ev list)
     (response: ChangeSuccessResponse)
@@ -76,6 +61,7 @@ let private reconcileSubmit
       needsCatchUp = needsCatchUp }
 
 let private applyIgnoredSubmitAnswer
+    (requestedWant: NodeId list)
     (response: ChangeSuccessResponse)
     (model: VM)
     : VM * Effect list =
@@ -91,9 +77,12 @@ let private applyIgnoredSubmitAnswer
          |> withSiteMapAfterServerSync
          |> adjustModeAfterServerApply model.graph,
          [])
-        |> continueAutoWant (SyncLogic.changeSuccessToSync response)
+        |> SyncAnswer.finishWantReply
+            requestedWant
+            (SyncLogic.changeSuccessToSync response)
 
 let private finishAppliedSubmit
+    (requestedWant: NodeId list)
     (response: ChangeSuccessResponse)
     (model: VM) (applied: AppliedSubmit) : VM * Effect list =
     let applied =
@@ -130,24 +119,17 @@ let private finishAppliedSubmit
     ({ updated' with syncInfo = nextSync },
      SavePendingQueue nextSync.pending
      :: applied.effects @ pollEffects @ autoEffects)
-    |> continueAutoWant (SyncLogic.changeSuccessToSync response)
+    |> SyncAnswer.finishWantReply
+        requestedWant
+        (SyncLogic.changeSuccessToSync response)
 
-let private downloadPolledOps
-    (events: Ev list)
-    (syncResponse: SyncResponse)
-    (model: VM)
-    : VM * Effect list =
+let private downloadPolledOps (events: Ev list) (model: VM) : VM * Effect list =
     UpdateWorkspaceDownload.accumulateAutoDownloadFromOps
         (List.collect SyncLogic.opsForDownload events)
         model
-    |> continueAutoWant syncResponse
 
 let private eventsAreNotices (events: Ev list) =
-    events
-    |> List.forall (fun event ->
-        match event.body with
-        | EventBody.Notice _ -> true
-        | _ -> false)
+    not (SyncAnswer.eventsHaveNonNotice events)
 
 let private keepDataOutdated (readyModel: VM) (si: SyncInfo) : VM * Effect list =
     { readyModel with
@@ -187,11 +169,12 @@ let private submitPendingAfterNotices
                 graph = newState.graph
                 eventId = newState.eventId
                 syncInfo = si }
+            |> withSiteMapAfterServerSync
         appendStartedSubmit applied []
 
 /// Empty pending and an empty event list leave the Idle sync state in si.
 /// A Notice tail with a pending queue applies, keeps that queue, and submits.
-/// Any other pending queue stays DataOutdated.
+/// Any other pending queue stays DataOutdated. Fill-only Want answers install either way.
 let private applyPollDataOutdated
     (events: Ev list)
     (syncResponse: SyncResponse)
@@ -200,11 +183,11 @@ let private applyPollDataOutdated
     : VM * Effect list =
     if not readyModel.syncInfo.pending.IsEmpty then
         if events.IsEmpty || not (eventsAreNotices events) then
-            keepDataOutdated readyModel si
+            keepDataOutdated (SyncAnswer.installFillOnly syncResponse readyModel) si
         else
             submitPendingAfterNotices syncResponse readyModel si
     elif events.IsEmpty then
-        { readyModel with syncInfo = si }, []
+        { SyncAnswer.installFillOnly syncResponse readyModel with syncInfo = si }, []
     else
         match
             SyncLogic.applySyncResponse
@@ -222,7 +205,7 @@ let private applyPollDataOutdated
                 withAppliedResult events newState si readyModel
                 |> withSiteMapAfterServerSync
                 |> adjustModeAfterServerApply readyModel.graph
-            downloadPolledOps events syncResponse synced
+            downloadPolledOps events synced
 
 let private applySubmitResponse
     (submitted: Ev list)
@@ -237,9 +220,11 @@ let private applySubmitResponse
             + " modelRev=" + string model.eventId.Value)
         model, []
     | _ ->
+        let requestedWant = currentWant model
         let reconciliation = reconcileSubmit submitted response model
         match reconciliation.outcome with
-        | AckReconcile.Ignored -> applyIgnoredSubmitAnswer response model
+        | AckReconcile.Ignored ->
+            applyIgnoredSubmitAnswer requestedWant response model
         | AckReconcile.Rejected detail -> rejectPending detail model
         | AckReconcile.Applied (nextState, nextSync, submitEffects, suffixOps) ->
             consoleLog (
@@ -249,6 +234,7 @@ let private applySubmitResponse
                 + " pendingNext=" + string nextSync.pending.Length
                 + " external=" + string reconciliation.needsCatchUp)
             finishAppliedSubmit
+                requestedWant
                 response
                 model
                 { state = nextState
@@ -487,8 +473,8 @@ let private pollWhileUploading
                 |> adjustModeAfterServerApply readyModel.graph
             { kept with
                 syncInfo = SyncInfo.withSyncState busy kept.syncInfo }
-            |> downloadPolledOps events syncResponse
-    | _ -> readyModel, []
+            |> downloadPolledOps events
+    | _ -> SyncAnswer.installFillOnly syncResponse readyModel, []
 
 type private SettledPoll =
     { syncResponse: SyncResponse
@@ -536,7 +522,7 @@ let private applyCatchUpAnswer
                     poll.readyModel
                 |> withSiteMapAfterServerSync
                 |> adjustModeAfterServerApply poll.readyModel.graph
-            downloadPolledOps poll.syncResponse.events poll.syncResponse synced
+            downloadPolledOps poll.syncResponse.events synced
 
 let private applyCatchUpEvents
     (baseline: CatchUpBaseline)
@@ -569,8 +555,8 @@ let private applyEmptyCatchUp (poll: SettledPoll) : VM * Effect list =
             answeredState
             (poll.idleSync |> SyncInfo.clearCatchUp)
             poll.readyModel
-        |> withSiteMapAfterServerSync
-        |> fun next -> continueAutoWant poll.syncResponse (next, [])
+        |> withSiteMapAfterServerSync,
+        []
 
 let private applyUnstatedPoll (poll: SettledPoll) : VM * Effect list =
     let events = poll.syncResponse.events
@@ -584,7 +570,7 @@ let private applyUnstatedPoll (poll: SettledPoll) : VM * Effect list =
         withAppliedResult events answeredState poll.idleSync poll.readyModel
         |> withSiteMapAfterServerSync
         |> adjustModeAfterServerApply poll.readyModel.graph
-        |> downloadPolledOps events poll.syncResponse
+        |> downloadPolledOps events
 
 let private applyStatedPoll
     (stateOpt: SyncState option)
@@ -631,18 +617,27 @@ let private pollDone
     (model: VM)
     : VM * Effect list =
     let readyModel = withReceivedReady readyOpt model
+    let requestedWant =
+        if responseEventId.IsSome then currentWant readyModel else []
     // While Uploading or Loading: keep the busy indicator. Do not apply
-    // Poll tails during Loading.
+    // Poll tails during Loading; fill-only Want answers still install.
     let outcome =
         match readyModel.syncInfo.syncState with
-        | Loading -> readyModel, []
+        | Loading -> SyncAnswer.installFillOnly syncResponse readyModel, []
         | Uploading as busy ->
             pollWhileUploading busy stateOpt syncResponse readyModel
         | _ ->
             pollWhileSettled stateOpt syncResponse responseEventId readyModel
     let settled, prior =
         attachPersistFailure syncResponse.events outcome
-    appendStartedSubmit settled prior
+    let submitted, withSubmit = appendStartedSubmit settled prior
+    if responseEventId.IsSome then
+        SyncAnswer.finishWantReply
+            requestedWant
+            syncResponse
+            (submitted, withSubmit)
+    else
+        submitted, withSubmit
 
 let private bootGraphApplied
     (applied: AppliedBrowserGraph)
@@ -664,8 +659,7 @@ let private bootGraphApplied
 
 let private loadHasPayload (response: SyncResponse) =
     not (List.isEmpty response.events)
-    || not (List.isEmpty response.nodes)
-    || not (Map.isEmpty response.childMap)
+    || SyncAnswer.hasWantPayload response
 
 let private loadHasPendingLocal (model: VM) =
     not model.syncInfo.pending.IsEmpty
@@ -699,7 +693,8 @@ let private applyLoadPayload
             withAppliedResult syncResponse.events newState si readyModel
             |> withSiteMapAfterServerSync
             |> adjustModeAfterServerApply readyModel.graph
-        synced, []
+        (synced, [])
+        |> SyncAnswer.clearUnansweredIfNonNotice syncResponse.events
 
 let private loadDone
     (stateOpt: SyncState option)
@@ -736,7 +731,7 @@ let private commandFailed (detail: string) (model: VM) : VM * Effect list =
 
 let update (msg: Msg) (model: VM) : VM * Effect list =
     match msg with
-    | ApplyOp op -> op model
+    | ApplyOp op -> op model |> SyncAnswer.startAutoWantIfIdle
     | NodeSearchQuery query -> updateNodeSearchQuery query model
     | FileSearchQuery query -> updateFileSearchQuery query model
     | SysMsg (StateLoaded response) -> stateLoaded response model
@@ -764,8 +759,13 @@ let update (msg: Msg) (model: VM) : VM * Effect list =
         pollDone stateOpt syncResponse readyOpt responseEventId model
     | SysMsg (BootGraphApplied (applied, ready)) ->
         bootGraphApplied applied ready model
+        |> SyncAnswer.startAutoWantIfIdle
     | SysMsg (LoadDone (stateOpt, syncResponse, responseRevision, readyOpt)) ->
         loadDone stateOpt syncResponse responseRevision readyOpt model
-    | SysMsg (CommandDone events) -> applyCommandEvents events model
+        |> SyncAnswer.startAutoWantIfIdle
+    | SysMsg (CommandDone events) ->
+        applyCommandEvents events model
+        |> SyncAnswer.clearUnansweredIfNonNotice events
+        |> SyncAnswer.startAutoWantIfIdle
     | SysMsg (CommandFailed detail) -> commandFailed detail model
     | SysMsg RetrySubmit -> UpdateOps.retryPendingOp false model
