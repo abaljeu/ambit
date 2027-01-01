@@ -39,12 +39,24 @@ module AiExtractPack =
         | names ->
             Some (XAttribute(className, String.concat " " names))
 
+    type internal ExtractWalk =
+        { tryFindNode: NodeId -> Node option
+          afterSlice: unit -> unit }
+
+    let private graphWalk
+        (afterSlice: unit -> unit)
+        (graph: Graph)
+        : ExtractWalk =
+        { tryFindNode = fun nodeId -> Map.tryFind nodeId graph.nodes
+          afterSlice = afterSlice }
+
     let rec private writePresent
+        (walk: ExtractWalk)
         (graph: Graph)
         (path: Set<NodeId>)
         (nodeId: NodeId)
         : XElement option =
-        match Map.tryFind nodeId graph.nodes with
+        match walk.tryFindNode nodeId with
         | None -> None
         | Some node ->
             let kids =
@@ -54,7 +66,9 @@ module AiExtractPack =
                     let path' = Set.add nodeId path
                     Graph.children graph nodeId
                     |> List.choose (fun child ->
-                        writePresent graph path' child.id)
+                        let written = writePresent walk graph path' child.id
+                        walk.afterSlice ()
+                        written)
             let parts =
                 [ match classAttribute node with
                   | Some attr -> yield box attr
@@ -65,12 +79,27 @@ module AiExtractPack =
                       yield box kid ]
             Some (XElement(nodeName, Array.ofList parts))
 
-    let write (graph: Graph) (zoomId: NodeId) : Result<string, string> =
-        match writePresent graph Set.empty zoomId with
+    let internal writeWith
+        (walk: ExtractWalk)
+        (graph: Graph)
+        (zoomId: NodeId)
+        : Result<string, string> =
+        match writePresent walk graph Set.empty zoomId with
         | None -> Error "document root not found"
         | Some root -> Ok (root.ToString(SaveOptions.DisableFormatting))
 
-    let packExtract
+    let internal writeWithPace
+        (afterSlice: unit -> unit)
+        (graph: Graph)
+        (zoomId: NodeId)
+        : Result<string, string> =
+        writeWith (graphWalk afterSlice graph) graph zoomId
+
+    let write (graph: Graph) (zoomId: NodeId) : Result<string, string> =
+        writeWithPace ServerRunRegistry.afterSlice graph zoomId
+
+    let internal packExtractWithPace
+        (afterSlice: unit -> unit)
         (graph: Graph)
         (zoomId: NodeId)
         (focusId: NodeId)
@@ -78,4 +107,15 @@ module AiExtractPack =
         graph
         |> Graph.withFocus (Some focusId)
         |> markFocus
-        |> fun extract -> write extract zoomId
+        |> fun extract -> writeWithPace afterSlice extract zoomId
+
+    let packExtract
+        (graph: Graph)
+        (zoomId: NodeId)
+        (focusId: NodeId)
+        : Result<string, string> =
+        packExtractWithPace
+            ServerRunRegistry.afterSlice
+            graph
+            zoomId
+            focusId

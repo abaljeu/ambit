@@ -75,7 +75,10 @@ module DailyGitSave =
         else
             WorkspaceGit.commitAll root commitMessage None
 
-    let walk (dataDir: string) : Result<unit, string> =
+    let internal walkWithPace
+        (afterSlice: unit -> unit)
+        (dataDir: string)
+        : Result<unit, string> =
         match discoverRepoRoots dataDir with
         | Error err -> Error err
         | Ok roots ->
@@ -85,20 +88,32 @@ module DailyGitSave =
                 | root :: rest ->
                     match commitRoot dataDir root with
                     | Error err -> Error err
-                    | Ok _ -> go rest
+                    | Ok _ ->
+                        afterSlice ()
+                        go rest
             go roots
 
-    let tryRun (dataDir: string) (utcNow: DateTime) : Result<bool, string> =
+    let walk (dataDir: string) : Result<unit, string> =
+        walkWithPace ServerRunRegistry.afterSlice dataDir
+
+    let internal tryRunWithPace
+        (afterSlice: unit -> unit)
+        (dataDir: string)
+        (utcNow: DateTime)
+        : Result<bool, string> =
         let day = formatUtcDay utcNow
         if not (shouldRunToday (tryReadStamp dataDir) day) then
             Ok false
         else
-            match walk dataDir with
+            match walkWithPace afterSlice dataDir with
             | Error err -> Error err
             | Ok () ->
                 match writeStamp dataDir day with
                 | Error err -> Error err
                 | Ok () -> Ok true
+
+    let tryRun (dataDir: string) (utcNow: DateTime) : Result<bool, string> =
+        tryRunWithPace ServerRunRegistry.afterSlice dataDir utcNow
 
     /// Background git only. Does not wait on or call DbAgent / FileAgent.
     let start (dataDir: string) (utcNow: DateTime) : Task =

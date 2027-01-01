@@ -2,7 +2,7 @@
 
 Stage: build
 Summary: Server Actor pulls from and pushes to a Workspace GitHub remote (round-trip v1: remote-wins pull, fast-forward push). After [[plan/core-refinement/project.md]] is done, this Project only locks the workspace, receives the files, and informs the revised Core of changes; Core works through the updates. The App stays thin. Skip on that remote is whatever `.gitignore` already says.
-Updated: 2026-12-31
+Updated: 2027-01-01
 Started: 2026-09-27
 Actual: 19h15m
 
@@ -52,3 +52,4 @@ Actual: 19h15m
 - 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `review`. Build added a reentrant per-repository lock in `GitRun` and held that lock across `GitSave.commitAll`, `WorkspaceGit` multi-step sequences, and git Load/Save git clusters. Report: [35-build.md](issues/35-serialize-git-operations-per-repository/35-build.md).
 - 2026-12-26 — [35 — Serialize git operations per repository](issues/35-serialize-git-operations-per-repository/35-serialize-git-operations-per-repository-ticket.md) Status `build`. Review found git Load/Save hold the repository lock in separate clusters, and [35-investigate.md](issues/35-serialize-git-operations-per-repository/35-investigate.md) names one sequence from the first git call through push or merge. Report: [35-review.md](issues/35-serialize-git-operations-per-repository/35-review.md).
 - 2026-12-31 — 35 — Serialize git operations per repository Status `try`. Alan kept `NodeLockPool` graph locks (`fetch` holds no `NodeLockPool`) and scoped the ticket to preventing git lock errors, settling the review Partial finding. Refactor moved `GitRun` to an immutable `RepoTable` mailbox coordinator that drops idle entries, removed `WorkspaceGit.withRepo`, and updated stale fetch comments. Doc updated current architecture, user reference, spec, and arch for `GitRun.withRepository`. Reports: [35-refactor.md](issues/35-serialize-git-operations-per-repository/35-refactor.md), [35-doc.md](issues/35-serialize-git-operations-per-repository/35-doc.md).
+- 2027-01-01 — 34 — Pace the daily save walk and AI extract pack write Status `try`. `DailyGitSave.walk` sleeps with `ServerRunRegistry.afterSlice` after each committed root and `AiExtractPack` `writePresent` sleeps with `ServerRunRegistry.afterSlice` after each child, leaving outputs unchanged. Reports: [34-build.md](issues/34-build.md), [34-refactor.md](issues/34-refactor.md), [34-review.md](issues/34-review.md), [34-doc.md](issues/34-doc.md).
