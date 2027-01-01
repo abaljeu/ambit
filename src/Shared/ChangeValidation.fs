@@ -208,19 +208,11 @@ module ChangeValidation =
         =
         GraphQuery.invalidOwnedFileDirectoryPlacement graph parentId newChildren
 
-    let private introducedChildren (oldChildren: ChildNode list) (newChildren: ChildNode list) =
-        newChildren
-        |> List.filter (fun nc ->
-            oldChildren
-            |> List.exists (fun oc -> oc.id = nc.id && oc.ref = nc.ref)
-            |> not)
-
-    let private removedChildren (oldChildren: ChildNode list) (newChildren: ChildNode list) =
-        oldChildren
-        |> List.filter (fun oc ->
-            newChildren
-            |> List.exists (fun nc -> nc.id = oc.id && nc.ref = oc.ref)
-            |> not)
+    let private introducedChildren
+        (oldChildren: ChildNode list)
+        (newChildren: ChildNode list)
+        =
+        GraphQuery.excludeExistingChildren oldChildren newChildren
 
     let private validateOwnershipForOps (graph: Graph) (ops: Op list) : Result<unit, string> =
         let shapeOps = ops |> List.filter opChangesGraphShape

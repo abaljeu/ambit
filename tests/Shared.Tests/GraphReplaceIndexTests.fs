@@ -292,3 +292,106 @@ let ``warm nested parse Replace Change stays responsive`` () =
     Assert.True(
         sw.ElapsedMilliseconds < 300L,
         sprintf "applying a warm nested parse Replace Change took %dms" sw.ElapsedMilliseconds)
+
+let private wideChildCount = 5000
+
+type private WideFixture =
+    { baseGraph: Graph
+      wsId: NodeId
+      fileId: NodeId
+      oldChildren: ChildNode list
+      freshDirectId: NodeId
+      freshParseId: NodeId }
+
+let private buildWideFixture () : WideFixture =
+    let wsId = NodeId.New()
+    let fileId = NodeId.New()
+    let ws =
+        Node.Create(wsId, text = "ws", name = Filename.Ok "ws",
+            owner = Graph.workspacesId, kind = Special Workspace)
+    let file =
+        Node.Create(fileId, text = "wide.md", name = Filename.Ok "wide.md",
+            owner = wsId, kind = Special File)
+    let oldChildren =
+        List.init wideChildCount (fun _ -> ChildNode.owner (NodeId.New()))
+    let graph1 =
+        Graph.create ()
+        |> Graph.addDetachedNode ws
+        |> Graph.addDetachedNode file
+        |> attach Graph.workspacesId (ChildNode.owner wsId)
+        |> attach wsId (ChildNode.owner fileId)
+    let graph2 =
+        oldChildren
+        |> List.indexed
+        |> List.fold
+            (fun acc (i, c) ->
+                Graph.addDetachedNode
+                    (Node.Create(c.id, text = "item " + string i))
+                    acc)
+            graph1
+    let graph3 =
+        Graph.replace fileId 0 [] oldChildren graph2 |> requireReplaced
+    let baseGraph, freshDirectId = addDetached "fresh-direct" graph3
+    { baseGraph = baseGraph
+      wsId = wsId
+      fileId = fileId
+      oldChildren = oldChildren
+      freshDirectId = freshDirectId
+      freshParseId = NodeId.New() }
+
+let private runWideNonAppendReplace
+    (fixture: WideFixture)
+    : Graph * Graph * Set<NodeId> =
+    let directNext =
+        (fixture.oldChildren |> List.tail |> List.rev)
+        @ [ ChildNode.owner fixture.freshDirectId ]
+    let directGraph =
+        Graph.replace
+            fixture.fileId 0 fixture.oldChildren directNext fixture.baseGraph
+        |> requireReplaced
+    let parseNext =
+        (fixture.oldChildren |> List.skip 2)
+        @ [ ChildNode.owner fixture.freshParseId ]
+    let parseOps =
+        [ Op.NewNode(fixture.freshParseId, "fresh-parse")
+          Op.Replace(fixture.fileId, fixture.oldChildren, parseNext) ]
+    let state0 = { graph = fixture.baseGraph; eventId = EventId.zero }
+    let nextState, appliedOps =
+        match
+            ChangeAmendment.applyForGraphOnly
+                (EventIdFixtures.storedId 1) "Parse" parseOps state0
+        with
+        | ApplyResult.Changed next, false, applied -> next, applied
+        | result, amended, _ ->
+            failwithf "unexpected apply result: %A (amended=%b)" result amended
+    let impacted =
+        DocumentOpImpact.documentRootsAffectedByOps
+            fixture.baseGraph nextState.graph appliedOps []
+    directGraph, nextState.graph, impacted
+
+[<Fact>]
+let ``large single-parent non-append Replace matches fromNodes and stays responsive`` () =
+    let fixture = buildWideFixture ()
+    runWideNonAppendReplace fixture |> ignore
+    let sw = Stopwatch.StartNew()
+    let directGraph, parsedGraph, impacted = runWideNonAppendReplace fixture
+    sw.Stop()
+    let droppedFirst = fixture.oldChildren.[0].id
+    let droppedSecond = fixture.oldChildren.[1].id
+    Assert.Equal(None, Map.tryFind droppedFirst directGraph.parentByChild)
+    Assert.Equal(None, Map.tryFind droppedFirst directGraph.ownerParentByChild)
+    Assert.Equal(
+        Some fixture.fileId,
+        Map.tryFind fixture.freshDirectId directGraph.ownerParentByChild)
+    assertMatchesFromNodes directGraph
+    Assert.Equal(None, Map.tryFind droppedSecond parsedGraph.parentByChild)
+    Assert.Equal(
+        Some fixture.fileId,
+        Map.tryFind fixture.freshParseId parsedGraph.ownerParentByChild)
+    assertMatchesFromNodes parsedGraph
+    Assert.Equal<Set<NodeId>>(
+        Set.ofList [ fixture.wsId; fixture.fileId ],
+        impacted)
+    Assert.True(
+        sw.ElapsedMilliseconds < 1500L,
+        sprintf "large single-parent non-append Replace took %dms" sw.ElapsedMilliseconds)

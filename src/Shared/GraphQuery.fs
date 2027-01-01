@@ -328,6 +328,19 @@ module GraphQuery =
         =
         tryArtifactNameConflict graph parentId introduced |> Option.isSome
 
+    /// Children in `candidates` whose `(id, ref)` occurrence is absent from `existing`.
+    let excludeExistingChildren
+        (existing: ChildNode list)
+        (candidates: ChildNode list)
+        : ChildNode list
+        =
+        if List.isEmpty existing || List.isEmpty candidates then
+            candidates
+        else
+            let existingSet = Set.ofList existing
+            candidates
+            |> List.filter (fun child -> not (Set.contains child existingSet))
+
     /// Children a Replace introduces.
     /// A full list is index 0 and the old span is the whole current list.
     /// That list keeps children whose id and ref are already in the old list.
@@ -341,12 +354,7 @@ module GraphQuery =
         =
         let fullList = index = 0 && oldChildren.Length = current.Length
         if fullList then
-            newChildren
-            |> List.filter (fun child ->
-                oldChildren
-                |> List.exists (fun old ->
-                    old.id = child.id && old.ref = child.ref)
-                |> not)
+            excludeExistingChildren oldChildren newChildren
         else
             newChildren
 
