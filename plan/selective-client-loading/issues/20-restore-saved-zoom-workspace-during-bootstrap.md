@@ -8,7 +8,7 @@
 
 **See also:** [[plan/selective-client-loading/spec.md]] (saved zoom Workspace and fold restoration); [[plan/selective-client-loading/issues/14-simplify-selective-loading.md]] (startup installs ROOT plus at most one saved-zoom Workspace); [[src/Shared/ResidentProjection.fs]] `sessionTargets`; [[src/Client/SessionState.fs]].
 
-**Status:** ready-for-human
+**Status:** cancelled
 
 - [x] With no saved zoom target, `/state` installs complete ROOT and no additional Workspace.
 - [x] A valid saved target owned by ROOT restores from the ROOT closure without requesting or installing ROOT twice.
@@ -22,3 +22,4 @@
 ## Comments
 
 - 2026-09-02: Parked from WORK.md. Implementation stays agent-done; HITL remains.
+- 2027-01-01: Status `cancelled`. Superseded by Zoom-scoped visible-closure bootstrap in [02 — Lock bootstrap visible-closure set](plan/browser-residency/issues/02-lock-bootstrap-visible-closure.md) and [09 — Migrate Server Sync doors](plan/browser-residency/issues/09-migrate-server-sync-doors.md).
